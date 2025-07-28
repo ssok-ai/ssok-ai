@@ -1,0 +1,306 @@
+{% extends "base.html" %}
+
+{% block title %}회원가입 - 쏙AI{% endblock %}
+
+{% block content %}
+<div class="min-h-screen flex items-center justify-center bg-gray-50 py-12 px-4 sm:px-6 lg:px-8">
+    <div class="max-w-md w-full space-y-8">
+        <!-- Header -->
+        <div class="text-center">
+            <div class="mx-auto h-12 w-12 bg-gradient-to-r from-orange-500 to-red-500 rounded-lg flex items-center justify-center mb-4">
+                <i class="fas fa-magic text-white text-xl"></i>
+            </div>
+            <h2 class="text-3xl font-bold text-gray-900 mb-2">쏙AI 시작하기</h2>
+            <p class="text-sm text-gray-600">30초 만에 완성되는 AI 콘텐츠의 세계로 오세요</p>
+        </div>
+
+        <!-- Register Form -->
+        <div class="bg-white rounded-lg shadow-lg p-8">
+            <form method="POST" class="space-y-6">
+                <!-- Username Field -->
+                <div>
+                    <label for="username" class="block text-sm font-medium text-gray-700 mb-2">
+                        <i class="fas fa-user mr-2 text-orange-500"></i>사용자명
+                    </label>
+                    <input type="text" id="username" name="username" required
+                           class="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm placeholder-gray-400 
+                                  focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-orange-500
+                                  transition-colors duration-200"
+                           placeholder="3자 이상의 사용자명을 입력하세요">
+                    <p class="mt-1 text-xs text-gray-500">영문, 숫자, 밑줄(_)만 사용 가능합니다.</p>
+                </div>
+
+                <!-- Email Field -->
+                <div>
+                    <label for="email" class="block text-sm font-medium text-gray-700 mb-2">
+                        <i class="fas fa-envelope mr-2 text-orange-500"></i>이메일
+                    </label>
+                    <input type="email" id="email" name="email" required
+                           class="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm placeholder-gray-400 
+                                  focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-orange-500
+                                  transition-colors duration-200"
+                           placeholder="example@email.com">
+                </div>
+
+                <!-- Password Field -->
+                <div>
+                    <label for="password" class="block text-sm font-medium text-gray-700 mb-2">
+                        <i class="fas fa-lock mr-2 text-orange-500"></i>비밀번호
+                    </label>
+                    <input type="password" id="password" name="password" required
+                           class="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm placeholder-gray-400 
+                                  focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-orange-500
+                                  transition-colors duration-200"
+                           placeholder="6자 이상의 비밀번호를 입력하세요">
+                    <div class="mt-1 text-xs text-gray-500">
+                        <div class="flex items-center space-x-4">
+                            <span id="length-check" class="flex items-center">
+                                <i class="fas fa-times text-red-400 mr-1"></i>6자 이상
+                            </span>
+                            <span id="char-check" class="flex items-center">
+                                <i class="fas fa-times text-red-400 mr-1"></i>영문+숫자
+                            </span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Confirm Password Field -->
+                <div>
+                    <label for="confirm_password" class="block text-sm font-medium text-gray-700 mb-2">
+                        <i class="fas fa-lock mr-2 text-orange-500"></i>비밀번호 확인
+                    </label>
+                    <input type="password" id="confirm_password" name="confirm_password" required
+                           class="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm placeholder-gray-400 
+                                  focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-orange-500
+                                  transition-colors duration-200"
+                           placeholder="비밀번호를 다시 입력하세요">
+                    <p id="password-match" class="mt-1 text-xs text-gray-500"></p>
+                </div>
+
+                <!-- Terms and Privacy -->
+                <div class="space-y-3">
+                    <div class="flex items-start">
+                        <input type="checkbox" id="terms" name="terms" required
+                               class="h-4 w-4 text-orange-600 focus:ring-orange-500 border-gray-300 rounded mt-0.5">
+                        <label for="terms" class="ml-2 block text-sm text-gray-700">
+                            <a href="#" class="text-orange-600 hover:text-orange-500 font-medium">이용약관</a> 및 
+                            <a href="#" class="text-orange-600 hover:text-orange-500 font-medium">개인정보처리방침</a>에 동의합니다.
+                        </label>
+                    </div>
+                    <div class="flex items-start">
+                        <input type="checkbox" id="marketing" name="marketing"
+                               class="h-4 w-4 text-orange-600 focus:ring-orange-500 border-gray-300 rounded mt-0.5">
+                        <label for="marketing" class="ml-2 block text-sm text-gray-700">
+                            마케팅 정보 수신에 동의합니다. (선택)
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Register Button -->
+                <button type="submit" id="register-btn" disabled
+                        class="w-full flex justify-center py-3 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white 
+                               bg-gray-400 cursor-not-allowed
+                               transition-all duration-200">
+                    <i class="fas fa-user-plus mr-2"></i>
+                    계정 만들기
+                </button>
+            </form>
+
+            <!-- Sign In Link -->
+            <div class="mt-6 text-center">
+                <p class="text-sm text-gray-600">
+                    이미 계정이 있으신가요?
+                    <a href="{{ url_for('auth.login') }}" class="font-medium text-orange-600 hover:text-orange-500 ml-1">
+                        로그인하기
+                    </a>
+                </p>
+            </div>
+        </div>
+
+        <!-- Benefits Section -->
+        <div class="bg-orange-50 rounded-lg p-6 mt-8">
+            <h3 class="text-lg font-semibold text-orange-900 mb-4 text-center">
+                <i class="fas fa-gift mr-2"></i>쏙AI와 함께하면
+            </h3>
+            <div class="grid grid-cols-1 gap-4 text-sm">
+                <div class="flex items-start text-orange-700">
+                    <div class="flex-shrink-0 w-6 h-6 bg-orange-500 rounded-full flex items-center justify-center mr-3 mt-0.5">
+                        <span class="text-white text-xs font-bold">1</span>
+                    </div>
+                    <div>
+                        <div class="font-medium">비용 95% 절감</div>
+                        <div class="text-orange-600">체험단 1만원 → 쏙AI 500원</div>
+                    </div>
+                </div>
+                <div class="flex items-start text-orange-700">
+                    <div class="flex-shrink-0 w-6 h-6 bg-orange-500 rounded-full flex items-center justify-center mr-3 mt-0.5">
+                        <span class="text-white text-xs font-bold">2</span>
+                    </div>
+                    <div>
+                        <div class="font-medium">시간 99% 단축</div>
+                        <div class="text-orange-600">2일 대기 → 30초 완성</div>
+                    </div>
+                </div>
+                <div class="flex items-start text-orange-700">
+                    <div class="flex-shrink-0 w-6 h-6 bg-orange-500 rounded-full flex items-center justify-center mr-3 mt-0.5">
+                        <span class="text-white text-xs font-bold">3</span>
+                    </div>
+                    <div>
+                        <div class="font-medium">무제한 생성</div>
+                        <div class="text-orange-600">24시간 언제든 콘텐츠 제작</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    // Password strength validation
+    const passwordInput = document.getElementById('password');
+    const confirmPasswordInput = document.getElementById('confirm_password');
+    const lengthCheck = document.getElementById('length-check');
+    const charCheck = document.getElementById('char-check');
+    const passwordMatch = document.getElementById('password-match');
+    const registerBtn = document.getElementById('register-btn');
+    const termsCheckbox = document.getElementById('terms');
+
+    function validatePassword() {
+        const password = passwordInput.value;
+        let isValid = true;
+
+        // Length check
+        if (password.length >= 6) {
+            lengthCheck.innerHTML = '<i class="fas fa-check text-green-500 mr-1"></i>6자 이상';
+            lengthCheck.classList.add('text-green-600');
+            lengthCheck.classList.remove('text-red-400');
+        } else {
+            lengthCheck.innerHTML = '<i class="fas fa-times text-red-400 mr-1"></i>6자 이상';
+            lengthCheck.classList.add('text-red-400');
+            lengthCheck.classList.remove('text-green-600');
+            isValid = false;
+        }
+
+        // Character check (letters and numbers)
+        const hasLetters = /[a-zA-Z]/.test(password);
+        const hasNumbers = /[0-9]/.test(password);
+        if (hasLetters && hasNumbers) {
+            charCheck.innerHTML = '<i class="fas fa-check text-green-500 mr-1"></i>영문+숫자';
+            charCheck.classList.add('text-green-600');
+            charCheck.classList.remove('text-red-400');
+        } else {
+            charCheck.innerHTML = '<i class="fas fa-times text-red-400 mr-1"></i>영문+숫자';
+            charCheck.classList.add('text-red-400');
+            charCheck.classList.remove('text-green-600');
+            isValid = false;
+        }
+
+        return isValid;
+    }
+
+    function validatePasswordMatch() {
+        const password = passwordInput.value;
+        const confirmPassword = confirmPasswordInput.value;
+
+        if (confirmPassword === '') {
+            passwordMatch.textContent = '';
+            return false;
+        }
+
+        if (password === confirmPassword) {
+            passwordMatch.innerHTML = '<i class="fas fa-check text-green-500 mr-1"></i>비밀번호가 일치합니다.';
+            passwordMatch.className = 'mt-1 text-xs text-green-600';
+            return true;
+        } else {
+            passwordMatch.innerHTML = '<i class="fas fa-times text-red-400 mr-1"></i>비밀번호가 일치하지 않습니다.';
+            passwordMatch.className = 'mt-1 text-xs text-red-400';
+            return false;
+        }
+    }
+
+    function updateRegisterButton() {
+        const isPasswordValid = validatePassword();
+        const isPasswordMatch = validatePasswordMatch();
+        const isTermsAccepted = termsCheckbox.checked;
+        const username = document.getElementById('username').value.trim();
+        const email = document.getElementById('email').value.trim();
+
+        if (isPasswordValid && isPasswordMatch && isTermsAccepted && username.length >= 3 && email) {
+            registerBtn.disabled = false;
+            registerBtn.className = 'w-full flex justify-center py-3 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-gradient-to-r from-orange-500 to-red-500 hover:from-orange-600 hover:to-red-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-orange-500 transition-all duration-200 transform hover:scale-105';
+        } else {
+            registerBtn.disabled = true;
+            registerBtn.className = 'w-full flex justify-center py-3 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-gray-400 cursor-not-allowed transition-all duration-200';
+        }
+    }
+
+    // Event listeners
+    passwordInput.addEventListener('input', updateRegisterButton);
+    confirmPasswordInput.addEventListener('input', updateRegisterButton);
+    termsCheckbox.addEventListener('change', updateRegisterButton);
+    document.getElementById('username').addEventListener('input', updateRegisterButton);
+    document.getElementById('email').addEventListener('input', updateRegisterButton);
+
+    // Input focus effects
+    document.querySelectorAll('input[type="text"], input[type="email"], input[type="password"]').forEach(input => {
+        input.addEventListener('focus', function() {
+            this.parentElement.querySelector('label').style.color = '#ff5106';
+        });
+        
+        input.addEventListener('blur', function() {
+            this.parentElement.querySelector('label').style.color = '#374151';
+        });
+    });
+
+    // Form validation
+    document.querySelector('form').addEventListener('submit', function(e) {
+        const username = document.getElementById('username').value.trim();
+        const email = document.getElementById('email').value.trim();
+        const password = passwordInput.value;
+        const confirmPassword = confirmPasswordInput.value;
+
+        // Username validation
+        if (username.length < 3) {
+            e.preventDefault();
+            alert('사용자명은 3자 이상이어야 합니다.');
+            return;
+        }
+
+        if (!/^[a-zA-Z0-9_]+$/.test(username)) {
+            e.preventDefault();
+            alert('사용자명은 영문, 숫자, 밑줄(_)만 사용할 수 있습니다.');
+            return;
+        }
+
+        // Email validation
+        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+        if (!emailRegex.test(email)) {
+            e.preventDefault();
+            alert('올바른 이메일 주소를 입력해주세요.');
+            return;
+        }
+
+        // Password validation
+        if (!validatePassword()) {
+            e.preventDefault();
+            alert('비밀번호는 6자 이상이며 영문과 숫자를 포함해야 합니다.');
+            return;
+        }
+
+        if (password !== confirmPassword) {
+            e.preventDefault();
+            alert('비밀번호가 일치하지 않습니다.');
+            return;
+        }
+
+        // Terms validation
+        if (!termsCheckbox.checked) {
+            e.preventDefault();
+            alert('이용약관에 동의해주세요.');
+            return;
+        }
+    });
+</script>
+{% endblock %} 

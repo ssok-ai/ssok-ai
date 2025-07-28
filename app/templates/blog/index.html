@@ -1,0 +1,324 @@
+{% extends "base.html" %}
+
+{% block title %}블로그 - 쏙AI{% endblock %}
+
+{% block content %}
+<!-- Header Section -->
+<section class="bg-gradient-to-r from-orange-500 to-red-500 text-white py-16">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="text-center">
+            <h1 class="text-4xl md:text-5xl font-bold mb-4">쏙AI 블로그</h1>
+            <p class="text-xl text-orange-100 mb-8">AI 기술과 콘텐츠 마케팅의 모든 것</p>
+            {% if session.username %}
+            <a href="#" class="inline-flex items-center px-6 py-3 bg-white text-orange-600 font-semibold rounded-lg hover:bg-gray-100 transition-all duration-200 transform hover:scale-105">
+                <i class="fas fa-plus mr-2"></i>
+                새 글 작성
+            </a>
+            {% endif %}
+        </div>
+    </div>
+</section>
+
+<!-- Search and Filter Section -->
+<section class="bg-white py-8 border-b">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between space-y-4 md:space-y-0">
+            <!-- Search Bar -->
+            <div class="flex-1 max-w-lg">
+                <div class="relative">
+                    <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                        <i class="fas fa-search text-gray-400"></i>
+                    </div>
+                    <input type="text" 
+                           class="block w-full pl-10 pr-3 py-2 border border-gray-300 rounded-md leading-5 bg-white placeholder-gray-500 focus:outline-none focus:placeholder-gray-400 focus:ring-1 focus:ring-orange-500 focus:border-orange-500"
+                           placeholder="블로그 글 검색...">
+                </div>
+            </div>
+            
+            <!-- Category Filter -->
+            <div class="flex items-center space-x-4">
+                <select class="block px-3 py-2 border border-gray-300 bg-white rounded-md shadow-sm focus:outline-none focus:ring-orange-500 focus:border-orange-500">
+                    <option>모든 카테고리</option>
+                    <option>AI 기술</option>
+                    <option>콘텐츠 마케팅</option>
+                    <option>블로그 팁</option>
+                    <option>업데이트</option>
+                </select>
+                
+                <!-- Sort -->
+                <select class="block px-3 py-2 border border-gray-300 bg-white rounded-md shadow-sm focus:outline-none focus:ring-orange-500 focus:border-orange-500">
+                    <option>최신순</option>
+                    <option>인기순</option>
+                    <option>조회순</option>
+                </select>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- Featured Post Section -->
+{% if featured_post %}
+<section class="py-12 bg-gray-50">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="mb-8">
+            <h2 class="text-2xl font-bold text-gray-900 mb-2">
+                <i class="fas fa-star text-orange-500 mr-2"></i>추천 글
+            </h2>
+            <p class="text-gray-600">이번 주 가장 인기 있는 글을 확인해보세요</p>
+        </div>
+        
+        <article class="bg-white rounded-xl shadow-lg overflow-hidden card-hover">
+            <div class="lg:flex">
+                {% if featured_post.featured_image %}
+                <div class="lg:w-1/2 h-64 lg:h-auto bg-cover bg-center" style="background-image: url('{{ featured_post.featured_image }}')"></div>
+                {% else %}
+                <div class="lg:w-1/2 h-64 lg:h-auto bg-gradient-to-br from-orange-400 to-red-500 flex items-center justify-center">
+                    <i class="fas fa-image text-white text-4xl"></i>
+                </div>
+                {% endif %}
+                
+                <div class="lg:w-1/2 p-8">
+                    <div class="flex items-center text-sm text-gray-500 mb-3">
+                        <span class="px-2 py-1 bg-orange-100 text-orange-800 text-xs font-medium rounded-full mr-3">
+                            {{ featured_post.category.name if featured_post.category }}
+                        </span>
+                        <i class="fas fa-calendar mr-1"></i>
+                        <span>{{ featured_post.published_at.strftime('%Y.%m.%d') if featured_post.published_at else featured_post.created_at.strftime('%Y.%m.%d') }}</span>
+                        <span class="mx-2">•</span>
+                        <i class="fas fa-user mr-1"></i>
+                        <span>{{ featured_post.author.username }}</span>
+                    </div>
+                    
+                    <h3 class="text-2xl font-bold text-gray-900 mb-4">
+                        <a href="#" class="hover:text-orange-600 transition-colors duration-200">
+                            {{ featured_post.title }}
+                        </a>
+                    </h3>
+                    
+                    {% if featured_post.excerpt %}
+                    <p class="text-gray-600 mb-6 leading-relaxed">{{ featured_post.excerpt }}</p>
+                    {% endif %}
+                    
+                    <div class="flex items-center justify-between">
+                        <div class="flex items-center text-sm text-gray-500 space-x-4">
+                            <span class="flex items-center">
+                                <i class="fas fa-eye mr-1"></i>
+                                {{ featured_post.view_count }}
+                            </span>
+                            <span class="flex items-center">
+                                <i class="fas fa-comments mr-1"></i>
+                                {{ featured_post.comments.count() if featured_post.comments }}
+                            </span>
+                            <span class="flex items-center">
+                                <i class="fas fa-heart mr-1"></i>
+                                {{ featured_post.likes.count() if featured_post.likes }}
+                            </span>
+                        </div>
+                        
+                        <a href="#" class="inline-flex items-center px-4 py-2 bg-orange-500 text-white text-sm font-medium rounded-md hover:bg-orange-600 transition-colors duration-200">
+                            읽기
+                            <i class="fas fa-arrow-right ml-2"></i>
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </article>
+    </div>
+</section>
+{% endif %}
+
+<!-- Blog Posts Grid -->
+<section class="py-12">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        {% if posts %}
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+            {% for post in posts %}
+            <article class="bg-white rounded-lg shadow-md overflow-hidden card-hover">
+                {% if post.featured_image %}
+                <div class="h-48 bg-cover bg-center" style="background-image: url('{{ post.featured_image }}')"></div>
+                {% else %}
+                <div class="h-48 bg-gradient-to-br from-orange-400 to-red-500 flex items-center justify-center">
+                    <i class="fas fa-file-alt text-white text-2xl"></i>
+                </div>
+                {% endif %}
+                
+                <div class="p-6">
+                    <div class="flex items-center justify-between mb-3">
+                        {% if post.category %}
+                        <span class="px-2 py-1 bg-orange-100 text-orange-800 text-xs font-medium rounded-full">
+                            {{ post.category.name }}
+                        </span>
+                        {% endif %}
+                        <span class="text-xs text-gray-500">
+                            {{ post.published_at.strftime('%m.%d') if post.published_at else post.created_at.strftime('%m.%d') }}
+                        </span>
+                    </div>
+                    
+                    <h3 class="text-lg font-semibold text-gray-900 mb-2 line-clamp-2">
+                        <a href="#" class="hover:text-orange-600 transition-colors duration-200">
+                            {{ post.title }}
+                        </a>
+                    </h3>
+                    
+                    {% if post.excerpt %}
+                    <p class="text-gray-600 text-sm mb-4 line-clamp-3">{{ post.excerpt }}</p>
+                    {% endif %}
+                    
+                    <div class="flex items-center justify-between">
+                        <div class="flex items-center text-xs text-gray-500 space-x-3">
+                            <span class="flex items-center">
+                                <i class="fas fa-eye mr-1"></i>
+                                {{ post.view_count }}
+                            </span>
+                            <span class="flex items-center">
+                                <i class="fas fa-comments mr-1"></i>
+                                {{ post.comments.count() if post.comments }}
+                            </span>
+                        </div>
+                        
+                        <div class="flex items-center text-xs text-gray-500">
+                            <i class="fas fa-user mr-1"></i>
+                            <span>{{ post.author.username }}</span>
+                        </div>
+                    </div>
+                </div>
+            </article>
+            {% endfor %}
+        </div>
+        
+        <!-- Pagination -->
+        {% if pagination %}
+        <div class="mt-12 flex justify-center">
+            <nav class="relative z-0 inline-flex rounded-md shadow-sm -space-x-px">
+                {% if pagination.has_prev %}
+                <a href="{{ url_for('blog.index', page=pagination.prev_num) }}" 
+                   class="relative inline-flex items-center px-2 py-2 rounded-l-md border border-gray-300 bg-white text-sm font-medium text-gray-500 hover:bg-gray-50">
+                    <i class="fas fa-chevron-left"></i>
+                </a>
+                {% endif %}
+                
+                {% for page_num in pagination.iter_pages() %}
+                    {% if page_num %}
+                        {% if page_num != pagination.page %}
+                        <a href="{{ url_for('blog.index', page=page_num) }}" 
+                           class="relative inline-flex items-center px-4 py-2 border border-gray-300 bg-white text-sm font-medium text-gray-700 hover:bg-gray-50">
+                            {{ page_num }}
+                        </a>
+                        {% else %}
+                        <span class="relative inline-flex items-center px-4 py-2 border border-orange-500 bg-orange-50 text-sm font-medium text-orange-600">
+                            {{ page_num }}
+                        </span>
+                        {% endif %}
+                    {% else %}
+                    <span class="relative inline-flex items-center px-4 py-2 border border-gray-300 bg-white text-sm font-medium text-gray-700">
+                        ...
+                    </span>
+                    {% endif %}
+                {% endfor %}
+                
+                {% if pagination.has_next %}
+                <a href="{{ url_for('blog.index', page=pagination.next_num) }}" 
+                   class="relative inline-flex items-center px-2 py-2 rounded-r-md border border-gray-300 bg-white text-sm font-medium text-gray-500 hover:bg-gray-50">
+                    <i class="fas fa-chevron-right"></i>
+                </a>
+                {% endif %}
+            </nav>
+        </div>
+        {% endif %}
+        
+        {% else %}
+        <!-- Empty State -->
+        <div class="text-center py-12">
+            <i class="fas fa-file-alt text-gray-400 text-6xl mb-4"></i>
+            <h3 class="text-xl font-medium text-gray-900 mb-2">아직 게시글이 없습니다</h3>
+            <p class="text-gray-600 mb-6">첫 번째 게시글을 작성해보세요!</p>
+            {% if session.username %}
+            <a href="#" class="inline-flex items-center px-6 py-3 bg-orange-500 text-white font-medium rounded-lg hover:bg-orange-600 transition-colors duration-200">
+                <i class="fas fa-plus mr-2"></i>
+                게시글 작성
+            </a>
+            {% endif %}
+        </div>
+        {% endif %}
+    </div>
+</section>
+
+<!-- Categories Section -->
+<section class="py-12 bg-gray-50">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="text-center mb-8">
+            <h2 class="text-2xl font-bold text-gray-900 mb-2">카테고리</h2>
+            <p class="text-gray-600">관심 있는 주제의 글들을 찾아보세요</p>
+        </div>
+        
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <a href="#" class="group">
+                <div class="bg-white rounded-lg p-6 text-center shadow-sm hover:shadow-md transition-shadow duration-200">
+                    <i class="fas fa-robot text-orange-500 text-2xl mb-3"></i>
+                    <h3 class="font-semibold text-gray-900 group-hover:text-orange-600 transition-colors duration-200">AI 기술</h3>
+                    <p class="text-sm text-gray-500 mt-1">12개 글</p>
+                </div>
+            </a>
+            
+            <a href="#" class="group">
+                <div class="bg-white rounded-lg p-6 text-center shadow-sm hover:shadow-md transition-shadow duration-200">
+                    <i class="fas fa-bullhorn text-orange-500 text-2xl mb-3"></i>
+                    <h3 class="font-semibold text-gray-900 group-hover:text-orange-600 transition-colors duration-200">콘텐츠 마케팅</h3>
+                    <p class="text-sm text-gray-500 mt-1">8개 글</p>
+                </div>
+            </a>
+            
+            <a href="#" class="group">
+                <div class="bg-white rounded-lg p-6 text-center shadow-sm hover:shadow-md transition-shadow duration-200">
+                    <i class="fas fa-lightbulb text-orange-500 text-2xl mb-3"></i>
+                    <h3 class="font-semibold text-gray-900 group-hover:text-orange-600 transition-colors duration-200">블로그 팁</h3>
+                    <p class="text-sm text-gray-500 mt-1">15개 글</p>
+                </div>
+            </a>
+            
+            <a href="#" class="group">
+                <div class="bg-white rounded-lg p-6 text-center shadow-sm hover:shadow-md transition-shadow duration-200">
+                    <i class="fas fa-bell text-orange-500 text-2xl mb-3"></i>
+                    <h3 class="font-semibold text-gray-900 group-hover:text-orange-600 transition-colors duration-200">업데이트</h3>
+                    <p class="text-sm text-gray-500 mt-1">5개 글</p>
+                </div>
+            </a>
+        </div>
+    </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    // Search functionality
+    document.querySelector('input[type="text"]').addEventListener('keypress', function(e) {
+        if (e.key === 'Enter') {
+            // 검색 기능 구현
+            console.log('검색:', this.value);
+        }
+    });
+
+    // Smooth reveal animation for cards
+    const observerOptions = {
+        threshold: 0.1,
+        rootMargin: '0px 0px -50px 0px'
+    };
+    
+    const observer = new IntersectionObserver(function(entries) {
+        entries.forEach(entry => {
+            if (entry.isIntersecting) {
+                entry.target.style.opacity = '1';
+                entry.target.style.transform = 'translateY(0)';
+            }
+        });
+    }, observerOptions);
+    
+    // Observe all cards
+    document.querySelectorAll('article, .group > div').forEach(card => {
+        card.style.opacity = '0';
+        card.style.transform = 'translateY(20px)';
+        card.style.transition = 'all 0.6s ease';
+        observer.observe(card);
+    });
+</script>
+{% endblock %} 

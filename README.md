@@ -1,0 +1,211 @@
+# Alzal Blog
+
+현대적이고 아름다운 디자인의 Flask 블로그 플랫폼입니다.
+
+## 🚀 주요 기능
+
+- **현대적인 UI/UX**: TailwindCSS와 Pretendard 폰트를 사용한 세련된 디자인
+- **반응형 디자인**: 모든 디바이스에서 완벽하게 작동
+- **사용자 인증**: 회원가입, 로그인, 프로필 관리
+- **블로그 기능**: 게시글 작성, 카테고리, 태그, 댓글 시스템
+- **검색 기능**: 전체 텍스트 검색 지원
+- **관리자 기능**: 컨텐츠 관리 및 사용자 관리
+- **SEO 최적화**: 검색 엔진 최적화를 위한 메타 태그
+
+## 🛠 기술 스택
+
+- **Backend**: Flask 2.3.3
+- **Database**: MySQL (PyMySQL)
+- **ORM**: Flask-SQLAlchemy
+- **Migration**: Flask-Migrate
+- **Frontend**: TailwindCSS 4, Font Awesome 6
+- **Font**: Pretendard Variable
+- **Template Engine**: Jinja2
+
+## 📋 요구사항
+
+- Python 3.8+
+- MySQL 5.7+ 또는 MariaDB 10.3+
+
+## 🔧 설치 및 실행
+
+### 1. 저장소 클론
+
+```bash
+git clone <repository-url>
+cd alzal_blog
+```
+
+### 2. 가상환경 생성 및 활성화
+
+```bash
+# Windows
+python -m venv venv
+venv\Scripts\activate
+
+# Linux/Mac
+python3 -m venv venv
+source venv/bin/activate
+```
+
+### 3. 의존성 설치
+
+```bash
+pip install -r requirements.txt
+```
+
+### 4. 환경변수 설정
+
+`.env.example` 파일을 `.env`로 복사하고 설정을 수정하세요:
+
+```bash
+cp .env.example .env
+```
+
+`.env` 파일 예시:
+```
+FLASK_APP=app.py
+FLASK_ENV=development
+FLASK_DEBUG=True
+SECRET_KEY=your-secret-key-here
+
+# AWS RDS MySQL 설정 (기본값)
+DB_HOST=alzalai.ct8eam2egaqr.ap-northeast-2.rds.amazonaws.com
+DB_PORT=3306
+DB_NAME=alzal_blog
+DB_USER=alzalai
+DB_PASSWORD=Dkfwkf12!
+
+# 로컬 MySQL 사용 시 (주석 해제 후 사용)
+# DB_HOST=localhost
+# DB_USER=root
+# DB_PASSWORD=your-local-password
+```
+
+### 5. 데이터베이스 설정 (AWS RDS)
+
+이 프로젝트는 AWS RDS MySQL을 사용하도록 구성되어 있습니다.
+
+#### AWS RDS 연결 테스트:
+```bash
+python aws_rds_setup.py
+```
+
+#### 로컬 MySQL 사용 시:
+```sql
+CREATE DATABASE alzal_blog CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+```
+
+그리고 `.env` 파일에서 DB 설정을 로컬로 변경하세요.
+
+### 6. 데이터베이스 초기화
+
+```bash
+# 샘플 데이터와 함께 초기화
+python init_db.py
+
+# 또는 Flask 마이그레이션 사용
+flask db init
+flask db migrate -m "Initial migration"
+flask db upgrade
+```
+
+### 7. 애플리케이션 실행
+
+```bash
+python app.py
+```
+
+또는
+
+```bash
+flask run
+```
+
+애플리케이션이 `http://localhost:5000`에서 실행됩니다.
+
+## 📁 프로젝트 구조
+
+```
+alzal_blog/
+├── app/
+│   ├── __init__.py          # Flask 애플리케이션 팩토리
+│   ├── models.py            # 데이터베이스 모델
+│   ├── main/                # 메인 블루프린트
+│   │   ├── __init__.py
+│   │   └── routes.py
+│   ├── auth/                # 인증 블루프린트
+│   │   ├── __init__.py
+│   │   └── routes.py
+│   ├── blog/                # 블로그 블루프린트
+│   │   ├── __init__.py
+│   │   └── routes.py
+│   └── templates/           # Jinja2 템플릿
+│       ├── base.html
+│       ├── main/
+│       └── auth/
+├── migrations/              # 데이터베이스 마이그레이션
+├── config.py               # 설정 파일
+├── app.py                  # 애플리케이션 엔트리 포인트
+├── requirements.txt        # Python 의존성
+└── README.md              # 프로젝트 문서
+```
+
+## 🎨 디자인 특징
+
+- **그라디언트 배경**: 아름다운 보라색-분홍색 그라디언트
+- **글래스모피즘**: 투명 효과를 활용한 현대적인 네비게이션
+- **카드 호버 효과**: 부드러운 애니메이션과 그림자 효과
+- **반응형 그리드**: 모든 화면 크기에 맞는 레이아웃
+- **타이포그래피**: Pretendard 폰트로 한글 가독성 최적화
+
+## 🔐 보안 기능
+
+- 비밀번호 해싱 (Werkzeug)
+- CSRF 보호
+- SQL 인젝션 방지 (SQLAlchemy ORM)
+- XSS 방지 (Jinja2 자동 이스케이핑)
+
+## 📱 반응형 지원
+
+- 모바일 우선 설계
+- 태블릿 및 데스크톱 최적화
+- 모바일 메뉴 및 사용자 인터페이스
+
+## 🚀 배포
+
+### 환경변수 설정
+
+운영환경에서는 다음 환경변수를 설정하세요:
+
+```bash
+export FLASK_CONFIG=production
+export SECRET_KEY=your-production-secret-key
+export DATABASE_URL=mysql+pymysql://user:password@host:port/database
+```
+
+### 데이터베이스 초기화
+
+```bash
+flask deploy
+```
+
+## 🤝 기여하기
+
+1. Fork the Project
+2. Create your Feature Branch (`git checkout -b feature/AmazingFeature`)
+3. Commit your Changes (`git commit -m 'Add some AmazingFeature'`)
+4. Push to the Branch (`git push origin feature/AmazingFeature`)
+5. Open a Pull Request
+
+## 📄 라이센스
+
+이 프로젝트는 MIT 라이센스 하에 배포됩니다. 자세한 내용은 `LICENSE` 파일을 참조하세요.
+
+## 📞 지원
+
+프로젝트에 대한 질문이나 지원이 필요하시면 이슈를 생성해주세요.
+
+---
+
+**Made with ❤️ using Flask & TailwindCSS** 

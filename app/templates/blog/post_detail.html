@@ -1,0 +1,392 @@
+{% extends "base.html" %}
+
+{% block title %}{{ post.title }} - 쏙AI 블로그{% endblock %}
+
+{% block content %}
+<!-- Post Header -->
+<article class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+    <!-- Breadcrumb -->
+    <nav class="flex items-center space-x-2 text-sm text-gray-500 mb-8">
+        <a href="{{ url_for('main.index') }}" class="hover:text-orange-600 transition-colors duration-200">홈</a>
+        <i class="fas fa-chevron-right text-xs"></i>
+        <a href="{{ url_for('blog.index') }}" class="hover:text-orange-600 transition-colors duration-200">블로그</a>
+        {% if post.category %}
+        <i class="fas fa-chevron-right text-xs"></i>
+        <a href="#" class="hover:text-orange-600 transition-colors duration-200">{{ post.category.name }}</a>
+        {% endif %}
+        <i class="fas fa-chevron-right text-xs"></i>
+        <span class="text-gray-900">{{ post.title }}</span>
+    </nav>
+
+    <!-- Post Meta -->
+    <div class="mb-8">
+        {% if post.category %}
+        <span class="inline-block px-3 py-1 bg-orange-100 text-orange-800 text-sm font-medium rounded-full mb-4">
+            {{ post.category.name }}
+        </span>
+        {% endif %}
+        
+        <h1 class="text-3xl md:text-4xl font-bold text-gray-900 mb-4 leading-tight">
+            {{ post.title }}
+        </h1>
+        
+        <div class="flex items-center space-x-6 text-sm text-gray-500 mb-6">
+            <div class="flex items-center">
+                <div class="w-8 h-8 bg-gradient-to-r from-orange-500 to-red-500 rounded-full flex items-center justify-center mr-3">
+                    <span class="text-white text-xs font-bold">{{ post.author.username[0].upper() }}</span>
+                </div>
+                <span>{{ post.author.username }}</span>
+            </div>
+            
+            <div class="flex items-center">
+                <i class="fas fa-calendar mr-2"></i>
+                <span>{{ post.published_at.strftime('%Y년 %m월 %d일') if post.published_at else post.created_at.strftime('%Y년 %m월 %d일') }}</span>
+            </div>
+            
+            <div class="flex items-center">
+                <i class="fas fa-clock mr-2"></i>
+                <span>{{ post.read_time or '5' }}분 읽기</span>
+            </div>
+            
+            <div class="flex items-center">
+                <i class="fas fa-eye mr-2"></i>
+                <span>{{ post.view_count }}회</span>
+            </div>
+        </div>
+        
+        {% if post.excerpt %}
+        <p class="text-xl text-gray-600 leading-relaxed">{{ post.excerpt }}</p>
+        {% endif %}
+    </div>
+
+    <!-- Featured Image -->
+    {% if post.featured_image %}
+    <div class="mb-8">
+        <img src="{{ post.featured_image }}" alt="{{ post.title }}" 
+             class="w-full h-64 md:h-96 object-cover rounded-lg shadow-lg">
+    </div>
+    {% endif %}
+
+    <!-- Social Share -->
+    <div class="flex items-center justify-between border-t border-b border-gray-200 py-4 mb-8">
+        <div class="flex items-center space-x-4">
+            <span class="text-sm font-medium text-gray-700">공유하기:</span>
+            <a href="#" class="flex items-center justify-center w-8 h-8 bg-blue-600 text-white rounded-full hover:bg-blue-700 transition-colors duration-200">
+                <i class="fab fa-facebook-f text-xs"></i>
+            </a>
+            <a href="#" class="flex items-center justify-center w-8 h-8 bg-blue-400 text-white rounded-full hover:bg-blue-500 transition-colors duration-200">
+                <i class="fab fa-twitter text-xs"></i>
+            </a>
+            <a href="#" class="flex items-center justify-center w-8 h-8 bg-green-500 text-white rounded-full hover:bg-green-600 transition-colors duration-200">
+                <i class="fab fa-whatsapp text-xs"></i>
+            </a>
+            <a href="#" class="flex items-center justify-center w-8 h-8 bg-gray-600 text-white rounded-full hover:bg-gray-700 transition-colors duration-200">
+                <i class="fas fa-link text-xs"></i>
+            </a>
+        </div>
+        
+        <div class="flex items-center space-x-4">
+            <button class="flex items-center space-x-2 text-gray-600 hover:text-orange-600 transition-colors duration-200">
+                <i class="fas fa-heart"></i>
+                <span>{{ post.likes.count() if post.likes else 0 }}</span>
+            </button>
+            <button class="flex items-center space-x-2 text-gray-600 hover:text-orange-600 transition-colors duration-200">
+                <i class="fas fa-bookmark"></i>
+                <span>북마크</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Post Content -->
+    <div class="prose prose-lg max-w-none mb-12">
+        {% if post.content %}
+            {{ post.content | safe }}
+        {% else %}
+        <p>쏙AI를 사용하면 이런 고품질 콘텐츠를 단 30초 만에 생성할 수 있습니다.</p>
+        
+        <h2>AI 콘텐츠 생성의 혁신</h2>
+        <p>기존 체험단 방식과 비교했을 때, 쏙AI는 다음과 같은 압도적인 장점을 제공합니다:</p>
+        
+        <ul>
+            <li><strong>시간 절약:</strong> 2일 → 30초로 단축</li>
+            <li><strong>비용 절감:</strong> 10,000원 → 500원으로 95% 절약</li>
+            <li><strong>품질 보장:</strong> SEO 최적화 및 전문적인 구조</li>
+            <li><strong>무제한 생성:</strong> 24시간 언제든 이용 가능</li>
+        </ul>
+        
+        <h2>쏙AI의 핵심 기능</h2>
+        <p>쏙AI는 단순한 텍스트 생성을 넘어서 포괄적인 콘텐츠 솔루션을 제공합니다:</p>
+        
+        <h3>1. 초고속 블로그 콘텐츠 생성</h3>
+        <p>검색엔진 최적화가 적용된 고품질 블로그 글을 30초 만에 완성합니다. 다양한 어투와 스타일을 지원하여 브랜드 톤앤매너에 맞는 콘텐츠를 생성할 수 있습니다.</p>
+        
+        <h3>2. AI 이미지 자동 생성</h3>
+        <p>글의 내용과 완벽하게 어울리는 이미지를 최대 12장까지 자동으로 생성합니다. 상업적 이용이 자유로우며, 다양한 스타일과 비율을 지원합니다.</p>
+        
+        <blockquote>
+            <p>"체험단에 의존하던 시대는 끝났습니다. 쏙AI와 함께 새로운 콘텐츠 마케팅의 시대를 열어보세요."</p>
+        </blockquote>
+        
+        <h2>실제 사용 사례</h2>
+        <p>다양한 업계의 고객들이 쏙AI를 통해 놀라운 성과를 경험하고 있습니다:</p>
+        
+        <h3>마케팅 대행사</h3>
+        <p>5개 블로그를 동시에 운영하며 클라이언트 만족도 95% 달성</p>
+        
+        <h3>스타트업</h3>
+        <p>긴급 홍보 콘텐츠를 즉시 제작하여 마케팅 기회 놓치지 않음</p>
+        
+        <h3>자영업자</h3>
+        <p>월 콘텐츠 제작 비용을 90% 이상 절감하며 매출 20% 증가</p>
+        {% endif %}
+    </div>
+
+    <!-- Tags -->
+    {% if post.tags %}
+    <div class="mb-8">
+        <h3 class="text-lg font-semibold text-gray-900 mb-3">태그</h3>
+        <div class="flex flex-wrap gap-2">
+            {% for tag in post.tags %}
+            <a href="#" class="px-3 py-1 bg-gray-100 text-gray-700 text-sm rounded-full hover:bg-orange-100 hover:text-orange-700 transition-colors duration-200">
+                #{{ tag.name }}
+            </a>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Author Info -->
+    <div class="bg-gray-50 rounded-lg p-6 mb-8">
+        <div class="flex items-start space-x-4">
+            <div class="w-16 h-16 bg-gradient-to-r from-orange-500 to-red-500 rounded-full flex items-center justify-center">
+                <span class="text-white text-xl font-bold">{{ post.author.username[0].upper() }}</span>
+            </div>
+            <div class="flex-1">
+                <h3 class="text-lg font-semibold text-gray-900 mb-1">{{ post.author.username }}</h3>
+                <p class="text-gray-600 mb-3">
+                    {% if post.author.bio %}
+                        {{ post.author.bio }}
+                    {% else %}
+                        쏙AI와 함께 혁신적인 콘텐츠를 만들어가는 작성자입니다.
+                    {% endif %}
+                </p>
+                <div class="flex items-center space-x-4 text-sm text-gray-500">
+                    <span>작성 글 {{ post.author.posts.count() if post.author.posts }}개</span>
+                    <span>•</span>
+                    <span>쏙AI 사용자</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Related Posts -->
+    {% if related_posts %}
+    <div class="border-t border-gray-200 pt-8 mb-8">
+        <h3 class="text-2xl font-bold text-gray-900 mb-6">관련 글</h3>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {% for related_post in related_posts %}
+            <article class="bg-white border border-gray-200 rounded-lg overflow-hidden hover:shadow-md transition-shadow duration-200">
+                {% if related_post.featured_image %}
+                <div class="h-32 bg-cover bg-center" style="background-image: url('{{ related_post.featured_image }}')"></div>
+                {% else %}
+                <div class="h-32 bg-gradient-to-br from-orange-400 to-red-500 flex items-center justify-center">
+                    <i class="fas fa-file-alt text-white text-xl"></i>
+                </div>
+                {% endif %}
+                
+                <div class="p-4">
+                    <h4 class="font-semibold text-gray-900 mb-2 line-clamp-2">
+                        <a href="#" class="hover:text-orange-600 transition-colors duration-200">
+                            {{ related_post.title }}
+                        </a>
+                    </h4>
+                    <div class="flex items-center text-xs text-gray-500">
+                        <span>{{ related_post.published_at.strftime('%m.%d') if related_post.published_at else related_post.created_at.strftime('%m.%d') }}</span>
+                        <span class="mx-2">•</span>
+                        <span>{{ related_post.view_count }}회</span>
+                    </div>
+                </div>
+            </article>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Comments Section -->
+    <div class="border-t border-gray-200 pt-8">
+        <div class="flex items-center justify-between mb-6">
+            <h3 class="text-2xl font-bold text-gray-900">
+                댓글 <span class="text-orange-600">{{ comments.count() if comments else 0 }}</span>
+            </h3>
+            <div class="flex items-center space-x-2 text-sm text-gray-500">
+                <i class="fas fa-sort"></i>
+                <select class="border-0 bg-transparent focus:ring-0">
+                    <option>최신순</option>
+                    <option>오래된순</option>
+                    <option>좋아요순</option>
+                </select>
+            </div>
+        </div>
+
+        <!-- Comment Form -->
+        {% if session.username %}
+        <form class="mb-8 bg-gray-50 rounded-lg p-6">
+            <div class="flex items-start space-x-4">
+                <div class="w-10 h-10 bg-gradient-to-r from-orange-500 to-red-500 rounded-full flex items-center justify-center">
+                    <span class="text-white text-sm font-bold">{{ session.username[0].upper() }}</span>
+                </div>
+                <div class="flex-1">
+                    <textarea 
+                        class="w-full p-3 border border-gray-300 rounded-md focus:ring-2 focus:ring-orange-500 focus:border-orange-500 resize-none"
+                        rows="3"
+                        placeholder="댓글을 입력하세요..."></textarea>
+                    <div class="flex items-center justify-between mt-3">
+                        <div class="flex items-center space-x-4 text-sm text-gray-500">
+                            <button type="button" class="hover:text-orange-600 transition-colors duration-200">
+                                <i class="fas fa-image mr-1"></i>이미지
+                            </button>
+                            <button type="button" class="hover:text-orange-600 transition-colors duration-200">
+                                <i class="fas fa-at mr-1"></i>멘션
+                            </button>
+                        </div>
+                        <button type="submit" class="px-4 py-2 bg-orange-500 text-white text-sm font-medium rounded-md hover:bg-orange-600 transition-colors duration-200">
+                            댓글 작성
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </form>
+        {% else %}
+        <div class="text-center py-8 bg-gray-50 rounded-lg mb-8">
+            <p class="text-gray-600 mb-4">댓글을 작성하려면 로그인이 필요합니다.</p>
+            <a href="{{ url_for('auth.login') }}" class="inline-flex items-center px-4 py-2 bg-orange-500 text-white text-sm font-medium rounded-md hover:bg-orange-600 transition-colors duration-200">
+                <i class="fas fa-sign-in-alt mr-2"></i>
+                로그인
+            </a>
+        </div>
+        {% endif %}
+
+        <!-- Comments List -->
+        <div class="space-y-6">
+            <!-- Sample Comment -->
+            <div class="flex items-start space-x-4">
+                <div class="w-10 h-10 bg-gradient-to-r from-blue-500 to-purple-500 rounded-full flex items-center justify-center">
+                    <span class="text-white text-sm font-bold">U</span>
+                </div>
+                <div class="flex-1">
+                    <div class="bg-white border border-gray-200 rounded-lg p-4">
+                        <div class="flex items-center justify-between mb-2">
+                            <h4 class="font-medium text-gray-900">user123</h4>
+                            <span class="text-xs text-gray-500">2시간 전</span>
+                        </div>
+                        <p class="text-gray-700 mb-3">쏙AI 정말 혁신적이네요! 체험단 운영하느라 스트레스가 많았는데, 이제 30초면 끝이라니 믿기지 않습니다.</p>
+                        <div class="flex items-center space-x-4 text-sm text-gray-500">
+                            <button class="hover:text-orange-600 transition-colors duration-200">
+                                <i class="fas fa-thumbs-up mr-1"></i>좋아요 (3)
+                            </button>
+                            <button class="hover:text-orange-600 transition-colors duration-200">
+                                <i class="fas fa-reply mr-1"></i>답글
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Sample Reply -->
+            <div class="flex items-start space-x-4 ml-14">
+                <div class="w-8 h-8 bg-gradient-to-r from-orange-500 to-red-500 rounded-full flex items-center justify-center">
+                    <span class="text-white text-xs font-bold">A</span>
+                </div>
+                <div class="flex-1">
+                    <div class="bg-orange-50 border border-orange-200 rounded-lg p-4">
+                        <div class="flex items-center justify-between mb-2">
+                            <h4 class="font-medium text-gray-900">admin</h4>
+                            <span class="text-xs text-gray-500">1시간 전</span>
+                        </div>
+                        <p class="text-gray-700 mb-3">네, 맞습니다! 많은 분들이 쏙AI를 통해 콘텐츠 제작의 새로운 경험을 하고 계십니다. 더 궁금한 점이 있으시면 언제든 문의해 주세요.</p>
+                        <div class="flex items-center space-x-4 text-sm text-gray-500">
+                            <button class="hover:text-orange-600 transition-colors duration-200">
+                                <i class="fas fa-thumbs-up mr-1"></i>좋아요 (1)
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Load More Comments -->
+        <div class="text-center mt-8">
+            <button class="px-6 py-2 border border-gray-300 text-gray-700 rounded-md hover:bg-gray-50 transition-colors duration-200">
+                댓글 더 보기
+            </button>
+        </div>
+    </div>
+</article>
+
+<!-- Navigation -->
+<div class="bg-gray-50 py-8">
+    <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="flex items-center justify-between">
+            {% if prev_post %}
+            <a href="#" class="flex items-center space-x-3 text-gray-600 hover:text-orange-600 transition-colors duration-200">
+                <i class="fas fa-chevron-left"></i>
+                <div>
+                    <p class="text-sm">이전 글</p>
+                    <p class="font-medium">{{ prev_post.title[:50] }}{% if prev_post.title|length > 50 %}...{% endif %}</p>
+                </div>
+            </a>
+            {% else %}
+            <div></div>
+            {% endif %}
+            
+            {% if next_post %}
+            <a href="#" class="flex items-center space-x-3 text-gray-600 hover:text-orange-600 transition-colors duration-200 text-right">
+                <div>
+                    <p class="text-sm">다음 글</p>
+                    <p class="font-medium">{{ next_post.title[:50] }}{% if next_post.title|length > 50 %}...{% endif %}</p>
+                </div>
+                <i class="fas fa-chevron-right"></i>
+            </a>
+            {% else %}
+            <div></div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    // Copy link functionality
+    document.querySelector('.fa-link').parentElement.addEventListener('click', function(e) {
+        e.preventDefault();
+        navigator.clipboard.writeText(window.location.href).then(function() {
+            alert('링크가 클립보드에 복사되었습니다!');
+        });
+    });
+
+    // Like button functionality
+    document.querySelector('.fa-heart').parentElement.addEventListener('click', function(e) {
+        e.preventDefault();
+        // 좋아요 기능 구현
+        console.log('좋아요 클릭');
+    });
+
+    // Bookmark functionality
+    document.querySelector('.fa-bookmark').parentElement.addEventListener('click', function(e) {
+        e.preventDefault();
+        // 북마크 기능 구현
+        console.log('북마크 클릭');
+    });
+
+    // Smooth scrolling for comments
+    document.querySelectorAll('a[href="#comments"]').forEach(anchor => {
+        anchor.addEventListener('click', function (e) {
+            e.preventDefault();
+            document.querySelector('.border-t.border-gray-200.pt-8').scrollIntoView({
+                behavior: 'smooth'
+            });
+        });
+    });
+</script>
+{% endblock %} 

@@ -1,0 +1,59 @@
+import os
+from dotenv import load_dotenv
+
+load_dotenv()
+
+class Config:
+    """기본 설정 클래스"""
+    SECRET_KEY = os.environ.get('SECRET_KEY') or 'dev-secret-key-change-in-production'
+    SQLALCHEMY_TRACK_MODIFICATIONS = False
+    
+    # 데이터베이스 설정
+    DB_HOST = os.environ.get('DB_HOST', 'alzalai.ct8eam2egaqr.ap-northeast-2.rds.amazonaws.com')
+    DB_PORT = os.environ.get('DB_PORT', '3306')
+    DB_NAME = os.environ.get('DB_NAME', 'alzal_blog')
+    DB_USER = os.environ.get('DB_USER', 'alzalai')
+    DB_PASSWORD = os.environ.get('DB_PASSWORD', 'Dkfwkf12!')
+    
+    # MySQL 연결 옵션 (AWS RDS 최적화)
+    SQLALCHEMY_DATABASE_URI = (
+        f"mysql+pymysql://{DB_USER}:{DB_PASSWORD}@{DB_HOST}:{DB_PORT}/{DB_NAME}"
+        f"?charset=utf8mb4&collation=utf8mb4_general_ci"
+    )
+    
+    # SQLAlchemy 엔진 옵션 (AWS RDS 최적화)
+    SQLALCHEMY_ENGINE_OPTIONS = {
+        'pool_size': 10,
+        'pool_recycle': 120,
+        'pool_pre_ping': True,
+        'pool_timeout': 20,
+        'max_overflow': 30,
+        'connect_args': {
+            'charset': 'utf8mb4',
+            'connect_timeout': 60,
+            'read_timeout': 30,
+            'write_timeout': 30
+        }
+    }
+
+class DevelopmentConfig(Config):
+    """개발 환경 설정"""
+    DEBUG = True
+    SQLALCHEMY_ECHO = True
+
+class ProductionConfig(Config):
+    """운영 환경 설정"""
+    DEBUG = False
+    SQLALCHEMY_ECHO = False
+
+class TestingConfig(Config):
+    """테스트 환경 설정"""
+    TESTING = True
+    SQLALCHEMY_DATABASE_URI = 'sqlite:///:memory:'
+
+config = {
+    'development': DevelopmentConfig,
+    'production': ProductionConfig,
+    'testing': TestingConfig,
+    'default': DevelopmentConfig
+} 

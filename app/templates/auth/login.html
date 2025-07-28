@@ -1,0 +1,164 @@
+{% extends "base.html" %}
+
+{% block title %}로그인 - 쏙AI{% endblock %}
+
+{% block content %}
+<div class="min-h-screen flex items-center justify-center bg-gray-50 py-12 px-4 sm:px-6 lg:px-8">
+    <div class="max-w-md w-full space-y-8">
+        <!-- Header -->
+        <div class="text-center">
+            <div class="mx-auto h-12 w-12 bg-gradient-to-r from-orange-500 to-red-500 rounded-lg flex items-center justify-center mb-4">
+                <i class="fas fa-magic text-white text-xl"></i>
+            </div>
+            <h2 class="text-3xl font-bold text-gray-900 mb-2">쏙AI에 로그인</h2>
+            <p class="text-sm text-gray-600">30초 만에 완성되는 AI 콘텐츠를 경험하세요</p>
+        </div>
+
+        <!-- Login Form -->
+        <div class="bg-white rounded-lg shadow-lg p-8">
+            <form method="POST" class="space-y-6">
+                <!-- Username Field -->
+                <div>
+                    <label for="username" class="block text-sm font-medium text-gray-700 mb-2">
+                        <i class="fas fa-user mr-2 text-orange-500"></i>사용자명
+                    </label>
+                    <input type="text" id="username" name="username" required
+                           class="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm placeholder-gray-400 
+                                  focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-orange-500
+                                  transition-colors duration-200"
+                           placeholder="사용자명을 입력하세요">
+                </div>
+
+                <!-- Password Field -->
+                <div>
+                    <label for="password" class="block text-sm font-medium text-gray-700 mb-2">
+                        <i class="fas fa-lock mr-2 text-orange-500"></i>비밀번호
+                    </label>
+                    <input type="password" id="password" name="password" required
+                           class="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm placeholder-gray-400 
+                                  focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-orange-500
+                                  transition-colors duration-200"
+                           placeholder="비밀번호를 입력하세요">
+                </div>
+
+                <!-- Remember Me -->
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center">
+                        <input type="checkbox" id="remember" name="remember"
+                               class="h-4 w-4 text-orange-600 focus:ring-orange-500 border-gray-300 rounded">
+                        <label for="remember" class="ml-2 block text-sm text-gray-700">
+                            로그인 상태 유지
+                        </label>
+                    </div>
+                    <a href="#" class="text-sm text-orange-600 hover:text-orange-500 font-medium">
+                        비밀번호 찾기
+                    </a>
+                </div>
+
+                <!-- Login Button -->
+                <button type="submit" 
+                        class="w-full flex justify-center py-3 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white 
+                               bg-gradient-to-r from-orange-500 to-red-500 hover:from-orange-600 hover:to-red-600 
+                               focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-orange-500
+                               transition-all duration-200 transform hover:scale-105">
+                    <i class="fas fa-sign-in-alt mr-2"></i>
+                    로그인
+                </button>
+            </form>
+
+            <!-- Social Login -->
+            <div class="mt-6">
+                <div class="relative">
+                    <div class="absolute inset-0 flex items-center">
+                        <div class="w-full border-t border-gray-300"></div>
+                    </div>
+                    <div class="relative flex justify-center text-sm">
+                        <span class="px-2 bg-white text-gray-500">또는</span>
+                    </div>
+                </div>
+
+                <div class="mt-6 grid grid-cols-2 gap-3">
+                    <button class="w-full inline-flex justify-center py-2 px-4 border border-gray-300 rounded-md shadow-sm bg-white text-sm font-medium text-gray-500 hover:bg-gray-50 transition-colors duration-200">
+                        <i class="fab fa-google text-red-500 mr-2"></i>
+                        Google
+                    </button>
+                    <button class="w-full inline-flex justify-center py-2 px-4 border border-gray-300 rounded-md shadow-sm bg-white text-sm font-medium text-gray-500 hover:bg-gray-50 transition-colors duration-200">
+                        <i class="fab fa-github text-gray-700 mr-2"></i>
+                        GitHub
+                    </button>
+                </div>
+            </div>
+
+            <!-- Sign Up Link -->
+            <div class="mt-6 text-center">
+                <p class="text-sm text-gray-600">
+                    아직 계정이 없으신가요?
+                    <a href="{{ url_for('auth.register') }}" class="font-medium text-orange-600 hover:text-orange-500 ml-1">
+                        회원가입하기
+                    </a>
+                </p>
+            </div>
+        </div>
+
+        <!-- Features Preview -->
+        <div class="bg-orange-50 rounded-lg p-6 mt-8">
+            <h3 class="text-lg font-semibold text-orange-900 mb-3 text-center">
+                <i class="fas fa-star mr-2"></i>쏙AI의 특별한 기능
+            </h3>
+            <div class="grid grid-cols-1 gap-3 text-sm">
+                <div class="flex items-center text-orange-700">
+                    <i class="fas fa-bolt text-orange-500 mr-3"></i>
+                    <span>30초 만에 완성되는 고품질 블로그 콘텐츠</span>
+                </div>
+                <div class="flex items-center text-orange-700">
+                    <i class="fas fa-images text-orange-500 mr-3"></i>
+                    <span>AI가 자동 생성하는 맞춤형 이미지</span>
+                </div>
+                <div class="flex items-center text-orange-700">
+                    <i class="fas fa-search text-orange-500 mr-3"></i>
+                    <span>SEO 최적화된 검색 친화적 글 구조</span>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    // Form validation
+    document.querySelector('form').addEventListener('submit', function(e) {
+        const username = document.getElementById('username').value.trim();
+        const password = document.getElementById('password').value.trim();
+        
+        if (!username || !password) {
+            e.preventDefault();
+            alert('모든 필드를 입력해주세요.');
+            return;
+        }
+        
+        if (username.length < 3) {
+            e.preventDefault();
+            alert('사용자명은 3자 이상이어야 합니다.');
+            return;
+        }
+        
+        if (password.length < 6) {
+            e.preventDefault();
+            alert('비밀번호는 6자 이상이어야 합니다.');
+            return;
+        }
+    });
+
+    // Input focus effects
+    document.querySelectorAll('input[type="text"], input[type="password"]').forEach(input => {
+        input.addEventListener('focus', function() {
+            this.parentElement.querySelector('label').style.color = '#ff5106';
+        });
+        
+        input.addEventListener('blur', function() {
+            this.parentElement.querySelector('label').style.color = '#374151';
+        });
+    });
+</script>
+{% endblock %} 
