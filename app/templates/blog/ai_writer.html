@@ -123,6 +123,7 @@
         border-color: #ff5106;
         background: #fef3f2;
         font-weight: 600;
+        box-shadow: 0 2px 4px rgba(255, 81, 6, 0.2);
     }
     
     .blog-content {
@@ -185,6 +186,15 @@
         0% { transform: rotate(0deg); }
         100% { transform: rotate(360deg); }
     }
+    
+    @keyframes pulse {
+        0%, 100% { transform: scale(1); }
+        50% { transform: scale(1.02); }
+    }
+    
+    .pulse-animation {
+        animation: pulse 0.5s ease-in-out;
+    }
 </style>
 {% endblock %}
 
@@ -193,22 +203,56 @@
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <!-- Header -->
         <div class="text-left mb-8">
-            <h1 class="text-3xl md:text-4xl font-bold text-gray-900 mb-4">
-                <i class="fas fa-magic text-orange-500 mr-3"></i>
-                블로그 AI
-            </h1>
-            <p class="text-lg text-gray-600 mb-2">전문적인 블로그 글을 AI가 작성해드립니다</p>
-            <div class="flex justify-start space-x-6 text-sm text-gray-500">
-                <span><i class="fas fa-star text-orange-500 mr-1"></i>고품질 콘텐츠</span>
-                <span><i class="fas fa-search text-orange-500 mr-1"></i>SEO 최적화</span>
-                <span><i class="fas fa-palette text-orange-500 mr-1"></i>다양한 톤앤매너</span>
-                <span><i class="fas fa-cogs text-orange-500 mr-1"></i>맞춤형 구조</span>
+            <div class="flex items-center justify-between">
+                <div>
+                    <h1 class="text-3xl md:text-4xl font-bold text-gray-900 mb-4">
+                        <i class="fas fa-magic text-orange-500 mr-3"></i>
+                        블로그 AI
+                    </h1>
+                    <p class="text-lg text-gray-600 mb-2">전문적인 블로그 글을 AI가 작성해드립니다</p>
+                    <div class="flex justify-start space-x-6 text-sm text-gray-500">
+                        <span><i class="fas fa-star text-orange-500 mr-1"></i>고품질 콘텐츠</span>
+                        <span><i class="fas fa-search text-orange-500 mr-1"></i>SEO 최적화</span>
+                        <span><i class="fas fa-palette text-orange-500 mr-1"></i>다양한 톤앤매너</span>
+                        <span><i class="fas fa-cogs text-orange-500 mr-1"></i>맞춤형 구조</span>
+                    </div>
+                </div>
+                <div class="flex items-center space-x-3">
+                    <span id="autoSaveIndicator" class="hidden text-sm text-green-600">자동 저장됨</span>
+                    {% if current_user.is_authenticated and current_user.is_admin %}
+                    <div class="relative">
+                        <button id="testDataBtn" class="px-4 py-2 bg-purple-500 text-white rounded-lg hover:bg-purple-600 transition-colors">
+                            <i class="fas fa-flask mr-2"></i>테스트 데이터
+                        </button>
+                        <div id="testDataMenu" class="hidden absolute right-0 mt-2 w-48 bg-white rounded-lg shadow-lg border z-10">
+                            <button class="test-data-option w-full text-left px-4 py-2 hover:bg-gray-50 rounded-t-lg" data-test="dental">
+                                <i class="fas fa-tooth text-blue-500 mr-2"></i>치과 임플란트
+                            </button>
+                            <button class="test-data-option w-full text-left px-4 py-2 hover:bg-gray-50" data-test="orthopedic">
+                                <i class="fas fa-bone text-green-500 mr-2"></i>정형외과 목디스크
+                            </button>
+                            <button class="test-data-option w-full text-left px-4 py-2 hover:bg-gray-50" data-test="dermatology">
+                                <i class="fas fa-hand-sparkles text-pink-500 mr-2"></i>피부과 레이저
+                            </button>
+                            <button class="test-data-option w-full text-left px-4 py-2 hover:bg-gray-50 rounded-b-lg" data-test="pediatric">
+                                <i class="fas fa-baby text-yellow-500 mr-2"></i>소아과 감기
+                            </button>
+                        </div>
+                    </div>
+                    {% endif %}
+                    <button id="saveSessionBtn" class="px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors">
+                        <i class="fas fa-save mr-2"></i>세션 저장
+                    </button>
+                    <a href="/blog/ai-writer/history" class="px-4 py-2 bg-gray-500 text-white rounded-lg hover:bg-gray-600 transition-colors">
+                        <i class="fas fa-history mr-2"></i>히스토리
+                    </a>
+                </div>
             </div>
         </div>
         
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
             <!-- 좌측: 입력 폼 -->
-            <div class="space-y-6">
+            <div class="lg:col-span-1 space-y-6">
                 <form id="blogForm" class="space-y-6">
                     <!-- 1단계: 글의 뼈대 세우기 -->
                     <div class="form-section">
@@ -349,8 +393,40 @@
                 </form>
             </div>
             
-            <!-- 우측: 결과 영역 -->
-            <div class="space-y-6">
+            <!-- 우측: 사이드바 + 결과 영역 -->
+            <div class="lg:col-span-2 space-y-6">
+                <!-- 최근 세션 -->
+                <div class="bg-white rounded-lg shadow-md p-4">
+                    <h3 class="text-lg font-semibold text-gray-900 mb-3">
+                        <i class="fas fa-clock text-blue-500 mr-2"></i>최근 세션
+                    </h3>
+                    <div id="recentSessionsList" class="space-y-2">
+                        {% if recent_sessions %}
+                            {% for session in recent_sessions %}
+                            <div class="flex items-center justify-between p-2 border rounded hover:bg-gray-50">
+                                <div class="flex-1">
+                                    <div class="font-medium text-sm">{{ session.name or '제목 없음' }}</div>
+                                    <div class="text-xs text-gray-500">
+                                        {{ session.updated_at.strftime('%Y-%m-%d %H:%M') }}
+                                    </div>
+                                </div>
+                                <div class="flex space-x-1">
+                                    <button class="load-session-btn px-2 py-1 text-xs bg-blue-500 text-white rounded hover:bg-blue-600"
+                                            data-session-id="{{ session.id }}">
+                                        불러오기
+                                    </button>
+                                    <button class="delete-session-btn px-2 py-1 text-xs bg-red-500 text-white rounded hover:bg-red-600"
+                                            data-session-id="{{ session.id }}">
+                                        삭제
+                                    </button>
+                                </div>
+                            </div>
+                            {% endfor %}
+                        {% else %}
+                            <p class="text-gray-500 text-sm">저장된 세션이 없습니다.</p>
+                        {% endif %}
+                    </div>
+                </div>
                 <!-- 제목 추천 -->
                 <div class="result-section">
                     <h3 class="text-lg font-semibold text-gray-900 mb-4">
@@ -384,7 +460,8 @@
                     
                     <div class="loading-spinner" id="loadingSpinner">
                         <div class="spinner"></div>
-                        <p class="text-gray-600">AI가 블로그 글을 생성 중입니다...</p>
+                        <p id="progressText" class="text-gray-600">AI가 블로그 글을 생성 중입니다...</p>
+                        <div id="progressSteps" class="mt-4 space-y-2"></div>
                     </div>
                     
                     <div class="blog-content" id="blogContent">
@@ -392,6 +469,15 @@
                             <i class="fas fa-arrow-left text-2xl mb-2"></i>
                             <p>좌측 폼을 작성하고 생성 버튼을 눌러주세요</p>
                         </div>
+                    </div>
+                    
+                    <!-- 생성된 이미지 영역 -->
+                    <div id="generatedImages" class="mt-6 hidden">
+                        <h4 class="text-lg font-semibold text-gray-900 mb-4">
+                            <i class="fas fa-images text-green-500 mr-2"></i>
+                            생성된 이미지
+                        </h4>
+                        <div id="imageContainer" class="space-y-4"></div>
                     </div>
                 </div>
             </div>
@@ -401,8 +487,189 @@
 {% endblock %}
 
 {% block scripts %}
+<script src="{{ url_for('static', filename='js/ai_writer.js') }}"></script>
 <script>
 document.addEventListener('DOMContentLoaded', function() {
+    // 테스트 데이터 정의
+    const testDataSets = {
+        dental: {
+            topic: "임플란트 수명 늘리는 방법과 관리법",
+            target_audience: "40-60대 임플란트를 고려하거나 이미 시술받은 환자",
+            key_message: "임플란트는 올바른 관리와 정기검진만 잘 받으면 반영구적으로 사용할 수 있으며, 초기 관리가 가장 중요하다는 점을 강조",
+            keywords: "#강남역치과, #임플란트수명, #임플란트관리, #치과정기검진, #오스템임플란트",
+            strengths: [
+                "김민준 원장님의 20년 임플란트 전문 경력",
+                "오스템 임플란트 공식 인증 치과",
+                "3D 디지털 진단 장비 완비",
+                "임플란트 10년 무상 A/S 보장"
+            ],
+            tone: "friendly",
+            generate_images: true,
+            include_disclaimer: true,
+            length: "medium",
+            reference_style: "친근하고 신뢰감 있는 말투로 환자의 불안감을 해소하고 전문적인 정보를 쉽게 전달하는 스타일"
+        },
+        orthopedic: {
+            topic: "목 디스크와 거북목 증후군의 차이점과 치료법",
+            target_audience: "30-50대 직장인, 장시간 컴퓨터 작업하는 사무직 근로자",
+            key_message: "목 디스크와 거북목은 원인과 치료법이 다르므로 정확한 진단을 통해 적절한 치료를 받는 것이 중요하며, 예방이 가장 좋은 치료법",
+            keywords: "#목디스크, #거북목증후군, #목통증, #강남정형외과, #도수치료",
+            strengths: [
+                "박정호 원장님의 척추 전문 15년 경력",
+                "MRI 당일 촬영 및 판독 가능",
+                "비수술 도수치료 전문 센터",
+                "개인별 맞춤 운동처방 프로그램"
+            ],
+            tone: "formal",
+            generate_images: true,
+            include_disclaimer: true,
+            length: "long",
+            reference_style: "전문적이면서도 이해하기 쉽게 설명하는 의학 정보 전달 스타일"
+        },
+        dermatology: {
+            topic: "여름철 레이저 시술, 언제 받는 것이 좋을까?",
+            target_audience: "20-40대 여성, 피부 고민이 있는 직장인 및 주부",
+            key_message: "여름철 레이저 시술은 자외선 노출을 최소화하고 충분한 사후관리가 가능한 시기에 받는 것이 중요하며, 개인 피부 상태에 맞는 맞춤 시술이 필요",
+            keywords: "#여름레이저시술, #피코레이저, #강남피부과, #기미제거, #모공축소",
+            strengths: [
+                "이소영 원장님의 피부과 전문의 자격",
+                "최신 피코레이저 장비 보유",
+                "개인별 피부 분석 시스템",
+                "시술 후 1개월 무료 사후관리"
+            ],
+            tone: "friendly",
+            generate_images: true,
+            include_disclaimer: true,
+            length: "medium",
+            reference_style: "친근하고 따뜻한 톤으로 여성들의 피부 고민에 공감하며 전문적인 조언을 제공하는 스타일"
+        },
+        pediatric: {
+            topic: "우리 아이 감기, 언제 병원에 가야 할까?",
+            target_audience: "영유아 자녀를 둔 20-40대 부모, 초보 부모",
+            key_message: "아이의 감기는 대부분 자연치유되지만 고열, 호흡곤란, 탈수 증상이 있을 때는 즉시 병원을 방문해야 하며, 평소 면역력 관리가 중요",
+            keywords: "#소아감기, #아이열감기, #강남소아과, #소아응급실, #아이면역력",
+            strengths: [
+                "최은지 원장님의 소아청소년과 전문의",
+                "24시간 응급전화 상담 서비스",
+                "아이 친화적인 진료환경",
+                "예방접종 및 건강검진 원스톱"
+            ],
+            tone: "friendly",
+            generate_images: true,
+            include_disclaimer: true,
+            length: "medium",
+            reference_style: "부모의 마음을 이해하고 걱정을 덜어주는 따뜻하고 신뢰감 있는 스타일"
+        }
+    };
+
+    // 테스트 데이터 메뉴 토글
+    const testDataBtn = document.getElementById('testDataBtn');
+    const testDataMenu = document.getElementById('testDataMenu');
+    
+    if (testDataBtn && testDataMenu) {
+        testDataBtn.addEventListener('click', function(e) {
+            e.stopPropagation();
+            testDataMenu.classList.toggle('hidden');
+        });
+
+        // 메뉴 외부 클릭 시 닫기
+        document.addEventListener('click', function() {
+            testDataMenu.classList.add('hidden');
+        });
+
+        // 테스트 데이터 옵션 클릭 처리
+        document.querySelectorAll('.test-data-option').forEach(option => {
+            option.addEventListener('click', function(e) {
+                e.stopPropagation();
+                const testType = this.dataset.test;
+                const testData = testDataSets[testType];
+                
+                if (testData) {
+                    fillTestData(testData);
+                    testDataMenu.classList.add('hidden');
+                    
+                    // 성공 메시지 표시
+                    const indicator = document.getElementById('autoSaveIndicator');
+                    if (indicator) {
+                        indicator.textContent = '테스트 데이터 입력 완료';
+                        indicator.classList.remove('hidden', 'text-green-600');
+                        indicator.classList.add('text-purple-600');
+                        setTimeout(() => {
+                            indicator.classList.add('hidden');
+                        }, 3000);
+                    }
+                }
+            });
+        });
+    }
+
+    // 테스트 데이터 입력 함수
+    function fillTestData(data) {
+        // 1단계 데이터
+        document.getElementById('topic').value = data.topic;
+        document.getElementById('target_audience').value = data.target_audience;
+        document.getElementById('key_message').value = data.key_message;
+        document.getElementById('keywords').value = data.keywords;
+        
+        // 키워드 태그 업데이트
+        const keywordsInput = document.getElementById('keywords');
+        const keywordTags = document.getElementById('keywordTags');
+        const keywords = data.keywords.split(/[,#\s]+/).filter(k => k.trim());
+        keywordTags.innerHTML = '';
+        keywords.slice(0, 5).forEach(keyword => {
+            if (keyword.trim()) {
+                const tag = document.createElement('span');
+                tag.className = 'keyword-tag';
+                tag.textContent = '#' + keyword.trim();
+                keywordTags.appendChild(tag);
+            }
+        });
+
+        // 2단계 데이터 - 강점 입력
+        const strengthsList = document.getElementById('strengthsList');
+        // 기존 강점 입력 필드들 제거 (첫 번째 제외)
+        const existingInputs = strengthsList.querySelectorAll('.flex');
+        existingInputs.forEach((input, index) => {
+            if (index > 0) input.remove();
+        });
+        
+        // 첫 번째 입력 필드에 첫 번째 강점 입력
+        const firstInput = strengthsList.querySelector('.strength-input');
+        if (firstInput && data.strengths.length > 0) {
+            firstInput.value = data.strengths[0];
+        }
+        
+        // 나머지 강점들을 위한 새 입력 필드 추가
+        data.strengths.slice(1).forEach(strength => {
+            const newStrength = document.createElement('div');
+            newStrength.className = 'flex items-center';
+            newStrength.innerHTML = `
+                <input type="text" class="strength-input form-input mr-2" value="${strength}">
+                <button type="button" class="remove-strength text-red-500 hover:text-red-700 px-2">
+                    <i class="fas fa-minus"></i>
+                </button>
+            `;
+            strengthsList.appendChild(newStrength);
+            
+            // 삭제 버튼 이벤트
+            newStrength.querySelector('.remove-strength').addEventListener('click', function() {
+                newStrength.remove();
+            });
+        });
+
+        // 3단계 데이터
+        document.querySelector(`input[name="tone"][value="${data.tone}"]`).checked = true;
+        document.getElementById('generateImages').checked = data.generate_images;
+        document.getElementById('includeDisclaimer').checked = data.include_disclaimer;
+
+        // 4단계 데이터
+        document.querySelector(`input[name="length"][value="${data.length}"]`).checked = true;
+        document.getElementById('referenceStyle').value = data.reference_style;
+
+        // 폼 상단으로 스크롤
+        document.getElementById('blogForm').scrollIntoView({ behavior: 'smooth' });
+    }
+
     // 키워드 입력 처리
     const keywordsInput = document.getElementById('keywords');
     const keywordTags = document.getElementById('keywordTags');
@@ -449,120 +716,68 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
     
-    // 폼 제출 처리
-    const blogForm = document.getElementById('blogForm');
-    const loadingSpinner = document.getElementById('loadingSpinner');
-    const titleSuggestions = document.getElementById('titleSuggestions');
-    const blogContent = document.getElementById('blogContent');
-    const copyBtn = document.getElementById('copyBtn');
-    const downloadBtn = document.getElementById('downloadBtn');
-    
-    blogForm.addEventListener('submit', function(e) {
-        e.preventDefault();
+    // 복사 및 다운로드 이벤트 리스너 추가
+    document.getElementById('copyBtn').addEventListener('click', function() {
+        const selectedTitle = window.aiWriter.selectedTitle || '제목 없음';
+        const content = document.getElementById('blogContent').innerHTML;
         
-        // 폼 데이터 수집
-        const formData = {
-            topic: document.getElementById('topic').value,
-            target_audience: document.getElementById('target_audience').value,
-            key_message: document.getElementById('key_message').value,
-            keywords: document.getElementById('keywords').value,
-            strengths: Array.from(document.querySelectorAll('.strength-input')).map(input => input.value).filter(val => val.trim()),
-            tone: document.querySelector('input[name="tone"]:checked').value,
-            generate_images: document.getElementById('generateImages').checked,
-            include_disclaimer: document.getElementById('includeDisclaimer').checked,
-            length: document.querySelector('input[name="length"]:checked').value,
-            reference_style: document.getElementById('referenceStyle').value
-        };
+        const textContent = selectedTitle + '\n\n' + document.getElementById('blogContent').innerText;
         
-        // 기본 유효성 검사
-        if (!formData.topic.trim()) {
-            alert('포스팅 주제를 입력해주세요.');
-            return;
-        }
-        
-        // 로딩 시작
-        loadingSpinner.style.display = 'block';
-        titleSuggestions.innerHTML = '';
-        blogContent.innerHTML = '';
-        copyBtn.classList.add('hidden');
-        downloadBtn.classList.add('hidden');
-        
-        // 가짜 API 호출 시뮬레이션 (실제로는 백엔드 API 호출)
-        setTimeout(() => {
-            // 제목 추천 생성
-            const titles = [
-                `${formData.topic}에 대해 알아야 할 모든 것`,
-                `전문가가 알려주는 ${formData.topic} 완벽 가이드`,
-                `${formData.topic}: 궁금증을 한 번에 해결하세요`
-            ];
-            
-            titleSuggestions.innerHTML = titles.map((title, index) => 
-                `<div class="title-suggestion" data-title="${title}">
-                    ${index + 1}. ${title}
-                </div>`
-            ).join('');
-            
-            // 제목 선택 가능하게 만들기
-            document.querySelectorAll('.title-suggestion').forEach(makeTitleSelectable);
-            
-            // 블로그 글 생성
-            const sampleContent = `
-                <h2>${titles[0]}</h2>
-                
-                <p>안녕하세요! 오늘은 ${formData.topic}에 대해 자세히 알아보겠습니다. ${formData.target_audience}분들에게 특히 도움이 될 만한 내용으로 준비했어요.</p>
-                
-                <h3>1. ${formData.topic}란 무엇인가요?</h3>
-                <p>${formData.key_message}</p>
-                
-                <h3>2. 주요 특징과 장점</h3>
-                <ul>
-                    <li>전문적인 진료와 상담</li>
-                    <li>최신 장비를 활용한 정확한 진단</li>
-                    <li>개인별 맞춤 치료 계획</li>
-                    <li>합리적이고 투명한 가격 정책</li>
-                </ul>
-                
-                <h3>3. 우리 병원만의 차별점</h3>
-                ${formData.strengths.map(strength => `<p>• ${strength}</p>`).join('')}
-                
-                <h3>4. 마무리</h3>
-                <p>${formData.topic}에 대해 궁금한 점이 있으시다면 언제든 상담받으실 수 있어요. 전문의와의 1:1 상담을 통해 더 정확한 정보를 얻으시기 바랍니다.</p>
-                
-                ${formData.include_disclaimer ? '<p style="background: #f3f4f6; padding: 1rem; border-radius: 8px; font-size: 0.875rem; color: #6b7280;"><strong>※ 의료법 준수 안내:</strong> 본 글은 일반적인 정보 제공 목적으로 작성되었으며, 개인의 상태에 따라 적용 방법이 다를 수 있습니다. 정확한 진단과 치료를 위해서는 반드시 전문의와 상담하시기 바랍니다.</p>' : ''}
-            `;
-            
-            blogContent.innerHTML = sampleContent;
-            loadingSpinner.style.display = 'none';
-            copyBtn.classList.remove('hidden');
-            downloadBtn.classList.remove('hidden');
-            
-        }, 3000); // 3초 로딩 시뮬레이션
-    });
-    
-    // 복사 기능
-    copyBtn.addEventListener('click', function() {
-        const textContent = blogContent.innerText;
         navigator.clipboard.writeText(textContent).then(() => {
-            this.innerHTML = '<i class="fas fa-check mr-1"></i>복사됨';
-            setTimeout(() => {
-                this.innerHTML = '<i class="fas fa-copy mr-1"></i>복사';
-            }, 2000);
+            window.aiWriter.showAlert('콘텐츠가 복사되었습니다!', 'success');
+        }).catch(() => {
+            window.aiWriter.showAlert('복사에 실패했습니다.', 'error');
         });
     });
     
-    // 다운로드 기능
-    downloadBtn.addEventListener('click', function() {
-        const content = blogContent.innerHTML;
-        const blob = new Blob([content], { type: 'text/html' });
+    document.getElementById('downloadBtn').addEventListener('click', function() {
+        const selectedTitle = window.aiWriter.selectedTitle || '제목없음';
+        const content = document.getElementById('blogContent').innerHTML;
+        const fileName = `${selectedTitle.replace(/[^\w\s가-힣]/gi, '_')}_${new Date().toISOString().split('T')[0]}`;
+        
+        const htmlContent = `
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>${selectedTitle}</title>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; line-height: 1.6; max-width: 800px; margin: 0 auto; padding: 20px; }
+        h1, h2 { color: #ff5106; border-bottom: 2px solid #ff5106; padding-bottom: 10px; }
+        h3 { color: #374151; }
+        p { margin-bottom: 1rem; color: #4b5563; }
+        ul, ol { margin: 1rem 0; padding-left: 1.5rem; }
+        li { margin-bottom: 0.5rem; }
+    </style>
+</head>
+<body>
+    <h1>${selectedTitle}</h1>
+    ${content}
+    
+    <hr>
+    <footer style="margin-top: 2rem; padding-top: 1rem; border-top: 1px solid #e5e7eb; color: #6b7280; font-size: 0.875rem;">
+        <p>생성 시간: ${new Date().toLocaleString('ko-KR')}</p>
+        <p>쏙AI 블로그 생성기로 생성됨</p>
+    </footer>
+</body>
+</html>`;
+        
+        const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = '블로그_글.html';
+        a.download = `${fileName}.html`;
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
         URL.revokeObjectURL(url);
+        
+        window.aiWriter.showAlert('콘텐츠가 다운로드되었습니다!', 'success');
     });
+    
+    // AI Writer 클래스는 별도 JavaScript 파일에서 로드됨
+    // 여기서는 추가적인 UI 기능만 처리
 });
 </script>
 {% endblock %} 

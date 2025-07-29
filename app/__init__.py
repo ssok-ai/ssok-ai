@@ -1,11 +1,15 @@
 from flask import Flask
 from flask_sqlalchemy import SQLAlchemy
 from flask_migrate import Migrate
+from flask_login import LoginManager
 from config import config
+from sqlalchemy import event, text
+import json
 
 # Flask 확장 인스턴스 생성
 db = SQLAlchemy()
 migrate = Migrate()
+login_manager = LoginManager()
 
 def create_app(config_name='default'):
     """Flask 애플리케이션 팩토리 함수"""
@@ -14,9 +18,22 @@ def create_app(config_name='default'):
     # 설정 로드
     app.config.from_object(config[config_name])
     
+    # JSON 한글 처리 설정
+    app.config['JSON_AS_ASCII'] = False
+    app.config['JSONIFY_PRETTYPRINT_REGULAR'] = True
+    
+    # Flask의 기본 JSON 인코더 설정 (한글 깨짐 방지)
+    app.json.ensure_ascii = False
+    
     # 확장 초기화 (AWS RDS 최적화된 설정 적용)
     db.init_app(app)
     migrate.init_app(app, db)
+    
+    # Flask-Login 초기화
+    login_manager.init_app(app)
+    login_manager.login_view = 'auth.login'
+    login_manager.login_message = '이 페이지에 접근하려면 로그인이 필요합니다.'
+    login_manager.login_message_category = 'info'
     
     # 블루프린트 등록
     from app.main import bp as main_bp
@@ -27,6 +44,47 @@ def create_app(config_name='default'):
     
     from app.blog import bp as blog_bp
     app.register_blueprint(blog_bp, url_prefix='/blog')
+    
+    from app.blog.ai_writer import bp as ai_writer_bp
+    app.register_blueprint(ai_writer_bp)
+    
+    from app.admin import bp as admin_bp
+    app.register_blueprint(admin_bp, url_prefix='/admin')
+    
+    # Flask-Login 사용자 로더
+    @login_manager.user_loader
+    def load_user(user_id):
+        from app.models import User
+        return User.query.get(int(user_id))
+    
+    # AI 생성기에 앱 인스턴스 설정
+    from app.utils.ai_generator import set_app_instance
+    set_app_instance(app)
+    
+    # 데이터베이스 연결 시 문자셋 설정을 위한 지연 초기화
+    def init_charset_settings():
+        """앱 컨텍스트 내에서 문자셋 설정"""
+        try:
+            with app.app_context():
+                # 간단한 쿼리로 연결 테스트 및 문자셋 확인
+                with db.engine.connect() as connection:
+                    connection.execute(db.text("SET NAMES utf8mb4"))
+                    connection.execute(db.text("SET CHARACTER SET utf8mb4"))
+                    print("✅ 데이터베이스 문자셋 설정 완료")
+        except Exception as e:
+            print(f"⚠️ 문자셋 설정 실패 (무시됨): {e}")
+    
+    # CLI 명령어로 문자셋 초기화 등록
+    @app.cli.command()
+    def init_charset():
+        """데이터베이스 문자셋 초기화"""
+        init_charset_settings()
+    
+    # 앱 시작 시 문자셋 설정 시도
+    try:
+        init_charset_settings()
+    except:
+        pass  # 초기화 시에는 실패해도 무시
     
     return app
 

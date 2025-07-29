@@ -76,7 +76,7 @@
                     <div class="ml-10 flex items-baseline space-x-4">
                         <a href="{{ url_for('main.index') }}" class="px-3 py-2 rounded-md text-sm font-medium text-gray-700 hover:text-orange-600 hover:bg-white hover:bg-opacity-50 transition-all duration-200">홈</a>
                         <a href="{{ url_for('main.pricing') }}" class="px-3 py-2 rounded-md text-sm font-medium text-gray-700 hover:text-orange-600 hover:bg-white hover:bg-opacity-50 transition-all duration-200">가격</a>
-                        <a href="{{ url_for('blog.ai_writer') }}" class="px-3 py-2 rounded-md text-sm font-medium text-gray-700 hover:text-orange-600 hover:bg-white hover:bg-opacity-50 transition-all duration-200">블로그 AI</a>
+                        <a href="{{ url_for('ai_writer.index') }}" class="px-3 py-2 rounded-md text-sm font-medium text-gray-700 hover:text-orange-600 hover:bg-white hover:bg-opacity-50 transition-all duration-200">블로그 AI</a>
                         <a href="{{ url_for('blog.index') }}" class="px-3 py-2 rounded-md text-sm font-medium text-gray-700 hover:text-orange-600 hover:bg-white hover:bg-opacity-50 transition-all duration-200">블로그</a>
                     </div>
                 </div>
@@ -84,19 +84,19 @@
                 <!-- User Menu -->
                 <div class="hidden md:block">
                     <div class="ml-4 flex items-center md:ml-6">
-                        {% if session.username %}
+                        {% if current_user.is_authenticated %}
                             <div class="relative">
                                 <button class="flex items-center space-x-2 text-sm font-medium text-gray-700 hover:text-orange-600 transition-colors duration-200" onclick="toggleUserMenu()">
                                     <div class="w-8 h-8 bg-gradient-to-r from-orange-500 to-red-500 rounded-full flex items-center justify-center">
-                                        <span class="text-white text-xs font-bold">{{ session.username[0].upper() }}</span>
+                                        <span class="text-white text-xs font-bold">{{ current_user.username[0].upper() }}</span>
                                     </div>
-                                    <span>{{ session.username }}</span>
+                                    <span>{{ current_user.username }}</span>
                                     <i class="fas fa-chevron-down text-xs"></i>
                                 </button>
                                 <div id="userMenu" class="hidden absolute right-0 mt-2 w-48 bg-white rounded-md shadow-lg py-1 z-50">
                                     <a href="{{ url_for('auth.profile') }}" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">프로필</a>
-                                    {% if session.is_admin %}
-                                        <a href="#" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">관리자</a>
+                                    {% if current_user.is_admin %}
+                                        <a href="{{ url_for('admin.index') }}" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">관리자</a>
                                     {% endif %}
                                     <hr class="my-1">
                                     <a href="{{ url_for('auth.logout') }}" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">로그아웃</a>
@@ -125,9 +125,9 @@
             <div class="px-2 pt-2 pb-3 space-y-1">
                 <a href="{{ url_for('main.index') }}" class="block px-3 py-2 text-base font-medium text-gray-700 hover:text-orange-600 hover:bg-gray-50 rounded-md">홈</a>
                 <a href="{{ url_for('main.pricing') }}" class="block px-3 py-2 text-base font-medium text-gray-700 hover:text-orange-600 hover:bg-gray-50 rounded-md">가격</a>
-                <a href="{{ url_for('blog.ai_writer') }}" class="block px-3 py-2 text-base font-medium text-gray-700 hover:text-orange-600 hover:bg-gray-50 rounded-md">블로그 AI</a>
+                                            <a href="{{ url_for('ai_writer.index') }}" class="block px-3 py-2 text-base font-medium text-gray-700 hover:text-orange-600 hover:bg-gray-50 rounded-md">블로그 AI</a>
                 <a href="{{ url_for('blog.index') }}" class="block px-3 py-2 text-base font-medium text-gray-700 hover:text-orange-600 hover:bg-gray-50 rounded-md">블로그</a>
-                {% if not session.username %}
+                {% if not current_user.is_authenticated %}
                     <hr class="my-2">
                     <a href="{{ url_for('auth.login') }}" class="block px-3 py-2 text-base font-medium text-gray-700 hover:text-orange-600 hover:bg-gray-50 rounded-md">로그인</a>
                     <a href="{{ url_for('auth.register') }}" class="block px-3 py-2 text-base font-medium text-white bg-gradient-to-r from-orange-500 to-red-500 rounded-md">회원가입</a>
@@ -202,7 +202,7 @@
                     <ul class="space-y-2">
                         <li><a href="{{ url_for('main.index') }}" class="text-gray-400 hover:text-white transition-colors duration-200">홈</a></li>
                         <li><a href="{{ url_for('main.pricing') }}" class="text-gray-400 hover:text-white transition-colors duration-200">가격</a></li>
-                        <li><a href="{{ url_for('blog.ai_writer') }}" class="text-gray-400 hover:text-white transition-colors duration-200">블로그 AI</a></li>
+                        <li><a href="{{ url_for('ai_writer.index') }}" class="text-gray-400 hover:text-white transition-colors duration-200">블로그 AI</a></li>
                         <li><a href="{{ url_for('blog.index') }}" class="text-gray-400 hover:text-white transition-colors duration-200">블로그</a></li>
                     </ul>
                 </div>

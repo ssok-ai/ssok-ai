@@ -1,0 +1,391 @@
+{% extends "admin/base.html" %}
+
+{% block title %}사용자 관리 - 관리자{% endblock %}
+
+{% block admin_content %}
+<div class="flex justify-between items-center mb-6">
+    <h2 class="text-2xl font-bold text-gray-900">사용자 관리</h2>
+    <div class="flex items-center space-x-3">
+        <span class="text-sm text-gray-600">전체 {{ users|length }}명</span>
+        <button class="px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors"
+                onclick="exportUsers()">
+            <i class="fas fa-download mr-2"></i>내보내기
+        </button>
+    </div>
+</div>
+
+<!-- 필터 및 검색 -->
+<div class="bg-white rounded-lg shadow-md p-4 mb-6">
+    <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <div>
+            <label for="statusFilter" class="block text-sm font-medium text-gray-700 mb-1">상태</label>
+            <select id="statusFilter" class="form-input w-full">
+                <option value="">전체</option>
+                <option value="active">활성</option>
+                <option value="inactive">비활성</option>
+            </select>
+        </div>
+        <div>
+            <label for="roleFilter" class="block text-sm font-medium text-gray-700 mb-1">권한</label>
+            <select id="roleFilter" class="form-input w-full">
+                <option value="">전체</option>
+                <option value="admin">관리자</option>
+                <option value="user">일반 사용자</option>
+            </select>
+        </div>
+        <div>
+            <label for="searchQuery" class="block text-sm font-medium text-gray-700 mb-1">검색</label>
+            <input type="text" id="searchQuery" placeholder="사용자명 또는 이메일" class="form-input w-full">
+        </div>
+        <div class="flex items-end">
+            <button id="applyFilterBtn" class="w-full px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition-colors">
+                <i class="fas fa-filter mr-2"></i>필터 적용
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- 사용자 목록 테이블 -->
+<div class="admin-table">
+    <div class="overflow-x-auto">
+        <table class="w-full">
+            <thead>
+                <tr>
+                    <th class="text-left">
+                        <input type="checkbox" id="selectAll" class="form-checkbox">
+                    </th>
+                    <th class="text-left">사용자</th>
+                    <th class="text-left">이메일</th>
+                    <th class="text-left">권한</th>
+                    <th class="text-left">상태</th>
+                    <th class="text-left">가입일</th>
+                    <th class="text-left">최근 활동</th>
+                    <th class="text-left">액션</th>
+                </tr>
+            </thead>
+            <tbody id="userListBody">
+                {% for user in users %}
+                <tr class="user-row" data-user-id="{{ user.id }}">
+                    <td>
+                        <input type="checkbox" class="form-checkbox user-checkbox" value="{{ user.id }}">
+                    </td>
+                    <td>
+                        <div class="flex items-center">
+                            <div class="w-10 h-10 bg-gradient-to-r from-blue-500 to-purple-600 rounded-full flex items-center justify-center mr-3">
+                                <span class="text-white text-sm font-bold">{{ user.username[0].upper() }}</span>
+                            </div>
+                            <div>
+                                <div class="font-medium text-gray-900">{{ user.full_name or user.username }}</div>
+                                <div class="text-sm text-gray-500">@{{ user.username }}</div>
+                            </div>
+                        </div>
+                    </td>
+                    <td class="text-gray-900">{{ user.email }}</td>
+                    <td>
+                        {% if user.is_admin %}
+                            <span class="inline-block px-2 py-1 bg-yellow-100 text-yellow-800 rounded-full text-xs font-medium">
+                                <i class="fas fa-crown mr-1"></i>관리자
+                            </span>
+                        {% else %}
+                            <span class="inline-block px-2 py-1 bg-gray-100 text-gray-800 rounded-full text-xs font-medium">
+                                일반 사용자
+                            </span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <span class="inline-block px-2 py-1 rounded-full text-xs font-medium
+                            {% if user.is_active %}bg-green-100 text-green-800{% else %}bg-red-100 text-red-800{% endif %}">
+                            {% if user.is_active %}활성{% else %}비활성{% endif %}
+                        </span>
+                    </td>
+                    <td class="text-gray-600">{{ user.created_at.strftime('%Y-%m-%d') }}</td>
+                    <td class="text-gray-600">
+                        {% if user.ai_contents %}
+                            {{ user.ai_contents[-1].created_at.strftime('%Y-%m-%d') }}
+                        {% else %}
+                            -
+                        {% endif %}
+                    </td>
+                    <td>
+                        <div class="flex items-center space-x-2">
+                            <button class="px-3 py-1 text-xs bg-blue-500 text-white rounded hover:bg-blue-600 transition-colors"
+                                    onclick="viewUserDetail({{ user.id }})">
+                                상세
+                            </button>
+                            <button class="px-3 py-1 text-xs {% if user.is_active %}bg-red-500 hover:bg-red-600{% else %}bg-green-500 hover:bg-green-600{% endif %} text-white rounded transition-colors"
+                                    onclick="toggleUserStatus({{ user.id }})">
+                                {% if user.is_active %}비활성화{% else %}활성화{% endif %}
+                            </button>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    
+    <!-- 일괄 작업 -->
+    <div id="bulkActions" class="hidden p-4 border-t border-gray-200 bg-gray-50">
+        <div class="flex items-center justify-between">
+            <span id="selectedCount" class="text-sm text-gray-600"></span>
+            <div class="flex space-x-3">
+                <button class="px-4 py-2 bg-green-500 text-white rounded hover:bg-green-600 transition-colors"
+                        onclick="bulkActivateUsers()">
+                    <i class="fas fa-check mr-1"></i>일괄 활성화
+                </button>
+                <button class="px-4 py-2 bg-red-500 text-white rounded hover:bg-red-600 transition-colors"
+                        onclick="bulkDeactivateUsers()">
+                    <i class="fas fa-ban mr-1"></i>일괄 비활성화
+                </button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- 페이지네이션 -->
+    <div class="p-4 border-t border-gray-200 flex justify-center items-center space-x-4">
+        <button class="px-3 py-2 bg-gray-200 text-gray-600 rounded hover:bg-gray-300 transition-colors">
+            <i class="fas fa-chevron-left mr-1"></i>이전
+        </button>
+        <span class="text-sm text-gray-600">1 / 1</span>
+        <button class="px-3 py-2 bg-gray-200 text-gray-600 rounded hover:bg-gray-300 transition-colors">
+            다음<i class="fas fa-chevron-right ml-1"></i>
+        </button>
+    </div>
+</div>
+
+<!-- 사용자 상세 모달 -->
+<div id="userDetailModal" class="fixed inset-0 bg-gray-800 bg-opacity-75 flex items-center justify-center z-50 hidden">
+    <div class="bg-white rounded-lg shadow-xl w-11/12 max-w-2xl max-h-[90vh] overflow-y-auto p-6 relative">
+        <button class="absolute top-4 right-4 text-gray-500 hover:text-gray-700 text-2xl" onclick="closeUserDetailModal()">
+            <i class="fas fa-times"></i>
+        </button>
+        <div id="userDetailContent">
+            <!-- 사용자 상세 정보가 여기에 로드됩니다 -->
+        </div>
+    </div>
+</div>
+
+<script>
+// 전체 선택 체크박스
+document.getElementById('selectAll').addEventListener('change', function() {
+    const checkboxes = document.querySelectorAll('.user-checkbox');
+    checkboxes.forEach(checkbox => {
+        checkbox.checked = this.checked;
+    });
+    updateBulkActions();
+});
+
+// 개별 체크박스
+document.querySelectorAll('.user-checkbox').forEach(checkbox => {
+    checkbox.addEventListener('change', updateBulkActions);
+});
+
+function updateBulkActions() {
+    const checkedBoxes = document.querySelectorAll('.user-checkbox:checked');
+    const bulkActions = document.getElementById('bulkActions');
+    const selectedCount = document.getElementById('selectedCount');
+    
+    if (checkedBoxes.length > 0) {
+        bulkActions.classList.remove('hidden');
+        selectedCount.textContent = `${checkedBoxes.length}명 선택됨`;
+    } else {
+        bulkActions.classList.add('hidden');
+    }
+}
+
+// 필터 적용
+document.getElementById('applyFilterBtn').addEventListener('click', function() {
+    const statusFilter = document.getElementById('statusFilter').value;
+    const roleFilter = document.getElementById('roleFilter').value;
+    const searchQuery = document.getElementById('searchQuery').value.toLowerCase();
+    
+    const rows = document.querySelectorAll('.user-row');
+    
+    rows.forEach(row => {
+        let show = true;
+        
+        // 상태 필터
+        if (statusFilter) {
+            const statusElement = row.querySelector('td:nth-child(5) span');
+            const isActive = statusElement.classList.contains('bg-green-100');
+            if ((statusFilter === 'active' && !isActive) || (statusFilter === 'inactive' && isActive)) {
+                show = false;
+            }
+        }
+        
+        // 권한 필터
+        if (roleFilter) {
+            const roleElement = row.querySelector('td:nth-child(4) span');
+            const isAdmin = roleElement.classList.contains('bg-yellow-100');
+            if ((roleFilter === 'admin' && !isAdmin) || (roleFilter === 'user' && isAdmin)) {
+                show = false;
+            }
+        }
+        
+        // 검색 쿼리
+        if (searchQuery) {
+            const username = row.querySelector('td:nth-child(2)').textContent.toLowerCase();
+            const email = row.querySelector('td:nth-child(3)').textContent.toLowerCase();
+            if (!username.includes(searchQuery) && !email.includes(searchQuery)) {
+                show = false;
+            }
+        }
+        
+        row.style.display = show ? '' : 'none';
+    });
+});
+
+// 사용자 상태 토글
+function toggleUserStatus(userId) {
+    if (confirm('사용자 상태를 변경하시겠습니까?')) {
+        fetch(`/admin/api/users/${userId}/toggle-status`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            }
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                location.reload();
+            } else {
+                alert('상태 변경에 실패했습니다: ' + data.message);
+            }
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            alert('오류가 발생했습니다.');
+        });
+    }
+}
+
+// 사용자 상세 보기
+function viewUserDetail(userId) {
+    fetch(`/admin/api/users/${userId}`)
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                const user = data.user;
+                const modalContent = document.getElementById('userDetailContent');
+                
+                modalContent.innerHTML = `
+                    <h3 class="text-2xl font-bold text-gray-900 mb-6">사용자 상세 정보</h3>
+                    
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div>
+                            <h4 class="text-lg font-semibold text-gray-900 mb-3">기본 정보</h4>
+                            <dl class="space-y-2">
+                                <div>
+                                    <dt class="text-sm font-medium text-gray-500">사용자명</dt>
+                                    <dd class="text-gray-900">${user.username}</dd>
+                                </div>
+                                <div>
+                                    <dt class="text-sm font-medium text-gray-500">이름</dt>
+                                    <dd class="text-gray-900">${user.full_name || '설정되지 않음'}</dd>
+                                </div>
+                                <div>
+                                    <dt class="text-sm font-medium text-gray-500">이메일</dt>
+                                    <dd class="text-gray-900">${user.email}</dd>
+                                </div>
+                                <div>
+                                    <dt class="text-sm font-medium text-gray-500">소개</dt>
+                                    <dd class="text-gray-900">${user.bio || '소개글이 없습니다.'}</dd>
+                                </div>
+                            </dl>
+                        </div>
+                        
+                        <div>
+                            <h4 class="text-lg font-semibold text-gray-900 mb-3">활동 통계</h4>
+                            <div class="grid grid-cols-2 gap-4">
+                                <div class="text-center p-3 bg-blue-50 rounded-lg">
+                                    <div class="text-2xl font-bold text-blue-600">${user.ai_sessions_count}</div>
+                                    <div class="text-sm text-blue-800">저장된 세션</div>
+                                </div>
+                                <div class="text-center p-3 bg-green-50 rounded-lg">
+                                    <div class="text-2xl font-bold text-green-600">${user.ai_contents_count}</div>
+                                    <div class="text-sm text-green-800">생성된 콘텐츠</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="mt-6 pt-6 border-t border-gray-200">
+                        <h4 class="text-lg font-semibold text-gray-900 mb-3">최근 활동</h4>
+                        <div class="space-y-2">
+                            ${user.recent_contents.map(content => `
+                                <div class="flex items-center justify-between p-2 bg-gray-50 rounded">
+                                    <div>
+                                        <div class="font-medium">${content.selected_title || '제목 없음'}</div>
+                                        <div class="text-sm text-gray-500">${content.created_at}</div>
+                                    </div>
+                                    <span class="text-xs px-2 py-1 rounded-full bg-${content.status === 'completed' ? 'green' : content.status === 'failed' ? 'red' : 'yellow'}-100 text-${content.status === 'completed' ? 'green' : content.status === 'failed' ? 'red' : 'yellow'}-800">
+                                        ${content.status}
+                                    </span>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>
+                `;
+                
+                document.getElementById('userDetailModal').classList.remove('hidden');
+            } else {
+                alert('사용자 정보를 불러올 수 없습니다.');
+            }
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            alert('오류가 발생했습니다.');
+        });
+}
+
+function closeUserDetailModal() {
+    document.getElementById('userDetailModal').classList.add('hidden');
+}
+
+// 일괄 작업
+function bulkActivateUsers() {
+    bulkAction('activate');
+}
+
+function bulkDeactivateUsers() {
+    bulkAction('deactivate');
+}
+
+function bulkAction(action) {
+    const checkedBoxes = document.querySelectorAll('.user-checkbox:checked');
+    const userIds = Array.from(checkedBoxes).map(cb => cb.value);
+    
+    if (userIds.length === 0) {
+        alert('선택된 사용자가 없습니다.');
+        return;
+    }
+    
+    if (confirm(`선택된 ${userIds.length}명의 사용자를 ${action === 'activate' ? '활성화' : '비활성화'}하시겠습니까?`)) {
+        fetch(`/admin/api/users/bulk-${action}`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ user_ids: userIds })
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                location.reload();
+            } else {
+                alert('작업에 실패했습니다: ' + data.message);
+            }
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            alert('오류가 발생했습니다.');
+        });
+    }
+}
+
+// 사용자 내보내기
+function exportUsers() {
+    window.location.href = '/admin/api/users/export';
+}
+</script>
+{% endblock %} 

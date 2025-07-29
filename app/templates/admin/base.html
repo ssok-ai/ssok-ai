@@ -1,0 +1,139 @@
+{% extends "base.html" %}
+
+{% block head %}
+{{ super() }}
+<style>
+    .admin-nav {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        border-radius: 12px;
+        margin-bottom: 2rem;
+    }
+    
+    .admin-nav a {
+        color: white;
+        padding: 0.75rem 1rem;
+        border-radius: 8px;
+        transition: all 0.3s ease;
+    }
+    
+    .admin-nav a:hover {
+        background: rgba(255, 255, 255, 0.2);
+        transform: translateY(-1px);
+    }
+    
+    .admin-nav a.active {
+        background: rgba(255, 255, 255, 0.3);
+        font-weight: 600;
+    }
+    
+    .stat-card {
+        background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+        border-radius: 12px;
+        padding: 1.5rem;
+        color: white;
+        transition: transform 0.3s ease;
+    }
+    
+    .stat-card:hover {
+        transform: translateY(-2px);
+    }
+    
+    .stat-card h3 {
+        font-size: 2rem;
+        font-weight: bold;
+        margin-bottom: 0.5rem;
+    }
+    
+    .admin-table {
+        background: white;
+        border-radius: 12px;
+        overflow: hidden;
+        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+    }
+    
+    .admin-table th {
+        background: #f8fafc;
+        padding: 1rem;
+        font-weight: 600;
+        color: #374151;
+        border-bottom: 1px solid #e5e7eb;
+    }
+    
+    .admin-table td {
+        padding: 1rem;
+        border-bottom: 1px solid #f3f4f6;
+    }
+    
+    .admin-table tr:hover {
+        background: #f9fafb;
+    }
+    
+    .status-badge {
+        padding: 0.25rem 0.5rem;
+        border-radius: 9999px;
+        font-size: 0.75rem;
+        font-weight: 600;
+    }
+    
+    .status-active {
+        background: #d1fae5;
+        color: #065f46;
+    }
+    
+    .status-inactive {
+        background: #fee2e2;
+        color: #dc2626;
+    }
+    
+    .status-completed {
+        background: #dbeafe;
+        color: #1e40af;
+    }
+    
+    .status-pending {
+        background: #fef3c7;
+        color: #d97706;
+    }
+    
+    .status-failed {
+        background: #fee2e2;
+        color: #dc2626;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="min-h-screen bg-gray-50 py-8">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <!-- Admin Header -->
+        <div class="mb-8">
+            <h1 class="text-3xl font-bold text-gray-900 mb-4">
+                <i class="fas fa-cog text-purple-600 mr-3"></i>
+                관리자 페이지
+            </h1>
+            <p class="text-gray-600">시스템 관리 및 모니터링</p>
+        </div>
+        
+        <!-- Admin Navigation -->
+        <nav class="admin-nav p-4 mb-8">
+            <div class="flex space-x-4">
+                <a href="{{ url_for('admin.index') }}" class="{% if request.endpoint == 'admin.index' %}active{% endif %}">
+                    <i class="fas fa-tachometer-alt mr-2"></i>대시보드
+                </a>
+                <a href="{{ url_for('admin.users') }}" class="{% if request.endpoint == 'admin.users' %}active{% endif %}">
+                    <i class="fas fa-users mr-2"></i>사용자 관리
+                </a>
+                <a href="{{ url_for('admin.contents') }}" class="{% if request.endpoint == 'admin.contents' %}active{% endif %}">
+                    <i class="fas fa-file-alt mr-2"></i>콘텐츠 관리
+                </a>
+                <a href="{{ url_for('admin.prompts') }}" class="{% if request.endpoint == 'admin.prompts' %}active{% endif %}">
+                    <i class="fas fa-magic mr-2"></i>프롬프트 관리
+                </a>
+            </div>
+        </nav>
+        
+        <!-- Content -->
+        {% block admin_content %}{% endblock %}
+    </div>
+</div>
+{% endblock %} 

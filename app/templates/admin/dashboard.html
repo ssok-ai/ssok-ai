@@ -1,0 +1,165 @@
+{% extends "admin/base.html" %}
+
+{% block title %}관리자 대시보드 - Alzal Blog{% endblock %}
+
+{% block admin_content %}
+<!-- 통계 카드 -->
+<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-8">
+    <div class="stat-card">
+        <h3>{{ stats.total_users }}</h3>
+        <p class="text-lg">총 사용자</p>
+        <p class="text-sm opacity-75">활성: {{ stats.active_users }}명</p>
+    </div>
+    
+    <div class="stat-card">
+        <h3>{{ stats.total_contents }}</h3>
+        <p class="text-lg">생성된 콘텐츠</p>
+        <p class="text-sm opacity-75">완료: {{ stats.completed_contents }}개</p>
+    </div>
+    
+    <div class="stat-card">
+        <h3>{{ stats.total_sessions }}</h3>
+        <p class="text-lg">저장된 세션</p>
+        <p class="text-sm opacity-75">프롬프트: {{ stats.total_prompts }}개</p>
+    </div>
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+    <!-- 최근 생성된 콘텐츠 -->
+    <div class="admin-table">
+        <div class="p-6 border-b border-gray-200">
+            <h3 class="text-lg font-semibold text-gray-900">최근 생성된 콘텐츠</h3>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="w-full">
+                <thead>
+                    <tr>
+                        <th class="text-left">제목</th>
+                        <th class="text-left">사용자</th>
+                        <th class="text-left">상태</th>
+                        <th class="text-left">생성일</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for content in recent_contents %}
+                    <tr>
+                        <td>
+                            <div class="font-medium text-gray-900">
+                                {{ content.selected_title or (content.request_data.topic if content.request_data else '제목 없음') }}
+                            </div>
+                        </td>
+                        <td>
+                            <div class="text-sm text-gray-600">{{ content.user.username }}</div>
+                        </td>
+                        <td>
+                            <span class="status-badge status-{{ content.status }}">
+                                {% if content.status == 'pending' %}대기중
+                                {% elif content.status == 'generating' %}생성중
+                                {% elif content.status == 'completed' %}완료
+                                {% elif content.status == 'failed' %}실패
+                                {% else %}{{ content.status }}
+                                {% endif %}
+                            </span>
+                        </td>
+                        <td>
+                            <div class="text-sm text-gray-600">
+                                {{ content.created_at.strftime('%Y-%m-%d %H:%M') }}
+                            </div>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="4" class="text-center text-gray-500 py-8">
+                            생성된 콘텐츠가 없습니다.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% if recent_contents %}
+        <div class="p-4 border-t border-gray-200">
+            <a href="{{ url_for('admin.contents') }}" class="text-blue-600 hover:text-blue-800 text-sm font-medium">
+                모든 콘텐츠 보기 →
+            </a>
+        </div>
+        {% endif %}
+    </div>
+    
+    <!-- 최근 가입한 사용자 -->
+    <div class="admin-table">
+        <div class="p-6 border-b border-gray-200">
+            <h3 class="text-lg font-semibold text-gray-900">최근 가입한 사용자</h3>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="w-full">
+                <thead>
+                    <tr>
+                        <th class="text-left">사용자명</th>
+                        <th class="text-left">이메일</th>
+                        <th class="text-left">상태</th>
+                        <th class="text-left">가입일</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for user in recent_users %}
+                    <tr>
+                        <td>
+                            <div class="font-medium text-gray-900">{{ user.username }}</div>
+                            {% if user.is_admin %}
+                                <span class="text-xs text-purple-600 font-medium">관리자</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <div class="text-sm text-gray-600">{{ user.email }}</div>
+                        </td>
+                        <td>
+                            <span class="status-badge {% if user.is_active %}status-active{% else %}status-inactive{% endif %}">
+                                {% if user.is_active %}활성{% else %}비활성{% endif %}
+                            </span>
+                        </td>
+                        <td>
+                            <div class="text-sm text-gray-600">
+                                {{ user.created_at.strftime('%Y-%m-%d') }}
+                            </div>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="4" class="text-center text-gray-500 py-8">
+                            등록된 사용자가 없습니다.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% if recent_users %}
+        <div class="p-4 border-t border-gray-200">
+            <a href="{{ url_for('admin.users') }}" class="text-blue-600 hover:text-blue-800 text-sm font-medium">
+                모든 사용자 보기 →
+            </a>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- 빠른 액션 -->
+<div class="mt-8">
+    <h3 class="text-lg font-semibold text-gray-900 mb-4">빠른 액션</h3>
+    <div class="flex flex-wrap gap-4">
+        <a href="{{ url_for('admin.prompts') }}" 
+           class="px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors">
+            <i class="fas fa-magic mr-2"></i>프롬프트 관리
+        </a>
+        <a href="{{ url_for('admin.contents') }}?status=failed" 
+           class="px-4 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 transition-colors">
+            <i class="fas fa-exclamation-triangle mr-2"></i>실패한 콘텐츠
+        </a>
+        <a href="{{ url_for('admin.users') }}" 
+           class="px-4 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600 transition-colors">
+            <i class="fas fa-user-plus mr-2"></i>사용자 관리
+        </a>
+    </div>
+</div>
+{% endblock %} 

@@ -1,7 +1,8 @@
 from datetime import datetime
+from flask_login import UserMixin
 from app import db
 
-class User(db.Model):
+class User(UserMixin, db.Model):
     """사용자 모델"""
     __tablename__ = 'users'
     
@@ -173,4 +174,126 @@ class Comment(db.Model):
             'post_id': self.post_id,
             'parent_id': self.parent_id,
             'reply_count': self.replies.count()
+        }
+
+class AIWriterPrompt(db.Model):
+    """AI 작성기용 프롬프트 템플릿"""
+    __tablename__ = 'ai_writer_prompts'
+    
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(100), nullable=False)  # 프롬프트 이름
+    type = db.Column(db.String(50), nullable=False)   # title, content, image 등
+    template = db.Column(db.Text, nullable=False)     # 프롬프트 템플릿
+    variables = db.Column(db.JSON)                     # 필요한 변수 목록
+    is_active = db.Column(db.Boolean, default=True, nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+    
+    def __repr__(self):
+        return f'<AIWriterPrompt {self.name}>'
+    
+    def to_dict(self):
+        """프롬프트 정보를 딕셔너리로 변환"""
+        return {
+            'id': self.id,
+            'name': self.name,
+            'type': self.type,
+            'template': self.template,
+            'variables': self.variables,
+            'is_active': self.is_active,
+            'created_at': self.created_at.isoformat(),
+            'updated_at': self.updated_at.isoformat()
+        }
+
+class AIWriterSession(db.Model):
+    """AI 작성기 세션 (저장/불러오기용)"""
+    __tablename__ = 'ai_writer_sessions'
+    
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False, index=True)
+    name = db.Column(db.String(200), nullable=True)  # 세션 이름
+    
+    # 4단계 데이터 저장
+    step1_data = db.Column(db.JSON)  # 글의 뼈대
+    step2_data = db.Column(db.JSON)  # 신뢰도와 깊이
+    step3_data = db.Column(db.JSON)  # 옵션 설정
+    step4_data = db.Column(db.JSON)  # 세부 설정
+    
+    is_completed = db.Column(db.Boolean, default=False, nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+    
+    # 관계 설정
+    user = db.relationship('User', backref='ai_sessions')
+    contents = db.relationship('AIGeneratedContent', backref='session', lazy='dynamic', cascade='all, delete-orphan')
+    
+    def __repr__(self):
+        return f'<AIWriterSession {self.id}>'
+    
+    def to_dict(self):
+        """세션 정보를 딕셔너리로 변환"""
+        return {
+            'id': self.id,
+            'name': self.name,
+            'step1_data': self.step1_data,
+            'step2_data': self.step2_data,
+            'step3_data': self.step3_data,
+            'step4_data': self.step4_data,
+            'is_completed': self.is_completed,
+            'created_at': self.created_at.isoformat(),
+            'updated_at': self.updated_at.isoformat(),
+            'content_count': self.contents.count()
+        }
+
+class AIGeneratedContent(db.Model):
+    """AI로 생성된 콘텐츠"""
+    __tablename__ = 'ai_generated_contents'
+    
+    id = db.Column(db.Integer, primary_key=True)
+    session_id = db.Column(db.Integer, db.ForeignKey('ai_writer_sessions.id'), nullable=True, index=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False, index=True)
+    
+    # 생성 요청 데이터
+    request_data = db.Column(db.JSON)  # 전체 입력 데이터
+    
+    # 생성된 콘텐츠
+    titles = db.Column(db.JSON)        # 생성된 제목들 리스트
+    selected_title = db.Column(db.String(200))
+    content = db.Column(db.Text)       # 생성된 본문
+    images = db.Column(db.JSON)        # 생성된 이미지 URL들
+    
+    # 상태 관리
+    status = db.Column(db.String(50), default='pending', nullable=False, index=True)  # pending, generating, completed, failed
+    error_message = db.Column(db.Text)
+    generation_time = db.Column(db.Float)  # 생성에 걸린 시간(초)
+    
+    # 생성 작업 ID (백그라운드 작업 추적용)
+    task_id = db.Column(db.String(100), unique=True, index=True)
+    
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+    completed_at = db.Column(db.DateTime)
+    
+    # 관계 설정
+    user = db.relationship('User', backref='ai_contents')
+    
+    def __repr__(self):
+        return f'<AIGeneratedContent {self.id}>'
+    
+    def to_dict(self):
+        """생성된 콘텐츠 정보를 딕셔너리로 변환"""
+        return {
+            'id': self.id,
+            'session_id': self.session_id,
+            'request_data': self.request_data,
+            'titles': self.titles,
+            'selected_title': self.selected_title,
+            'content': self.content,
+            'images': self.images,
+            'status': self.status,
+            'error_message': self.error_message,
+            'generation_time': self.generation_time,
+            'task_id': self.task_id,
+            'created_at': self.created_at.isoformat(),
+            'completed_at': self.completed_at.isoformat() if self.completed_at else None,
+            'user': self.user.username
         } 

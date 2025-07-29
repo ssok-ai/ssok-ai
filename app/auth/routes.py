@@ -1,4 +1,5 @@
 from flask import render_template, request, redirect, url_for, flash, session, jsonify
+from flask_login import login_user, logout_user, login_required, current_user
 from app.auth import bp
 from app.models import User
 from app import db
@@ -19,7 +20,10 @@ def login():
         user = User.query.filter_by(username=username, is_active=True).first()
         
         if user and check_password_hash(user.password_hash, password):
-            # 세션에 사용자 정보 저장
+            # Flask-Login으로 사용자 로그인
+            login_user(user, remember=remember)
+            
+            # 세션에 추가 정보 저장 (하위 호환성)
             session['user_id'] = user.id
             session['username'] = user.username
             session['is_admin'] = user.is_admin
@@ -92,38 +96,32 @@ def register():
 @bp.route('/logout')
 def logout():
     """로그아웃"""
+    logout_user()
     session.clear()
     flash('로그아웃되었습니다.', 'info')
     return redirect(url_for('main.index'))
 
 @bp.route('/profile')
+@login_required
 def profile():
     """프로필 페이지"""
-    if 'user_id' not in session:
-        flash('로그인이 필요합니다.', 'error')
-        return redirect(url_for('auth.login'))
+    # 관계형 데이터의 개수를 미리 계산
+    ai_sessions_count = len(current_user.ai_sessions) if hasattr(current_user, 'ai_sessions') and current_user.ai_sessions else 0
+    ai_contents_count = len(current_user.ai_contents) if hasattr(current_user, 'ai_contents') and current_user.ai_contents else 0
+    posts_count = current_user.posts.count() if hasattr(current_user, 'posts') else 0
+    comments_count = current_user.comments.count() if hasattr(current_user, 'comments') else 0
     
-    user = User.query.get(session['user_id'])
-    if not user:
-        session.clear()
-        flash('사용자를 찾을 수 없습니다.', 'error')
-        return redirect(url_for('auth.login'))
-    
-    return render_template('auth/profile.html', user=user)
+    return render_template('auth/profile.html', 
+                         user=current_user,
+                         ai_sessions_count=ai_sessions_count,
+                         ai_contents_count=ai_contents_count,
+                         posts_count=posts_count,
+                         comments_count=comments_count)
 
 @bp.route('/profile/edit', methods=['GET', 'POST'])
+@login_required
 def edit_profile():
     """프로필 수정"""
-    if 'user_id' not in session:
-        flash('로그인이 필요합니다.', 'error')
-        return redirect(url_for('auth.login'))
-    
-    user = User.query.get(session['user_id'])
-    if not user:
-        session.clear()
-        flash('사용자를 찾을 수 없습니다.', 'error')
-        return redirect(url_for('auth.login'))
-    
     if request.method == 'POST':
         full_name = request.form.get('full_name')
         email = request.form.get('email')
@@ -132,17 +130,17 @@ def edit_profile():
         # 이메일 중복 확인 (자신 제외)
         existing_user = User.query.filter(
             User.email == email,
-            User.id != user.id
+            User.id != current_user.id
         ).first()
         
         if existing_user:
             flash('이미 사용 중인 이메일입니다.', 'error')
-            return render_template('auth/edit_profile.html', user=user)
+            return render_template('auth/edit_profile.html', user=current_user)
         
         try:
-            user.full_name = full_name
-            user.email = email
-            user.bio = bio
+            current_user.full_name = full_name
+            current_user.email = email
+            current_user.bio = bio
             
             db.session.commit()
             flash('프로필이 업데이트되었습니다.', 'success')
@@ -152,7 +150,7 @@ def edit_profile():
             db.session.rollback()
             flash('프로필 업데이트 중 오류가 발생했습니다.', 'error')
     
-    return render_template('auth/edit_profile.html', user=user)
+    return render_template('auth/edit_profile.html', user=current_user)
 
 @bp.route('/api/check-username')
 def check_username():

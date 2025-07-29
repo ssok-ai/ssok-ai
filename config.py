@@ -18,7 +18,7 @@ class Config:
     # MySQL 연결 옵션 (AWS RDS 최적화)
     SQLALCHEMY_DATABASE_URI = (
         f"mysql+pymysql://{DB_USER}:{DB_PASSWORD}@{DB_HOST}:{DB_PORT}/{DB_NAME}"
-        f"?charset=utf8mb4&collation=utf8mb4_general_ci"
+        f"?charset=utf8mb4&use_unicode=1"
     )
     
     # SQLAlchemy 엔진 옵션 (AWS RDS 최적화)
@@ -30,6 +30,7 @@ class Config:
         'max_overflow': 30,
         'connect_args': {
             'charset': 'utf8mb4',
+            'use_unicode': True,
             'connect_timeout': 60,
             'read_timeout': 30,
             'write_timeout': 30
@@ -39,7 +40,7 @@ class Config:
 class DevelopmentConfig(Config):
     """개발 환경 설정"""
     DEBUG = True
-    SQLALCHEMY_ECHO = True
+    SQLALCHEMY_ECHO = False
 
 class ProductionConfig(Config):
     """운영 환경 설정"""

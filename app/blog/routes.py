@@ -144,7 +144,4 @@ def archive():
     
     return render_template('blog/archive.html', archive_data=archive_data)
 
-@bp.route('/ai-writer')
-def ai_writer():
-    """블로그 AI 생성 페이지"""
-    return render_template('blog/ai_writer.html') 
+# AI Writer 라우트는 ai_writer.py로 이동됨 

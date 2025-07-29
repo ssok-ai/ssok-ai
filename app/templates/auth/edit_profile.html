@@ -1,0 +1,291 @@
+{% extends "base.html" %}
+
+{% block title %}프로필 수정 - {{ user.username }}{% endblock %}
+
+{% block head %}
+{{ super() }}
+<style>
+    .form-section {
+        background: white;
+        border-radius: 12px;
+        padding: 2rem;
+        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        margin-bottom: 2rem;
+    }
+    
+    .form-group {
+        margin-bottom: 1.5rem;
+    }
+    
+    .form-label {
+        display: block;
+        font-size: 0.875rem;
+        font-weight: 600;
+        color: #374151;
+        margin-bottom: 0.5rem;
+    }
+    
+    .form-input {
+        width: 100%;
+        padding: 0.75rem;
+        border: 1px solid #d1d5db;
+        border-radius: 8px;
+        font-size: 1rem;
+        transition: all 0.3s ease;
+    }
+    
+    .form-input:focus {
+        outline: none;
+        border-color: #667eea;
+        box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+    }
+    
+    .form-textarea {
+        min-height: 100px;
+        resize: vertical;
+    }
+    
+    .btn-primary {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        padding: 0.75rem 2rem;
+        border-radius: 8px;
+        font-weight: 600;
+        transition: all 0.3s ease;
+        border: none;
+        cursor: pointer;
+    }
+    
+    .btn-primary:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+    }
+    
+    .btn-secondary {
+        background: #f3f4f6;
+        color: #374151;
+        padding: 0.75rem 2rem;
+        border-radius: 8px;
+        font-weight: 600;
+        transition: all 0.3s ease;
+        border: none;
+        cursor: pointer;
+        text-decoration: none;
+        display: inline-block;
+    }
+    
+    .btn-secondary:hover {
+        background: #e5e7eb;
+        text-decoration: none;
+        color: #374151;
+    }
+    
+    .help-text {
+        font-size: 0.75rem;
+        color: #6b7280;
+        margin-top: 0.25rem;
+    }
+    
+    .profile-preview {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        border-radius: 12px;
+        color: white;
+        padding: 1.5rem;
+        text-align: center;
+    }
+    
+    .profile-avatar-preview {
+        width: 60px;
+        height: 60px;
+        background: rgba(255, 255, 255, 0.2);
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.5rem;
+        font-weight: bold;
+        margin: 0 auto 1rem;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="min-h-screen bg-gray-50 py-8">
+    <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+        <!-- Header -->
+        <div class="mb-8">
+            <div class="flex items-center justify-between">
+                <div>
+                    <h1 class="text-3xl font-bold text-gray-900">프로필 수정</h1>
+                    <p class="text-gray-600 mt-1">개인 정보를 업데이트하세요</p>
+                </div>
+                <a href="{{ url_for('auth.profile') }}" class="text-blue-600 hover:text-blue-800 font-medium">
+                    <i class="fas fa-arrow-left mr-2"></i>프로필로 돌아가기
+                </a>
+            </div>
+        </div>
+        
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            <!-- 프로필 미리보기 -->
+            <div class="lg:col-span-1">
+                <div class="profile-preview">
+                    <div class="profile-avatar-preview" id="avatarPreview">
+                        {{ user.username[0].upper() }}
+                    </div>
+                    <h3 class="text-xl font-bold" id="namePreview">{{ user.full_name or user.username }}</h3>
+                    <p class="opacity-75">@{{ user.username }}</p>
+                    <p class="text-sm opacity-75 mt-2" id="bioPreview">{{ user.bio or '소개글이 없습니다.' }}</p>
+                </div>
+                
+                <div class="mt-4 p-4 bg-blue-50 border-l-4 border-blue-400">
+                    <div class="flex">
+                        <div class="flex-shrink-0">
+                            <i class="fas fa-info-circle text-blue-400"></i>
+                        </div>
+                        <div class="ml-3">
+                            <p class="text-sm text-blue-700">
+                                프로필 정보는 다른 사용자에게 공개됩니다. 
+                                개인정보 보호에 유의해주세요.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- 수정 폼 -->
+            <div class="lg:col-span-2">
+                <form method="POST" class="form-section">
+                    <h2 class="text-xl font-bold text-gray-900 mb-6">기본 정보</h2>
+                    
+                    <div class="form-group">
+                        <label for="full_name" class="form-label">이름</label>
+                        <input type="text" 
+                               id="full_name" 
+                               name="full_name" 
+                               value="{{ user.full_name or '' }}"
+                               class="form-input"
+                               placeholder="실제 이름을 입력하세요">
+                        <div class="help-text">다른 사용자에게 표시될 이름입니다.</div>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="email" class="form-label">이메일</label>
+                        <input type="email" 
+                               id="email" 
+                               name="email" 
+                               value="{{ user.email }}"
+                               class="form-input"
+                               required>
+                        <div class="help-text">로그인 및 알림에 사용됩니다.</div>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="bio" class="form-label">소개</label>
+                        <textarea id="bio" 
+                                  name="bio" 
+                                  class="form-input form-textarea"
+                                  placeholder="자신에 대해 간단히 소개해주세요...">{{ user.bio or '' }}</textarea>
+                        <div class="help-text">최대 500자까지 입력 가능합니다.</div>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label class="form-label">사용자명 (변경 불가)</label>
+                        <input type="text" 
+                               value="{{ user.username }}"
+                               class="form-input bg-gray-100"
+                               disabled>
+                        <div class="help-text">사용자명은 변경할 수 없습니다.</div>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label class="form-label">가입일</label>
+                        <input type="text" 
+                               value="{{ user.created_at.strftime('%Y년 %m월 %d일') }}"
+                               class="form-input bg-gray-100"
+                               disabled>
+                    </div>
+                    
+                    <div class="flex justify-end space-x-4 pt-6 border-t border-gray-200">
+                        <a href="{{ url_for('auth.profile') }}" class="btn-secondary">
+                            <i class="fas fa-times mr-2"></i>취소
+                        </a>
+                        <button type="submit" class="btn-primary">
+                            <i class="fas fa-save mr-2"></i>저장
+                        </button>
+                    </div>
+                </form>
+                
+                <!-- 계정 설정 -->
+                <div class="form-section">
+                    <h2 class="text-xl font-bold text-gray-900 mb-6">계정 설정</h2>
+                    
+                    <div class="space-y-4">
+                        <div class="flex items-center justify-between p-4 bg-gray-50 rounded-lg">
+                            <div>
+                                <h3 class="font-medium text-gray-900">비밀번호 변경</h3>
+                                <p class="text-sm text-gray-600">계정 보안을 위해 정기적으로 비밀번호를 변경하세요</p>
+                            </div>
+                            <button class="px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors"
+                                    onclick="alert('비밀번호 변경 기능은 아직 구현되지 않았습니다.')">
+                                변경
+                            </button>
+                        </div>
+                        
+                        <div class="flex items-center justify-between p-4 bg-gray-50 rounded-lg">
+                            <div>
+                                <h3 class="font-medium text-gray-900">계정 상태</h3>
+                                <p class="text-sm text-gray-600">현재 계정 상태: 
+                                    <span class="font-medium {% if user.is_active %}text-green-600{% else %}text-red-600{% endif %}">
+                                        {% if user.is_active %}활성{% else %}비활성{% endif %}
+                                    </span>
+                                </p>
+                            </div>
+                        </div>
+                        
+                        {% if user.is_admin %}
+                        <div class="flex items-center justify-between p-4 bg-yellow-50 rounded-lg border border-yellow-200">
+                            <div>
+                                <h3 class="font-medium text-yellow-800">관리자 권한</h3>
+                                <p class="text-sm text-yellow-700">관리자 계정으로 로그인되어 있습니다</p>
+                            </div>
+                            <span class="px-3 py-1 bg-yellow-400 text-yellow-900 rounded-full text-sm font-medium">
+                                <i class="fas fa-crown mr-1"></i>관리자
+                            </span>
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// 실시간 미리보기 업데이트
+document.addEventListener('DOMContentLoaded', function() {
+    const fullNameInput = document.getElementById('full_name');
+    const bioInput = document.getElementById('bio');
+    const namePreview = document.getElementById('namePreview');
+    const bioPreview = document.getElementById('bioPreview');
+    const avatarPreview = document.getElementById('avatarPreview');
+    
+    function updatePreview() {
+        const fullName = fullNameInput.value.trim();
+        const bio = bioInput.value.trim();
+        
+        // 이름 미리보기 업데이트
+        namePreview.textContent = fullName || '{{ user.username }}';
+        
+        // 소개 미리보기 업데이트
+        bioPreview.textContent = bio || '소개글이 없습니다.';
+        
+        // 아바타 미리보기 업데이트 (첫 글자)
+        const displayName = fullName || '{{ user.username }}';
+        avatarPreview.textContent = displayName[0].toUpperCase();
+    }
+    
+    fullNameInput.addEventListener('input', updatePreview);
+    bioInput.addEventListener('input', updatePreview);
+});
+</script>
+{% endblock %} 

@@ -1,0 +1,248 @@
+{% extends "base.html" %}
+
+{% block title %}프로필 - {{ user.username }}{% endblock %}
+
+{% block head %}
+{{ super() }}
+<style>
+    .profile-card {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        border-radius: 20px;
+        color: white;
+        padding: 2rem;
+        margin-bottom: 2rem;
+    }
+    
+    .profile-avatar {
+        width: 80px;
+        height: 80px;
+        background: rgba(255, 255, 255, 0.2);
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 2rem;
+        font-weight: bold;
+        margin-bottom: 1rem;
+    }
+    
+    .info-section {
+        background: white;
+        border-radius: 12px;
+        padding: 1.5rem;
+        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        margin-bottom: 1.5rem;
+    }
+    
+    .info-label {
+        font-size: 0.875rem;
+        font-weight: 600;
+        color: #6b7280;
+        margin-bottom: 0.25rem;
+    }
+    
+    .info-value {
+        font-size: 1rem;
+        color: #111827;
+        padding: 0.5rem 0;
+        border-bottom: 1px solid #f3f4f6;
+        margin-bottom: 1rem;
+    }
+    
+    .info-value:last-child {
+        border-bottom: none;
+        margin-bottom: 0;
+    }
+    
+    .btn-primary {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        padding: 0.75rem 1.5rem;
+        border-radius: 8px;
+        font-weight: 600;
+        transition: all 0.3s ease;
+        border: none;
+        cursor: pointer;
+    }
+    
+    .btn-primary:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+    }
+    
+    .btn-secondary {
+        background: #f3f4f6;
+        color: #374151;
+        padding: 0.75rem 1.5rem;
+        border-radius: 8px;
+        font-weight: 600;
+        transition: all 0.3s ease;
+        border: none;
+        cursor: pointer;
+    }
+    
+    .btn-secondary:hover {
+        background: #e5e7eb;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="min-h-screen bg-gray-50 py-8">
+    <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+        <!-- Profile Header -->
+        <div class="profile-card">
+            <div class="flex items-center">
+                <div class="profile-avatar">
+                    {{ user.username[0].upper() }}
+                </div>
+                <div class="ml-6 flex-1">
+                    <h1 class="text-3xl font-bold">{{ user.full_name or user.username }}</h1>
+                    <p class="text-lg opacity-75">@{{ user.username }}</p>
+                    {% if user.is_admin %}
+                        <span class="inline-block px-3 py-1 bg-yellow-400 text-yellow-900 rounded-full text-sm font-medium mt-2">
+                            <i class="fas fa-crown mr-1"></i>관리자
+                        </span>
+                    {% endif %}
+                </div>
+                <div class="text-right">
+                    <p class="text-sm opacity-75">가입일</p>
+                    <p class="text-lg font-semibold">{{ user.created_at.strftime('%Y년 %m월 %d일') }}</p>
+                </div>
+            </div>
+        </div>
+        
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            <!-- 기본 정보 -->
+            <div class="info-section">
+                <div class="flex items-center justify-between mb-4">
+                    <h2 class="text-xl font-bold text-gray-900">
+                        <i class="fas fa-user text-blue-500 mr-2"></i>기본 정보
+                    </h2>
+                    <a href="{{ url_for('auth.edit_profile') }}" class="text-blue-600 hover:text-blue-800 text-sm font-medium">
+                        <i class="fas fa-edit mr-1"></i>수정
+                    </a>
+                </div>
+                
+                <div>
+                    <div class="info-label">사용자명</div>
+                    <div class="info-value">{{ user.username }}</div>
+                </div>
+                
+                <div>
+                    <div class="info-label">이메일</div>
+                    <div class="info-value">{{ user.email }}</div>
+                </div>
+                
+                <div>
+                    <div class="info-label">이름</div>
+                    <div class="info-value">{{ user.full_name or '설정되지 않음' }}</div>
+                </div>
+                
+                <div>
+                    <div class="info-label">소개</div>
+                    <div class="info-value">{{ user.bio or '소개글이 없습니다.' }}</div>
+                </div>
+                
+                <div>
+                    <div class="info-label">계정 상태</div>
+                    <div class="info-value">
+                        <span class="inline-block px-2 py-1 rounded-full text-xs font-medium
+                            {% if user.is_active %}bg-green-100 text-green-800{% else %}bg-red-100 text-red-800{% endif %}">
+                            {% if user.is_active %}활성{% else %}비활성{% endif %}
+                        </span>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- 활동 통계 -->
+            <div class="info-section">
+                <h2 class="text-xl font-bold text-gray-900 mb-4">
+                    <i class="fas fa-chart-bar text-green-500 mr-2"></i>활동 통계
+                </h2>
+                
+                <div class="grid grid-cols-2 gap-4">
+                    <div class="text-center p-4 bg-blue-50 rounded-lg">
+                        <div class="text-2xl font-bold text-blue-600">{{ ai_sessions_count }}</div>
+                        <div class="text-sm text-blue-800">저장된 세션</div>
+                    </div>
+                    
+                    <div class="text-center p-4 bg-green-50 rounded-lg">
+                        <div class="text-2xl font-bold text-green-600">{{ ai_contents_count }}</div>
+                        <div class="text-sm text-green-800">생성된 콘텐츠</div>
+                    </div>
+                    
+                    <div class="text-center p-4 bg-purple-50 rounded-lg">
+                        <div class="text-2xl font-bold text-purple-600">{{ posts_count }}</div>
+                        <div class="text-sm text-purple-800">작성한 글</div>
+                    </div>
+                    
+                    <div class="text-center p-4 bg-orange-50 rounded-lg">
+                        <div class="text-2xl font-bold text-orange-600">{{ comments_count }}</div>
+                        <div class="text-sm text-orange-800">작성한 댓글</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 최근 활동 -->
+        <div class="info-section">
+            <h2 class="text-xl font-bold text-gray-900 mb-4">
+                <i class="fas fa-clock text-purple-500 mr-2"></i>최근 활동
+            </h2>
+            
+            <div class="space-y-4">
+                {% if user.ai_contents %}
+                    {% for content in user.ai_contents[:5] %}
+                    <div class="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
+                        <div class="flex items-center">
+                            <div class="w-10 h-10 bg-blue-500 rounded-full flex items-center justify-center mr-3">
+                                <i class="fas fa-magic text-white text-sm"></i>
+                            </div>
+                            <div>
+                                <div class="font-medium text-gray-900">
+                                    AI 콘텐츠 생성
+                                </div>
+                                <div class="text-sm text-gray-600">
+                                    {{ content.selected_title or (content.request_data.topic if content.request_data else '제목 없음') }}
+                                </div>
+                            </div>
+                        </div>
+                        <div class="text-right">
+                            <div class="text-sm text-gray-500">{{ content.created_at.strftime('%m월 %d일') }}</div>
+                            <span class="text-xs px-2 py-1 rounded-full
+                                {% if content.status == 'completed' %}bg-green-100 text-green-800
+                                {% elif content.status == 'failed' %}bg-red-100 text-red-800
+                                {% else %}bg-yellow-100 text-yellow-800{% endif %}">
+                                {{ content.status }}
+                            </span>
+                        </div>
+                    </div>
+                    {% endfor %}
+                {% else %}
+                    <div class="text-center py-8 text-gray-500">
+                        <i class="fas fa-inbox text-4xl mb-4"></i>
+                        <p>아직 활동이 없습니다.</p>
+                        <a href="{{ url_for('ai_writer.index') }}" class="text-blue-600 hover:text-blue-800 font-medium">
+                            AI 작성기로 첫 콘텐츠를 생성해보세요!
+                        </a>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+        
+        <!-- 액션 버튼 -->
+        <div class="flex justify-center space-x-4 mt-8">
+            <a href="{{ url_for('auth.edit_profile') }}" class="btn-primary">
+                <i class="fas fa-edit mr-2"></i>프로필 수정
+            </a>
+            <a href="{{ url_for('ai_writer.index') }}" class="btn-secondary">
+                <i class="fas fa-magic mr-2"></i>AI 작성기
+            </a>
+            <a href="{{ url_for('ai_writer.history') }}" class="btn-secondary">
+                <i class="fas fa-history mr-2"></i>히스토리
+            </a>
+        </div>
+    </div>
+</div>
+{% endblock %} 
