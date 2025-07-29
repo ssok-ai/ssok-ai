@@ -95,6 +95,7 @@
                                 </button>
                                 <div id="userMenu" class="hidden absolute right-0 mt-2 w-48 bg-white rounded-md shadow-lg py-1 z-50">
                                     <a href="{{ url_for('auth.profile') }}" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">프로필</a>
+                                    <a href="{{ url_for('ai_writer.history') }}" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">히스토리</a>
                                     {% if current_user.is_admin %}
                                         <a href="{{ url_for('admin.index') }}" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">관리자</a>
                                     {% endif %}
