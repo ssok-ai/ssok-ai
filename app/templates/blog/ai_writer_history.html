@@ -62,6 +62,235 @@
         background-color: #ff5106;
         color: white;
     }
+
+    /* 고도화된 상세보기 모달 스타일 */
+    .modal-backdrop {
+        backdrop-filter: blur(5px);
+        animation: fadeIn 0.3s ease-out;
+    }
+
+    .modal-container {
+        animation: slideInUp 0.3s ease-out;
+        border-radius: 16px;
+        box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+    }
+
+    .modal-header {
+        background: linear-gradient(135deg, #ff5106 0%, #e04503 100%);
+        border-radius: 16px 16px 0 0;
+    }
+
+    .modal-tab {
+        padding: 10px 20px;
+        border-radius: 8px;
+        font-weight: 500;
+        transition: all 0.2s ease;
+        cursor: pointer;
+    }
+
+    .modal-tab.active {
+        background: rgba(255, 255, 255, 0.2);
+        color: white;
+    }
+
+    .modal-tab:not(.active) {
+        color: rgba(255, 255, 255, 0.7);
+    }
+
+    .modal-tab:hover:not(.active) {
+        background: rgba(255, 255, 255, 0.1);
+        color: white;
+    }
+
+    .content-section {
+        background: #f9fafb;
+        border-radius: 12px;
+        border: 1px solid #e5e7eb;
+        overflow: hidden;
+    }
+
+    .content-section-header {
+        background: white;
+        border-bottom: 1px solid #e5e7eb;
+        padding: 16px 20px;
+        font-weight: 600;
+        color: #374151;
+    }
+
+    .content-section-body {
+        padding: 20px;
+    }
+
+    .blog-content-viewer {
+        background: white;
+        border-radius: 12px;
+        padding: 2rem;
+        line-height: 1.8;
+        box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1);
+        border: 1px solid #e5e7eb;
+    }
+
+    .blog-content-viewer h1, .blog-content-viewer h2 {
+        color: #1f2937;
+        font-weight: 700;
+        margin: 1.5rem 0 1rem 0;
+        border-bottom: 2px solid #ff5106;
+        padding-bottom: 0.5rem;
+    }
+
+    .blog-content-viewer h1 {
+        font-size: 1.75rem;
+    }
+
+    .blog-content-viewer h2 {
+        font-size: 1.5rem;
+    }
+
+    .blog-content-viewer h3 {
+        color: #374151;
+        font-size: 1.25rem;
+        font-weight: 600;
+        margin: 1.25rem 0 0.75rem 0;
+    }
+
+    .blog-content-viewer p {
+        margin-bottom: 1rem;
+        color: #4b5563;
+    }
+
+    .blog-content-viewer ul, .blog-content-viewer ol {
+        margin: 1rem 0;
+        padding-left: 1.5rem;
+    }
+
+    .blog-content-viewer li {
+        margin-bottom: 0.5rem;
+        color: #4b5563;
+    }
+
+    .image-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+        gap: 20px;
+    }
+
+    .image-card {
+        background: white;
+        border-radius: 12px;
+        overflow: hidden;
+        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        border: 1px solid #e5e7eb;
+        transition: transform 0.2s ease;
+    }
+
+    .image-card:hover {
+        transform: scale(1.02);
+    }
+
+    .image-card img {
+        width: 100%;
+        height: 200px;
+        object-fit: cover;
+    }
+
+    .image-card-info {
+        padding: 12px 16px;
+        background: #f9fafb;
+        font-size: 0.875rem;
+        color: #6b7280;
+    }
+
+    .action-button {
+        padding: 10px 20px;
+        border-radius: 8px;
+        font-weight: 500;
+        transition: all 0.2s ease;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .action-button:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 4px 8px rgba(0, 0, 0, 0.15);
+    }
+
+    .info-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+        gap: 16px;
+    }
+
+    .info-item {
+        background: white;
+        padding: 16px;
+        border-radius: 8px;
+        border: 1px solid #e5e7eb;
+    }
+
+    .info-label {
+        font-size: 0.75rem;
+        color: #6b7280;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        margin-bottom: 4px;
+    }
+
+    .info-value {
+        font-weight: 500;
+        color: #374151;
+    }
+
+    .title-option {
+        background: white;
+        border: 1px solid #e5e7eb;
+        border-radius: 8px;
+        padding: 12px 16px;
+        margin-bottom: 8px;
+        transition: all 0.2s ease;
+        cursor: pointer;
+    }
+
+    .title-option:hover {
+        border-color: #ff5106;
+        background: #fef3f2;
+    }
+
+    .title-option.selected {
+        border-color: #ff5106;
+        background: #fef3f2;
+        font-weight: 600;
+    }
+
+    .copy-success {
+        background: #10b981 !important;
+        transform: scale(0.95);
+    }
+
+    @keyframes fadeIn {
+        from { opacity: 0; }
+        to { opacity: 1; }
+    }
+
+    @keyframes slideInUp {
+        from { 
+            opacity: 0;
+            transform: translateY(50px) scale(0.95);
+        }
+        to { 
+            opacity: 1;
+            transform: translateY(0) scale(1);
+        }
+    }
+
+    @keyframes pulse {
+        0%, 100% { transform: scale(1); }
+        50% { transform: scale(1.05); }
+    }
+
+    .pulse-animation {
+        animation: pulse 0.5s ease-in-out;
+    }
 </style>
 {% endblock %}
 
@@ -141,32 +370,156 @@
     </div>
 </div>
 
-<!-- 콘텐츠 상세 모달 -->
-<div id="contentModal" class="fixed inset-0 bg-black bg-opacity-50 hidden z-50">
+<!-- 고도화된 콘텐츠 상세 모달 -->
+<div id="contentModal" class="modal-backdrop fixed inset-0 bg-black bg-opacity-50 hidden z-50">
     <div class="flex items-center justify-center min-h-screen p-4">
-        <div class="bg-white rounded-lg max-w-4xl w-full max-h-screen overflow-y-auto">
-            <div class="p-6">
+        <div class="modal-container bg-white rounded-2xl max-w-6xl w-full max-h-[90vh] flex flex-col">
+            <!-- 모달 헤더 -->
+            <div class="modal-header p-6 text-white">
                 <div class="flex items-center justify-between mb-4">
-                    <h3 class="text-xl font-bold text-gray-900">생성된 콘텐츠</h3>
-                    <button id="closeModal" class="text-gray-500 hover:text-gray-700">
-                        <i class="fas fa-times text-xl"></i>
+                    <h3 class="text-2xl font-bold">
+                        <i class="fas fa-file-alt mr-3"></i>
+                        콘텐츠 상세보기
+                    </h3>
+                    <button id="closeModal" class="text-white hover:text-gray-200 transition-colors">
+                        <i class="fas fa-times text-2xl"></i>
                     </button>
                 </div>
                 
-                <div id="modalContent">
-                    <!-- 콘텐츠 상세 내용 -->
+                <!-- 탭 네비게이션 -->
+                <div class="flex space-x-2">
+                    <button class="modal-tab active" data-tab="content">
+                        <i class="fas fa-file-text mr-2"></i>콘텐츠
+                    </button>
+                    <button class="modal-tab" data-tab="titles">
+                        <i class="fas fa-lightbulb mr-2"></i>제목 후보
+                    </button>
+                    <button class="modal-tab" data-tab="images">
+                        <i class="fas fa-images mr-2"></i>이미지
+                    </button>
+                    <button class="modal-tab" data-tab="info">
+                        <i class="fas fa-info-circle mr-2"></i>정보
+                    </button>
+                </div>
                 </div>
                 
-                <div class="flex justify-end space-x-3 mt-6">
-                    <button id="copyContentBtn" class="px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600">
-                        <i class="fas fa-copy mr-2"></i>복사
+            <!-- 모달 본문 -->
+            <div class="flex-1 overflow-y-auto p-6">
+                <!-- 콘텐츠 탭 -->
+                <div id="contentTab" class="modal-tab-content">
+                    <div class="content-section mb-6">
+                        <div class="content-section-header">
+                            <i class="fas fa-heading text-orange-500 mr-2"></i>
+                            선택된 제목
+                        </div>
+                        <div class="content-section-body">
+                            <h2 id="selectedTitle" class="text-xl font-semibold text-gray-900"></h2>
+                        </div>
+                    </div>
+                    
+                    <div class="content-section">
+                        <div class="content-section-header">
+                            <i class="fas fa-align-left text-orange-500 mr-2"></i>
+                            본문 내용
+                        </div>
+                        <div class="content-section-body">
+                            <div id="blogContentViewer" class="blog-content-viewer">
+                                <!-- 콘텐츠가 여기에 표시됩니다 -->
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- 제목 후보 탭 -->
+                <div id="titlesTab" class="modal-tab-content hidden">
+                    <div class="content-section">
+                        <div class="content-section-header">
+                            <i class="fas fa-list text-orange-500 mr-2"></i>
+                            생성된 제목 후보들
+                        </div>
+                        <div class="content-section-body">
+                            <div id="titlesList">
+                                <!-- 제목 후보들이 여기에 표시됩니다 -->
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- 이미지 탭 -->
+                <div id="imagesTab" class="modal-tab-content hidden">
+                    <div class="content-section">
+                        <div class="content-section-header">
+                            <i class="fas fa-camera text-orange-500 mr-2"></i>
+                            생성된 이미지
+                        </div>
+                        <div class="content-section-body">
+                            <div id="imagesGrid" class="image-grid">
+                                <!-- 이미지들이 여기에 표시됩니다 -->
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- 정보 탭 -->
+                <div id="infoTab" class="modal-tab-content hidden">
+                    <div class="content-section">
+                        <div class="content-section-header">
+                            <i class="fas fa-chart-bar text-orange-500 mr-2"></i>
+                            생성 정보
+                        </div>
+                        <div class="content-section-body">
+                            <div id="contentInfo" class="info-grid">
+                                <!-- 정보가 여기에 표시됩니다 -->
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="content-section mt-6">
+                        <div class="content-section-header">
+                            <i class="fas fa-cogs text-orange-500 mr-2"></i>
+                            생성 설정
+                        </div>
+                        <div class="content-section-body">
+                            <div id="requestData" class="info-grid">
+                                <!-- 요청 데이터가 여기에 표시됩니다 -->
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- 모달 푸터 -->
+            <div class="flex-shrink-0 border-t border-gray-200 p-6 bg-gray-50">
+                <div class="flex justify-between items-center">
+                    <!-- 키보드 단축키 힌트 -->
+                    <div class="text-xs text-gray-500 space-y-1">
+                        <div class="flex items-center space-x-4">
+                            <span><kbd class="px-1 py-0.5 bg-gray-200 rounded text-xs">ESC</kbd> 닫기</span>
+                            <span><kbd class="px-1 py-0.5 bg-gray-200 rounded text-xs">Ctrl+Shift+C</kbd> 복사</span>
+                            <span><kbd class="px-1 py-0.5 bg-gray-200 rounded text-xs">Ctrl+S</kbd> 다운로드</span>
+                            <span><kbd class="px-1 py-0.5 bg-gray-200 rounded text-xs">Ctrl+E</kbd> 편집</span>
+                        </div>
+                        <div class="flex items-center space-x-4">
+                            <span><kbd class="px-1 py-0.5 bg-gray-200 rounded text-xs">1-4</kbd> 탭 전환</span>
+                            <span><kbd class="px-1 py-0.5 bg-gray-200 rounded text-xs">Ctrl+R</kbd> 재생성</span>
+                        </div>
+                    </div>
+                    
+                    <!-- 액션 버튼들 -->
+                    <div class="flex space-x-3">
+                        <button id="copyContentBtn" class="action-button bg-blue-500 text-white hover:bg-blue-600" title="Ctrl+Shift+C">
+                            <i class="fas fa-copy"></i>복사
                     </button>
-                    <button id="downloadContentBtn" class="px-4 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600">
-                        <i class="fas fa-download mr-2"></i>다운로드
+                        <button id="downloadContentBtn" class="action-button bg-green-500 text-white hover:bg-green-600" title="Ctrl+S">
+                            <i class="fas fa-download"></i>다운로드
                     </button>
-                    <button id="regenerateBtn" class="px-4 py-2 bg-orange-500 text-white rounded-lg hover:bg-orange-600">
-                        <i class="fas fa-redo mr-2"></i>재생성
+                        <button id="editContentBtn" class="action-button bg-purple-500 text-white hover:bg-purple-600" title="Ctrl+E">
+                            <i class="fas fa-edit"></i>편집하기
+                        </button>
+                        <button id="regenerateBtn" class="action-button bg-orange-500 text-white hover:bg-orange-600" title="Ctrl+R">
+                            <i class="fas fa-redo"></i>재생성
                     </button>
+                    </div>
                 </div>
             </div>
         </div>
@@ -188,6 +541,7 @@ class AIWriterHistory {
     
     init() {
         this.bindEvents();
+        this.bindKeyboardShortcuts();
         this.loadContents();
     }
     
@@ -219,6 +573,13 @@ class AIWriterHistory {
             }
         });
         
+        // 모달 탭 전환
+        document.querySelectorAll('.modal-tab').forEach(tab => {
+            tab.addEventListener('click', (e) => {
+                this.switchModalTab(e.target.dataset.tab);
+            });
+        });
+        
         // 모달 액션 버튼들
         document.getElementById('copyContentBtn').addEventListener('click', () => {
             this.copyContent();
@@ -228,8 +589,53 @@ class AIWriterHistory {
             this.downloadContent();
         });
         
+        document.getElementById('editContentBtn').addEventListener('click', () => {
+            this.editContent();
+        });
+        
         document.getElementById('regenerateBtn').addEventListener('click', () => {
             this.regenerateContent();
+        });
+    }
+    
+    bindKeyboardShortcuts() {
+        document.addEventListener('keydown', (e) => {
+            // 모달이 열려있을 때만 단축키 동작
+            if (!document.getElementById('contentModal').classList.contains('hidden')) {
+                if (e.key === 'Escape') {
+                    this.closeModal();
+                    e.preventDefault();
+                } else if (e.ctrlKey || e.metaKey) {
+                    switch(e.key) {
+                        case 'c':
+                            if (e.shiftKey) {
+                                this.copyContent();
+                                e.preventDefault();
+                            }
+                            break;
+                        case 's':
+                            this.downloadContent();
+                            e.preventDefault();
+                            break;
+                        case 'e':
+                            this.editContent();
+                            e.preventDefault();
+                            break;
+                        case 'r':
+                            this.regenerateContent();
+                            e.preventDefault();
+                            break;
+                    }
+                } else if (e.key >= '1' && e.key <= '4') {
+                    // 숫자 키로 탭 전환
+                    const tabs = ['content', 'titles', 'images', 'info'];
+                    const tabIndex = parseInt(e.key) - 1;
+                    if (tabs[tabIndex]) {
+                        this.switchModalTab(tabs[tabIndex]);
+                        e.preventDefault();
+                    }
+                }
+            }
         });
     }
     
@@ -518,84 +924,272 @@ class AIWriterHistory {
     
     showContentModal(content) {
         this.currentContentId = content.id;
+        this.currentContent = content;
         
-        const modalContent = document.getElementById('modalContent');
-        modalContent.innerHTML = `
-            <div class="space-y-6">
-                <div>
-                    <h4 class="font-semibold text-gray-900 mb-2">선택된 제목</h4>
-                    <p class="text-lg">${content.selected_title || '제목 없음'}</p>
-                </div>
-                
-                ${content.titles && content.titles.length > 0 ? `
-                    <div>
-                        <h4 class="font-semibold text-gray-900 mb-2">제목 후보들</h4>
-                        <ul class="list-disc list-inside space-y-1 text-sm text-gray-600">
-                            ${content.titles.map(title => `<li>${title}</li>`).join('')}
-                        </ul>
-                    </div>
-                ` : ''}
-                
-                <div>
-                    <h4 class="font-semibold text-gray-900 mb-2">본문 내용</h4>
-                    <div class="prose max-w-none bg-gray-50 p-4 rounded-lg">
-                        ${content.content || '본문이 없습니다.'}
+        // 선택된 제목 표시
+        document.getElementById('selectedTitle').textContent = content.selected_title || '제목 없음';
+        
+        // 본문 내용 표시
+        const blogContentViewer = document.getElementById('blogContentViewer');
+        blogContentViewer.innerHTML = content.content || '<p class="text-gray-500 text-center py-8">본문이 없습니다.</p>';
+        
+        // 제목 후보들 표시
+        const titlesList = document.getElementById('titlesList');
+        if (content.titles && content.titles.length > 0) {
+            titlesList.innerHTML = content.titles.map((title, index) => `
+                <div class="title-option ${content.selected_title === title ? 'selected' : ''}" data-title="${title}">
+                    <div class="flex items-center justify-between">
+                        <span>${title}</span>
+                        ${content.selected_title === title ? '<i class="fas fa-check text-orange-500"></i>' : ''}
                     </div>
                 </div>
-                
-                ${content.images && content.images.length > 0 ? `
-                    <div>
-                        <h4 class="font-semibold text-gray-900 mb-2">생성된 이미지</h4>
-                        <div class="grid grid-cols-2 gap-4">
-                            ${content.images.map(img => `
-                                <img src="${img}" alt="생성된 이미지" class="w-full rounded-lg shadow-md">
-                            `).join('')}
+            `).join('');
+            
+            // 제목 선택 이벤트
+            titlesList.querySelectorAll('.title-option').forEach(option => {
+                option.addEventListener('click', () => {
+                    this.selectTitleInModal(option);
+                });
+            });
+        } else {
+            titlesList.innerHTML = '<p class="text-gray-500 text-center py-8">생성된 제목 후보가 없습니다.</p>';
+        }
+        
+        // 이미지들 표시
+        const imagesGrid = document.getElementById('imagesGrid');
+        if (content.images && content.images.length > 0) {
+            imagesGrid.innerHTML = content.images.map((img, index) => `
+                <div class="image-card">
+                    <img src="${img}" alt="생성된 이미지 ${index + 1}" loading="lazy">
+                    <div class="image-card-info">
+                        <div class="flex items-center justify-between">
+                            <span>이미지 ${index + 1}</span>
+                            <div class="flex space-x-2">
+                                <button class="download-image text-blue-500 hover:text-blue-700" data-url="${img}">
+                                    <i class="fas fa-download"></i>
+                                </button>
+                                <button class="copy-image-url text-green-500 hover:text-green-700" data-url="${img}">
+                                    <i class="fas fa-link"></i>
+                                </button>
+                    </div>
+                </div>
+                    </div>
+                </div>
+            `).join('');
+            
+            // 이미지 다운로드 및 URL 복사 이벤트
+            imagesGrid.querySelectorAll('.download-image').forEach(btn => {
+                btn.addEventListener('click', () => this.downloadImage(btn.dataset.url));
+            });
+            
+            imagesGrid.querySelectorAll('.copy-image-url').forEach(btn => {
+                btn.addEventListener('click', () => this.copyImageUrl(btn.dataset.url));
+            });
+        } else {
+            imagesGrid.innerHTML = '<p class="text-gray-500 text-center py-8">생성된 이미지가 없습니다.</p>';
+        }
+        
+        // 생성 정보 표시
+        const contentInfo = document.getElementById('contentInfo');
+        contentInfo.innerHTML = `
+            <div class="info-item">
+                <div class="info-label">생성 시간</div>
+                <div class="info-value">${new Date(content.created_at).toLocaleString('ko-KR')}</div>
                         </div>
+            <div class="info-item">
+                <div class="info-label">소요 시간</div>
+                <div class="info-value">${content.generation_time ? `${content.generation_time.toFixed(1)}초` : '-'}</div>
                     </div>
-                ` : ''}
-                
-                <div class="border-t pt-4">
-                    <h4 class="font-semibold text-gray-900 mb-2">생성 정보</h4>
-                    <div class="grid grid-cols-2 gap-4 text-sm">
-                        <div>생성 시간: ${new Date(content.created_at).toLocaleString('ko-KR')}</div>
-                        <div>소요 시간: ${content.generation_time ? `${content.generation_time.toFixed(1)}초` : '-'}</div>
-                        <div>상태: ${this.getStatusText(content.status)}</div>
-                        <div>작성자: ${content.user}</div>
-                    </div>
+            <div class="info-item">
+                <div class="info-label">상태</div>
+                <div class="info-value">
+                    <span class="status-badge status-${content.status}">${this.getStatusText(content.status)}</span>
                 </div>
+            </div>
+            <div class="info-item">
+                <div class="info-label">작성자</div>
+                <div class="info-value">${content.user || '-'}</div>
             </div>
         `;
         
+        // 요청 데이터 표시
+        const requestData = document.getElementById('requestData');
+        if (content.request_data) {
+            const data = content.request_data;
+            requestData.innerHTML = `
+                <div class="info-item">
+                    <div class="info-label">주제</div>
+                    <div class="info-value">${data.topic || '-'}</div>
+                    </div>
+                <div class="info-item">
+                    <div class="info-label">타겟 독자</div>
+                    <div class="info-value">${data.target_audience || '-'}</div>
+                </div>
+                <div class="info-item">
+                    <div class="info-label">말투</div>
+                    <div class="info-value">${this.getToneText(data.tone) || '-'}</div>
+                </div>
+                <div class="info-item">
+                    <div class="info-label">길이</div>
+                    <div class="info-value">${this.getLengthText(data.length) || '-'}</div>
+                </div>
+                <div class="info-item">
+                    <div class="info-label">키워드</div>
+                    <div class="info-value">${data.keywords || '-'}</div>
+                </div>
+                <div class="info-item">
+                    <div class="info-label">이미지 생성</div>
+                    <div class="info-value">${data.generate_images ? '예' : '아니오'}</div>
+            </div>
+        `;
+        } else {
+            requestData.innerHTML = '<p class="text-gray-500 text-center py-4">요청 데이터가 없습니다.</p>';
+        }
+        
+        // 첫 번째 탭 활성화
+        this.switchModalTab('content');
+        
+        // 모달 표시
         document.getElementById('contentModal').classList.remove('hidden');
+        document.body.style.overflow = 'hidden'; // 배경 스크롤 방지
     }
     
     closeModal() {
         document.getElementById('contentModal').classList.add('hidden');
+        document.body.style.overflow = ''; // 배경 스크롤 복원
         this.currentContentId = null;
+        this.currentContent = null;
+    }
+    
+    switchModalTab(tabName) {
+        // 탭 버튼 업데이트
+        document.querySelectorAll('.modal-tab').forEach(tab => {
+            tab.classList.remove('active');
+        });
+        document.querySelector(`[data-tab="${tabName}"]`).classList.add('active');
+        
+        // 탭 콘텐츠 업데이트
+        document.querySelectorAll('.modal-tab-content').forEach(content => {
+            content.classList.add('hidden');
+        });
+        document.getElementById(`${tabName}Tab`).classList.remove('hidden');
+    }
+    
+    selectTitleInModal(titleOption) {
+        // 기존 선택 해제
+        document.querySelectorAll('.title-option').forEach(opt => {
+            opt.classList.remove('selected');
+            const checkIcon = opt.querySelector('.fas.fa-check');
+            if (checkIcon) {
+                checkIcon.style.display = 'none';
+            }
+        });
+        
+        // 새로운 제목 선택
+        titleOption.classList.add('selected');
+        const checkIcon = titleOption.querySelector('.fas.fa-check');
+        if (checkIcon) {
+            checkIcon.style.display = 'inline';
+        }
+        
+        // 선택된 제목 업데이트
+        const selectedTitle = titleOption.dataset.title;
+        document.getElementById('selectedTitle').textContent = selectedTitle;
+        
+        // 서버에 제목 선택 저장
+        this.saveSelectedTitle(selectedTitle);
+        
+        // 시각적 피드백
+        titleOption.classList.add('pulse-animation');
+        setTimeout(() => {
+            titleOption.classList.remove('pulse-animation');
+        }, 500);
+        
+        this.showAlert('제목이 선택되었습니다!', 'success');
+    }
+    
+    async saveSelectedTitle(title) {
+        if (!this.currentContentId) return;
+        
+        try {
+            const response = await fetch(`/blog/ai-writer/api/content/${this.currentContentId}/select-title`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({ title })
+            });
+            
+            const result = await response.json();
+            if (!result.success) {
+                console.error('제목 선택 저장 실패:', result.error);
+            }
+        } catch (error) {
+            console.error('제목 선택 저장 오류:', error);
+        }
     }
     
     copyContent() {
-        const contentDiv = document.querySelector('#modalContent .prose');
+        const contentDiv = document.getElementById('blogContentViewer');
         if (contentDiv) {
-            navigator.clipboard.writeText(contentDiv.innerText).then(() => {
+            const textContent = contentDiv.innerText || contentDiv.textContent;
+            navigator.clipboard.writeText(textContent).then(() => {
+                this.showSuccessAnimation('copyContentBtn', '복사 완료!');
                 this.showAlert('콘텐츠가 복사되었습니다.', 'success');
+            }).catch(() => {
+                this.showAlert('복사에 실패했습니다.', 'error');
             });
         }
     }
     
     downloadContent() {
-        const contentDiv = document.querySelector('#modalContent .prose');
-        if (contentDiv) {
-            const blob = new Blob([contentDiv.innerHTML], { type: 'text/html' });
+        if (!this.currentContent) return;
+        
+        const content = this.currentContent;
+        const title = content.selected_title || '제목없음';
+        const fileName = `${title.replace(/[^\w\s가-힣]/gi, '_')}_${new Date().toISOString().split('T')[0]}`;
+        
+        // HTML 형식으로 다운로드
+        const htmlContent = `
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>${title}</title>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; line-height: 1.6; max-width: 800px; margin: 0 auto; padding: 20px; }
+        h1, h2 { color: #ff5106; border-bottom: 2px solid #ff5106; padding-bottom: 10px; }
+        h3 { color: #374151; }
+        p { margin-bottom: 1rem; color: #4b5563; }
+        ul, ol { margin: 1rem 0; padding-left: 1.5rem; }
+        li { margin-bottom: 0.5rem; }
+    </style>
+</head>
+<body>
+    <h1>${title}</h1>
+    ${content.content || '<p>내용이 없습니다.</p>'}
+    
+    <hr>
+    <footer style="margin-top: 2rem; padding-top: 1rem; border-top: 1px solid #e5e7eb; color: #6b7280; font-size: 0.875rem;">
+        <p>생성 시간: ${new Date(content.created_at).toLocaleString('ko-KR')}</p>
+        <p>쏙AI 블로그 생성기로 생성됨</p>
+    </footer>
+</body>
+</html>`;
+        
+        const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
-            a.download = '블로그_콘텐츠.html';
+        a.download = `${fileName}.html`;
             document.body.appendChild(a);
             a.click();
             document.body.removeChild(a);
             URL.revokeObjectURL(url);
-        }
+        
+        this.showSuccessAnimation('downloadContentBtn', '다운로드 완료!');
+        this.showAlert('콘텐츠가 다운로드되었습니다.', 'success');
     }
     
     async regenerateContent(contentId = null) {
@@ -724,6 +1318,66 @@ class AIWriterHistory {
         return tmp.textContent || tmp.innerText || '';
     }
     
+    // 새로운 기능들
+    editContent() {
+        if (!this.currentContentId) return;
+        
+        // AI Writer 페이지로 이동하면서 콘텐츠 편집 모드로 진입
+        window.location.href = `/blog/ai-writer?edit_content=${this.currentContentId}`;
+    }
+    
+    downloadImage(imageUrl) {
+        const a = document.createElement('a');
+        a.href = imageUrl;
+        a.download = `image_${Date.now()}.jpg`;
+        a.target = '_blank';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        
+        this.showAlert('이미지 다운로드가 시작되었습니다.', 'success');
+    }
+    
+    copyImageUrl(imageUrl) {
+        navigator.clipboard.writeText(imageUrl).then(() => {
+            this.showAlert('이미지 URL이 복사되었습니다.', 'success');
+        }).catch(() => {
+            this.showAlert('URL 복사에 실패했습니다.', 'error');
+        });
+    }
+    
+    showSuccessAnimation(buttonId, message) {
+        const button = document.getElementById(buttonId);
+        if (button) {
+            const originalText = button.innerHTML;
+            button.innerHTML = `<i class="fas fa-check"></i> ${message}`;
+            button.classList.add('copy-success', 'pulse-animation');
+            
+            setTimeout(() => {
+                button.innerHTML = originalText;
+                button.classList.remove('copy-success', 'pulse-animation');
+            }, 2000);
+        }
+    }
+    
+    getToneText(tone) {
+        const toneMap = {
+            'friendly': '친절형 (~해요)',
+            'formal': '정중형 (~습니다)',
+            'casual': '친근형 (~해)'
+        };
+        return toneMap[tone] || tone;
+    }
+    
+    getLengthText(length) {
+        const lengthMap = {
+            'short': '짧은 글 (500자)',
+            'medium': '표준 길이 (1000자)',
+            'long': '긴 글 (2000자)'
+        };
+        return lengthMap[length] || length;
+    }
+    
     showAlert(message, type = 'info') {
         // 기존 알림 제거
         const existingAlert = document.querySelector('.alert-notification');
@@ -733,18 +1387,34 @@ class AIWriterHistory {
         
         // 새 알림 생성
         const alertDiv = document.createElement('div');
-        alertDiv.className = `alert-notification fixed top-4 right-4 px-4 py-2 rounded shadow-lg z-50 ${
+        alertDiv.className = `alert-notification fixed top-4 right-4 px-6 py-3 rounded-lg shadow-lg z-50 transform transition-all duration-300 ${
             type === 'success' ? 'bg-green-500 text-white' :
             type === 'error' ? 'bg-red-500 text-white' :
             'bg-blue-500 text-white'
         }`;
-        alertDiv.textContent = message;
+        
+        alertDiv.innerHTML = `
+            <div class="flex items-center space-x-2">
+                <i class="fas fa-${type === 'success' ? 'check' : type === 'error' ? 'exclamation-triangle' : 'info'}-circle"></i>
+                <span>${message}</span>
+            </div>
+        `;
         
         document.body.appendChild(alertDiv);
         
+        // 애니메이션 효과
+        setTimeout(() => {
+            alertDiv.style.transform = 'translateX(0)';
+        }, 10);
+        
         // 3초 후 자동 제거
         setTimeout(() => {
+            alertDiv.style.transform = 'translateX(100%)';
+            setTimeout(() => {
+                if (alertDiv.parentNode) {
             alertDiv.remove();
+                }
+            }, 300);
         }, 3000);
     }
 }
