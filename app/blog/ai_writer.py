@@ -344,10 +344,13 @@ def list_contents():
     status = request.args.get('status')  # pending, generating, completed, failed
     per_page = 10
     
-    query = AIGeneratedContent.query.filter_by(user_id=current_user.id)
+    # User 테이블과 조인하여 N+1 쿼리 방지
+    query = AIGeneratedContent.query.join(
+        AIGeneratedContent.user
+    ).filter(AIGeneratedContent.user_id == current_user.id)
     
     if status:
-        query = query.filter_by(status=status)
+        query = query.filter(AIGeneratedContent.status == status)
     
     contents = query.order_by(AIGeneratedContent.created_at.desc()).paginate(
         page=page, per_page=per_page, error_out=False
@@ -355,7 +358,7 @@ def list_contents():
     
     return jsonify({
         'success': True,
-        'contents': [content.to_dict() for content in contents.items],
+        'contents': [content.to_dict_summary() for content in contents.items],
         'pagination': {
             'page': contents.page,
             'pages': contents.pages,

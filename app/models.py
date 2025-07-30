@@ -279,8 +279,22 @@ class AIGeneratedContent(db.Model):
     def __repr__(self):
         return f'<AIGeneratedContent {self.id}>'
     
+    def to_dict_summary(self):
+        """목록용 경량화된 콘텐츠 정보"""
+        return {
+            'id': self.id,
+            'session_id': self.session_id,
+            'request_data': self.request_data,  # 필터링과 표시를 위해 필요
+            'selected_title': self.selected_title,
+            'content': self.content[:200] + '...' if self.content and len(self.content) > 200 else self.content,  # 처음 200자만
+            'status': self.status,
+            'generation_time': self.generation_time,
+            'created_at': self.created_at.isoformat(),
+            'user': self.user.username
+        }
+    
     def to_dict(self):
-        """생성된 콘텐츠 정보를 딕셔너리로 변환"""
+        """상세보기용 전체 콘텐츠 정보를 딕셔너리로 변환"""
         return {
             'id': self.id,
             'session_id': self.session_id,
