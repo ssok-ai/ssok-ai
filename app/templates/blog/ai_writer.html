@@ -166,6 +166,131 @@
         color: #4b5563;
     }
     
+    /* 마크다운 테이블 스타일링 */
+    .blog-content table {
+        width: 100%;
+        border-collapse: collapse;
+        margin: 1.5rem 0;
+        border: 1px solid #d1d5db;
+        border-radius: 0.5rem;
+        overflow: hidden;
+        box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1);
+    }
+
+    .blog-content th,
+    .blog-content td {
+        padding: 0.75rem 1rem;
+        text-align: left;
+        border-bottom: 1px solid #e5e7eb;
+    }
+
+    .blog-content th {
+        background: linear-gradient(135deg, #ff5106 0%, #ff7849 100%);
+        color: white;
+        font-weight: 600;
+        text-transform: uppercase;
+        font-size: 0.875rem;
+        letter-spacing: 0.05em;
+    }
+
+    .blog-content tbody tr:nth-child(even) {
+        background-color: #f9fafb;
+    }
+
+    .blog-content tbody tr:hover {
+        background-color: #fef3c7;
+        transition: background-color 0.2s ease;
+    }
+
+    /* 추가 마크다운 요소 스타일링 */
+    .blog-content h1 {
+        color: #1f2937;
+        font-size: 1.75rem;
+        font-weight: 700;
+        margin: 1.5rem 0 1rem 0;
+        border-bottom: 2px solid #ff5106;
+        padding-bottom: 0.5rem;
+    }
+
+    .blog-content h4, 
+    .blog-content h5, 
+    .blog-content h6 {
+        color: #374151;
+        font-weight: 600;
+        margin: 1rem 0 0.5rem 0;
+    }
+
+    .blog-content h4 { font-size: 1.125rem; }
+    .blog-content h5 { font-size: 1rem; }
+    .blog-content h6 { font-size: 0.875rem; }
+
+    .blog-content blockquote {
+        border-left: 4px solid #ff5106;
+        padding-left: 1rem;
+        margin: 1.5rem 0;
+        font-style: italic;
+        color: #6b7280;
+        background-color: #fef7f0;
+        padding: 1rem;
+        border-radius: 0 0.5rem 0.5rem 0;
+    }
+
+    .blog-content code {
+        background-color: #f3f4f6;
+        padding: 0.25rem 0.5rem;
+        border-radius: 0.25rem;
+        font-size: 0.875rem;
+        font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
+        color: #e53e3e;
+        border: 1px solid #e5e7eb;
+    }
+
+    .blog-content pre {
+        background-color: #1f2937;
+        color: #f9fafb;
+        padding: 1.5rem;
+        border-radius: 0.5rem;
+        overflow-x: auto;
+        margin: 1.5rem 0;
+        border: 1px solid #374151;
+    }
+
+    .blog-content pre code {
+        background-color: transparent;
+        padding: 0;
+        color: inherit;
+        border: none;
+    }
+
+    .blog-content strong {
+        font-weight: 700;
+        color: #111827;
+    }
+
+    .blog-content em {
+        font-style: italic;
+        color: #6b7280;
+    }
+
+    .blog-content a {
+        color: #ff5106;
+        text-decoration: none;
+        font-weight: 500;
+    }
+
+    .blog-content a:hover {
+        text-decoration: underline;
+        color: #e73c00;
+    }
+
+    .blog-content hr {
+        border: none;
+        height: 2px;
+        background: linear-gradient(135deg, #ff5106 0%, #ff7849 100%);
+        margin: 2rem 0;
+        border-radius: 1px;
+    }
+    
     .loading-spinner {
         display: none;
         text-align: center;
@@ -218,7 +343,6 @@
                     </div>
                 </div>
                 <div class="flex items-center space-x-3">
-                    <span id="autoSaveIndicator" class="hidden text-sm text-green-600">자동 저장됨</span>
                     {% if current_user.is_authenticated and current_user.is_admin %}
                     <div class="relative">
                         <button id="testDataBtn" class="px-4 py-2 bg-purple-500 text-white rounded-lg hover:bg-purple-600 transition-colors">
@@ -471,14 +595,7 @@
                         </div>
                     </div>
                     
-                    <!-- 생성된 이미지 영역 -->
-                    <div id="generatedImages" class="mt-6 hidden">
-                        <h4 class="text-lg font-semibold text-gray-900 mb-4">
-                            <i class="fas fa-images text-green-500 mr-2"></i>
-                            생성된 이미지
-                        </h4>
-                        <div id="imageContainer" class="space-y-4"></div>
-                    </div>
+
                 </div>
             </div>
         </div>

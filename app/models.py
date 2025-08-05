@@ -295,6 +295,8 @@ class AIGeneratedContent(db.Model):
     
     def to_dict(self):
         """상세보기용 전체 콘텐츠 정보를 딕셔너리로 변환"""
+        from app.utils.markdown_helper import safe_markdown
+        
         return {
             'id': self.id,
             'session_id': self.session_id,
@@ -302,6 +304,7 @@ class AIGeneratedContent(db.Model):
             'titles': self.titles,
             'selected_title': self.selected_title,
             'content': self.content,
+            'content_html': safe_markdown(self.content) if self.content else None,  # 마크다운 렌더링된 HTML
             'images': self.images,
             'status': self.status,
             'error_message': self.error_message,

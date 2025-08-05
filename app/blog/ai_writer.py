@@ -163,71 +163,7 @@ def list_sessions():
         }
     })
 
-@bp.route('/api/session/auto-save', methods=['POST'])
-@login_required
-def auto_save_session():
-    """자동 저장"""
-    try:
-        data = request.get_json()
-        session_id = data.get('session_id')
-        
-        if session_id:
-            # 기존 세션 업데이트
-            session_obj = AIWriterSession.query.filter_by(
-                id=session_id,
-                user_id=current_user.id
-            ).first()
-            
-            if session_obj:
-                # 기존 세션 업데이트
-                if 'step1_data' in data:
-                    session_obj.step1_data = data['step1_data']
-                if 'step2_data' in data:
-                    session_obj.step2_data = data['step2_data']
-                if 'step3_data' in data:
-                    session_obj.step3_data = data['step3_data']
-                if 'step4_data' in data:
-                    session_obj.step4_data = data['step4_data']
-                
-                session_obj.updated_at = datetime.utcnow()
-            else:
-                # 세션이 없으면 새로 생성
-                session_obj = AIWriterSession(
-                    user_id=current_user.id,
-                    name=f"자동저장 {datetime.now().strftime('%Y-%m-%d %H:%M')}",
-                    step1_data=data.get('step1_data'),
-                    step2_data=data.get('step2_data'),
-                    step3_data=data.get('step3_data'),
-                    step4_data=data.get('step4_data'),
-                    is_completed=False
-                )
-                db.session.add(session_obj)
-        else:
-            # 새 세션 생성
-            session_obj = AIWriterSession(
-                user_id=current_user.id,
-                name=f"자동저장 {datetime.now().strftime('%Y-%m-%d %H:%M')}",
-                step1_data=data.get('step1_data'),
-                step2_data=data.get('step2_data'),
-                step3_data=data.get('step3_data'),
-                step4_data=data.get('step4_data'),
-                is_completed=False
-            )
-            db.session.add(session_obj)
-        
-        db.session.commit()
-        
-        return jsonify({
-            'success': True,
-            'session_id': session_obj.id
-        })
-        
-    except Exception as e:
-        db.session.rollback()
-        return jsonify({
-            'success': False,
-            'error': str(e)
-        }), 400
+
 
 @bp.route('/api/generate', methods=['POST'])
 @login_required

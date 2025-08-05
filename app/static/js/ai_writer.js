@@ -48,12 +48,7 @@ class AIWriter {
             }
         });
         
-        // 입력 필드 변경 시 자동 저장 트리거
-        const formInputs = document.querySelectorAll('#blogForm input, #blogForm textarea, #blogForm select');
-        formInputs.forEach(input => {
-            input.addEventListener('input', () => this.triggerAutoSave());
-            input.addEventListener('change', () => this.triggerAutoSave());
-        });
+        // 입력 필드 이벤트 리스너 (자동저장 제거됨)
     }
     
     // 폼 제출 처리
@@ -338,68 +333,7 @@ class AIWriter {
         }, 5 * 60 * 1000);
     }
     
-    // 자동 저장 트리거
-    triggerAutoSave() {
-        // 기존 타이머 클리어
-        if (this.autoSaveTimeout) {
-            clearTimeout(this.autoSaveTimeout);
-        }
-        
-        // 3초 후 자동 저장
-        this.autoSaveTimeout = setTimeout(() => {
-            this.autoSave();
-        }, 3000);
-    }
-    
-    // 자동 저장 실행
-    async autoSave() {
-        try {
-            const stepData = this.collectStepData();
-            
-            // 빈 데이터는 저장하지 않음
-            const hasData = Object.values(stepData).some(step => 
-                Object.values(step).some(value => 
-                    value && (typeof value === 'string' ? value.trim() : value)
-                )
-            );
-            
-            if (!hasData) return;
-            
-            const response = await fetch('/blog/ai-writer/api/session/auto-save', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify({
-                    session_id: this.currentSessionId,
-                    ...stepData
-                })
-            });
-            
-            const result = await response.json();
-            
-            if (result.success) {
-                this.currentSessionId = result.session_id;
-                this.showAutoSaveIndicator();
-            }
-            
-        } catch (error) {
-            console.error('자동 저장 오류:', error);
-        }
-    }
-    
-    // 자동 저장 표시
-    showAutoSaveIndicator() {
-        const indicator = document.getElementById('autoSaveIndicator');
-        if (indicator) {
-            indicator.textContent = '자동 저장됨';
-            indicator.classList.remove('hidden');
-            
-            setTimeout(() => {
-                indicator.classList.add('hidden');
-            }, 2000);
-        }
-    }
+
     
     // 최근 세션 목록 로드
     async loadRecentSessions() {
@@ -512,19 +446,11 @@ class AIWriter {
         
         // 단계별 진행 상태 표시
         if (progressSteps) {
-            let steps = ['제목 생성', '본문 생성'];
-            if (content.request_data?.generate_images) {
-                steps.push('이미지 생성');
-            }
+            let steps = ['제목 생성', '본문 및 이미지 생성'];
             
             let completedSteps = 0;
             if (content.titles && content.titles.length > 0) completedSteps++;
-            if (content.content) completedSteps++;
-            if (!content.request_data?.generate_images || (content.images && content.images.length > 0)) {
-                if (!content.request_data?.generate_images || content.status === 'completed') {
-                    completedSteps++;
-                }
-            }
+            if (content.content && content.status === 'completed') completedSteps++;
             
             progressSteps.innerHTML = steps.map((step, index) => `
                 <div class="flex items-center space-x-2">
@@ -557,12 +483,12 @@ class AIWriter {
         // 제목 추천 표시
         this.displayTitles(content.titles || []);
         
-        // 본문 표시
-        this.displayContent(content.content || '');
+        // 본문 표시 (마크다운 렌더링된 HTML 우선 사용, 이미지도 포함됨)
+        this.displayContent(content.content || '', content.content_html || null);
         
-        // 이미지 표시
+        // 이미지는 이제 본문에 직접 포함되므로 별도 처리 불필요
         if (content.images && content.images.length > 0) {
-            this.displayImages(content.images);
+            console.log(`${content.images.length}개의 이미지가 본문에 포함되었습니다.`);
         }
         
         // 복사/다운로드 버튼 표시
@@ -598,30 +524,19 @@ class AIWriter {
     }
     
     // 본문 표시
-    displayContent(content) {
+    displayContent(content, contentHtml = null) {
         const blogContent = document.getElementById('blogContent');
         if (blogContent) {
-            blogContent.innerHTML = content || '<p class="text-gray-500">생성된 본문이 없습니다.</p>';
+            // 마크다운이 렌더링된 HTML이 있으면 그것을 사용, 없으면 원본 텍스트 사용
+            const displayHTML = contentHtml || content || '<p class="text-gray-500">생성된 본문이 없습니다.</p>';
+            blogContent.innerHTML = displayHTML;
         }
     }
     
-    // 이미지 표시
+    // 이미지 표시 - 이제 본문에 직접 삽입되므로 별도 처리 불필요
     displayImages(images) {
-        const imageContainer = document.getElementById('imageContainer');
-        const imagesSection = document.getElementById('generatedImages');
-        
-        if (!imageContainer || !imagesSection) return;
-        
-        if (images && images.length > 0) {
-            imageContainer.innerHTML = images.map(imageUrl => `
-                <div class="mb-4">
-                    <img src="${imageUrl}" alt="생성된 이미지" class="w-full rounded-lg shadow-md">
-                </div>
-            `).join('');
-            imagesSection.classList.remove('hidden');
-        } else {
-            imagesSection.classList.add('hidden');
-        }
+        // 이미지가 본문에 직접 삽입되므로 별도 처리하지 않음
+        console.log(`이미지 ${images ? images.length : 0}개가 본문에 삽입되었습니다.`);
     }
     
     // 제목 선택
@@ -703,7 +618,6 @@ class AIWriter {
     hideResults() {
         const titleSuggestions = document.getElementById('titleSuggestions');
         const blogContent = document.getElementById('blogContent');
-        const imagesSection = document.getElementById('generatedImages');
         
         if (titleSuggestions) {
             titleSuggestions.innerHTML = '';
@@ -711,10 +625,6 @@ class AIWriter {
         
         if (blogContent) {
             blogContent.innerHTML = '';
-        }
-        
-        if (imagesSection) {
-            imagesSection.classList.add('hidden');
         }
         
         this.hideActionButtons();

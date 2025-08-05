@@ -168,6 +168,132 @@
         color: #4b5563;
     }
 
+    /* 마크다운 테이블 스타일링 */
+    .blog-content-viewer table {
+        width: 100%;
+        border-collapse: collapse;
+        margin: 1.5rem 0;
+        border: 1px solid #d1d5db;
+        border-radius: 0.5rem;
+        overflow: hidden;
+        box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1);
+    }
+
+    .blog-content-viewer th,
+    .blog-content-viewer td {
+        padding: 0.75rem 1rem;
+        text-align: left;
+        border-bottom: 1px solid #e5e7eb;
+    }
+
+    .blog-content-viewer th {
+        background: linear-gradient(135deg, #ff5106 0%, #ff7849 100%);
+        color: white;
+        font-weight: 600;
+        text-transform: uppercase;
+        font-size: 0.875rem;
+        letter-spacing: 0.05em;
+    }
+
+    .blog-content-viewer tbody tr:nth-child(even) {
+        background-color: #f9fafb;
+    }
+
+    .blog-content-viewer tbody tr:hover {
+        background-color: #fef3c7;
+        transition: background-color 0.2s ease;
+    }
+
+    .blog-content-viewer td:first-child,
+    .blog-content-viewer th:first-child {
+        border-left: none;
+    }
+
+    .blog-content-viewer td:last-child,
+    .blog-content-viewer th:last-child {
+        border-right: none;
+    }
+
+    /* 추가 마크다운 요소 스타일링 */
+    .blog-content-viewer h4, 
+    .blog-content-viewer h5, 
+    .blog-content-viewer h6 {
+        color: #374151;
+        font-weight: 600;
+        margin: 1rem 0 0.5rem 0;
+    }
+
+    .blog-content-viewer h4 { font-size: 1.125rem; }
+    .blog-content-viewer h5 { font-size: 1rem; }
+    .blog-content-viewer h6 { font-size: 0.875rem; }
+
+    .blog-content-viewer blockquote {
+        border-left: 4px solid #ff5106;
+        padding-left: 1rem;
+        margin: 1.5rem 0;
+        font-style: italic;
+        color: #6b7280;
+        background-color: #fef7f0;
+        padding: 1rem;
+        border-radius: 0 0.5rem 0.5rem 0;
+    }
+
+    .blog-content-viewer code {
+        background-color: #f3f4f6;
+        padding: 0.25rem 0.5rem;
+        border-radius: 0.25rem;
+        font-size: 0.875rem;
+        font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
+        color: #e53e3e;
+        border: 1px solid #e5e7eb;
+    }
+
+    .blog-content-viewer pre {
+        background-color: #1f2937;
+        color: #f9fafb;
+        padding: 1.5rem;
+        border-radius: 0.5rem;
+        overflow-x: auto;
+        margin: 1.5rem 0;
+        border: 1px solid #374151;
+    }
+
+    .blog-content-viewer pre code {
+        background-color: transparent;
+        padding: 0;
+        color: inherit;
+        border: none;
+    }
+
+    .blog-content-viewer strong {
+        font-weight: 700;
+        color: #111827;
+    }
+
+    .blog-content-viewer em {
+        font-style: italic;
+        color: #6b7280;
+    }
+
+    .blog-content-viewer a {
+        color: #ff5106;
+        text-decoration: none;
+        font-weight: 500;
+    }
+
+    .blog-content-viewer a:hover {
+        text-decoration: underline;
+        color: #e73c00;
+    }
+
+    .blog-content-viewer hr {
+        border: none;
+        height: 2px;
+        background: linear-gradient(135deg, #ff5106 0%, #ff7849 100%);
+        margin: 2rem 0;
+        border-radius: 1px;
+    }
+
     .image-grid {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
@@ -791,7 +917,7 @@ class AIWriterHistory {
                 ${content.content ? `
                     <div class="prose max-w-none mb-4">
                         <div class="text-gray-700 line-clamp-3">
-                            ${content.content}
+                            ${this.stripMarkdown(content.content)}
                         </div>
                     </div>
                 ` : ''}
@@ -917,12 +1043,15 @@ class AIWriterHistory {
         this.currentContentId = content.id;
         this.currentContent = content;
         
-        // 선택된 제목 표시
-        document.getElementById('selectedTitle').textContent = content.selected_title || '제목 없음';
+        // 선택된 제목 표시 (마크다운 렌더링)
+        const selectedTitleElement = document.getElementById('selectedTitle');
+        const titleText = content.selected_title || '제목 없음';
+        selectedTitleElement.innerHTML = this.renderSimpleMarkdown(titleText);
         
-        // 본문 내용 표시
+        // 본문 내용 표시 (마크다운 렌더링된 HTML 우선 사용)
         const blogContentViewer = document.getElementById('blogContentViewer');
-        blogContentViewer.innerHTML = content.content || '<p class="text-gray-500 text-center py-8">본문이 없습니다.</p>';
+        const displayHTML = content.content_html || content.content || '<p class="text-gray-500 text-center py-8">본문이 없습니다.</p>';
+        blogContentViewer.innerHTML = displayHTML;
         
         // 제목 후보들 표시
         const titlesList = document.getElementById('titlesList');
@@ -930,7 +1059,7 @@ class AIWriterHistory {
             titlesList.innerHTML = content.titles.map((title, index) => `
                 <div class="title-option ${content.selected_title === title ? 'selected' : ''}" data-title="${title}">
                     <div class="flex items-center justify-between">
-                        <span>${title}</span>
+                        <span class="title-text">${this.renderSimpleMarkdown(title)}</span>
                         ${content.selected_title === title ? '<i class="fas fa-check text-orange-500"></i>' : ''}
                     </div>
                 </div>
@@ -1407,6 +1536,40 @@ class AIWriterHistory {
                 }
             }, 300);
         }, 3000);
+    }
+    
+    stripMarkdown(text) {
+        if (!text) return '';
+        
+        // 기본적인 마크다운 태그 제거
+        return text
+            .replace(/#{1,6}\s+/g, '')  // 제목 태그
+            .replace(/\*\*(.*?)\*\*/g, '$1')  // 굵은 글씨
+            .replace(/\*(.*?)\*/g, '$1')  // 기울임 글씨
+            .replace(/`(.*?)`/g, '$1')  // 인라인 코드
+            .replace(/\[(.*?)\]\(.*?\)/g, '$1')  // 링크
+            .replace(/^>\s+/gm, '')  // 인용구
+            .replace(/^\s*[-\*\+]\s+/gm, '')  // 목록
+            .replace(/^\s*\d+\.\s+/gm, '')  // 번호 목록
+            .replace(/```.*?```/gs, '')  // 코드 블록
+            .trim();
+    }
+    
+    renderSimpleMarkdown(text) {
+        if (!text) return '';
+        
+        // 제목과 간단한 인라인 요소만 렌더링
+        return text
+            .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')  // 굵은 글씨
+            .replace(/\*(.*?)\*/g, '<em>$1</em>')  // 기울임 글씨
+            .replace(/`(.*?)`/g, '<code class="bg-gray-100 px-1 py-0.5 rounded text-sm">$1</code>')  // 인라인 코드
+            .replace(/\[(.*?)\]\((.*?)\)/g, '<a href="$2" class="text-blue-600 hover:underline" target="_blank">$1</a>')  // 링크
+            .replace(/#{6}\s+(.*)/g, '<span class="text-xs font-medium text-gray-600">$1</span>')  // h6
+            .replace(/#{5}\s+(.*)/g, '<span class="text-sm font-medium text-gray-700">$1</span>')  // h5
+            .replace(/#{4}\s+(.*)/g, '<span class="text-base font-semibold text-gray-800">$1</span>')  // h4
+            .replace(/#{3}\s+(.*)/g, '<span class="text-lg font-semibold text-gray-900">$1</span>')  // h3
+            .replace(/#{2}\s+(.*)/g, '<span class="text-xl font-bold text-gray-900">$1</span>')  // h2
+            .replace(/#{1}\s+(.*)/g, '<span class="text-2xl font-bold text-gray-900">$1</span>');  // h1
     }
 }
 

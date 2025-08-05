@@ -61,6 +61,11 @@ def create_app(config_name='default'):
     from app.utils.ai_generator import set_app_instance
     set_app_instance(app)
     
+    # 마크다운 필터 등록
+    from app.utils.markdown_helper import render_markdown, safe_markdown
+    app.jinja_env.filters['markdown'] = safe_markdown
+    app.jinja_env.filters['render_markdown'] = render_markdown
+    
     # 데이터베이스 연결 시 문자셋 설정을 위한 지연 초기화
     def init_charset_settings():
         """앱 컨텍스트 내에서 문자셋 설정"""

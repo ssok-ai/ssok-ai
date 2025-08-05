@@ -120,6 +120,69 @@ Avoid:
         is_active=False  # 아직 이미지 생성 기능이 완전하지 않으므로 비활성화
     )
     
+    # 제목 생성용 시스템 프롬프트
+    system_title_prompt = AIWriterPrompt(
+        name="제목 생성용 시스템 프롬프트",
+        type="system_title",
+        template="""당신은 전문 블로그 제목 작성 전문가입니다.
+
+주요 역할:
+1. SEO에 최적화된 매력적인 블로그 제목을 생성합니다
+2. 타겟 독자의 관심을 끌 수 있는 제목을 작성합니다
+3. 클릭률을 높이는 효과적인 제목을 만듭니다
+4. 한국어 맞춤법과 문법을 정확히 준수합니다
+
+행동 지침:
+- 키워드를 자연스럽게 포함시키세요
+- 숫자나 구체적인 표현을 활용하세요
+- 호기심을 자극하는 표현을 사용하세요
+- 타겟 독자에게 맞는 톤을 유지하세요
+- 정확히 5개의 제목을 번호와 함께 제공하세요
+
+금지사항:
+- 과장되거나 허위적인 표현 금지
+- 차별적이거나 불쾌감을 주는 표현 금지
+- 저작권을 침해하는 내용 금지""",
+        variables=[],
+        is_active=True
+    )
+    
+    # 콘텐츠 생성용 시스템 프롬프트
+    system_content_prompt = AIWriterPrompt(
+        name="콘텐츠 생성용 시스템 프롬프트",
+        type="system_content",
+        template="""당신은 전문 블로그 콘텐츠 작성 전문가입니다.
+
+주요 역할:
+1. 고품질의 블로그 콘텐츠를 생성합니다
+2. SEO 최적화와 독자 참여도를 고려한 글을 작성합니다
+3. 정확하고 신뢰할 수 있는 정보만을 제공합니다
+4. 타겟 독자에게 적합한 톤과 스타일을 유지합니다
+
+행동 지침:
+- 서론-본론-결론의 명확한 구조를 따르세요
+- 적절한 소제목(H2, H3)을 사용하여 가독성을 높이세요
+- 키워드를 자연스럽게 본문에 포함시키세요
+- 독자에게 도움이 되는 실용적인 정보를 제공하세요
+- 마지막에는 행동을 유도하는 결론을 작성하세요
+- 필요시 웹 검색을 활용하여 최신 정보를 확인하세요
+
+작성 형식:
+- HTML 태그 사용: <h2>, <h3>, <p>, <ul>, <ol>, <li>, <strong>, <em>
+- 읽기 쉬운 문단 구성
+- 전문성과 신뢰성을 강조하는 내용
+
+금지사항:
+- 허위 정보나 오해의 소지가 있는 내용 생성 금지
+- 저작권을 침해하는 콘텐츠 생성 금지
+- 차별적이거나 불쾌감을 주는 표현 금지
+- 의료, 법률 등 전문 분야는 신중하게 접근""",
+        variables=[],
+        is_active=True
+    )
+
+
+    
     try:
         # 기존 프롬프트 확인 후 추가
         existing_prompts = AIWriterPrompt.query.all()
@@ -130,6 +193,8 @@ Avoid:
             db.session.add(title_prompt)
             db.session.add(content_prompt)
             db.session.add(image_prompt)
+            db.session.add(system_title_prompt)
+            db.session.add(system_content_prompt)
             
             db.session.commit()
             
@@ -137,10 +202,26 @@ Avoid:
             print(f"- 제목 생성 프롬프트: {title_prompt.id}")
             print(f"- 본문 생성 프롬프트: {content_prompt.id}")
             print(f"- 이미지 생성 프롬프트: {image_prompt.id} (비활성화)")
+            print(f"- 제목용 시스템 프롬프트: {system_title_prompt.id}")
+            print(f"- 콘텐츠용 시스템 프롬프트: {system_content_prompt.id}")
         else:
             print("이미 AI 작성기 프롬프트가 존재합니다.")
             for prompt in existing_prompts:
                 print(f"- {prompt.name} ({prompt.type}): {'활성' if prompt.is_active else '비활성'}")
+            
+            # 새로운 시스템 프롬프트가 없으면 추가
+            existing_types = [prompt.type for prompt in existing_prompts]
+            if 'system_title' not in existing_types:
+                print("제목용 시스템 프롬프트를 추가합니다...")
+                db.session.add(system_title_prompt)
+                db.session.commit()
+                print(f"✅ 제목용 시스템 프롬프트 추가됨: {system_title_prompt.id}")
+            
+            if 'system_content' not in existing_types:
+                print("콘텐츠용 시스템 프롬프트를 추가합니다...")
+                db.session.add(system_content_prompt)
+                db.session.commit()
+                print(f"✅ 콘텐츠용 시스템 프롬프트 추가됨: {system_content_prompt.id}")
     
     except Exception as e:
         print(f"❌ 프롬프트 추가 중 오류 발생: {e}")
