@@ -393,7 +393,7 @@
                         {% else %}
                             <div class="flex items-center gap-3">
                                 <a href="{{ url_for('auth.login') }}" class="px-4 py-2 text-sm font-medium text-neutral-700 hover:text-brand-primary transition-colors">로그인</a>
-                                <a href="{{ url_for('auth.register') }}" class="btn-primary">회원가입</a>
+                                <a href="{{ url_for('auth.register') }}" class="px-4 py-2 text-sm font-medium text-white rounded-lg transition-all duration-200" style="background-color: #ff5106;" onmouseover="this.style.backgroundColor='#e04503'" onmouseout="this.style.backgroundColor='#ff5106'">회원가입</a>
                             </div>
                         {% endif %}
                     </div>
@@ -418,7 +418,7 @@
                 {% if not current_user.is_authenticated %}
                     <hr class="my-2 border-neutral-200">
                     <a href="{{ url_for('auth.login') }}" class="block px-3 py-2 text-base font-medium text-neutral-700 hover:text-brand-primary hover:bg-neutral-100 rounded-lg transition-colors">로그인</a>
-                    <a href="{{ url_for('auth.register') }}" class="block px-3 py-2 text-base font-medium text-white gradient-primary rounded-lg">회원가입</a>
+                    <a href="{{ url_for('auth.register') }}" class="block px-3 py-2 text-base font-medium text-white rounded-lg transition-all duration-200" style="background-color: #ff5106;">회원가입</a>
                 {% endif %}
             </div>
         </div>
