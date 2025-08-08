@@ -58,8 +58,7 @@ def init_ai_writer_prompts():
 타겟 독자: {target_audience}
 핵심 메시지: {key_message}
 키워드: {keywords}
-우리의 강점:
-{strengths}
+브랜딩 정보: {branding_info}
 말투: {tone}
 글 길이: {length}
 참고 스타일: {reference_style}
@@ -75,7 +74,7 @@ def init_ai_writer_prompts():
 • 적절한 소제목(H2, H3) 사용하여 가독성 향상
 • 키워드를 자연스럽게 본문에 포함
 • 타겟 독자가 이해하기 쉬운 언어 사용
-• 우리의 강점을 자연스럽게 어필
+• 브랜딩 정보를 자연스럽게 어필
 • 전문성과 신뢰성을 강조하는 내용 포함
 • 마지막에 상담 또는 문의를 유도하는 CTA 포함
 
@@ -91,7 +90,7 @@ def init_ai_writer_prompts():
 
 HTML 형식으로 작성하되, 다음 태그만 사용해주세요:
 <h2>, <h3>, <p>, <ul>, <ol>, <li>, <strong>, <em>""",
-        variables=["selected_title", "topic", "target_audience", "key_message", "keywords", "strengths", "tone", "length", "reference_style"],
+        variables=["selected_title", "topic", "target_audience", "key_message", "keywords", "branding_info", "tone", "length", "reference_style"],
         is_active=True
     )
     

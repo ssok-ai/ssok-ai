@@ -1,0 +1,255 @@
+{% extends "base.html" %}
+
+{% block title %}결제 수단 등록 완료 - 쏙AI{% endblock %}
+
+{% block content %}
+<div class="min-h-screen gradient-hero flex items-center justify-center">
+    <div class="max-w-md w-full mx-4">
+        <div class="bg-white rounded-2xl shadow-2xl p-8 text-center">
+            <!-- 성공 아이콘 -->
+            <div class="mb-6">
+                <div class="w-20 h-20 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                    <i class="fas fa-check text-3xl text-green-600"></i>
+                </div>
+                <h1 class="text-2xl font-bold text-gray-900 mb-2">결제 수단 등록 완료</h1>
+                <p class="text-gray-600">정기결제를 위한 카드 등록이 완료되었습니다.</p>
+            </div>
+
+            <!-- 로딩 상태 -->
+            <div id="processing-status" class="mb-6">
+                <div class="flex items-center justify-center mb-4">
+                    <i class="fas fa-spinner fa-spin text-2xl text-orange-500 mr-3"></i>
+                    <span class="text-lg font-semibold text-gray-700">구독 처리 중...</span>
+                </div>
+                <div class="bg-gray-100 rounded-full h-2 mb-4">
+                    <div class="bg-gradient-to-r from-orange-500 to-red-500 h-2 rounded-full progress-bar" style="width: 0%"></div>
+                </div>
+                <p class="text-sm text-gray-500">잠시만 기다려주세요. 구독을 설정하고 있습니다.</p>
+            </div>
+
+            <!-- 오류 메시지 (숨김) -->
+            <div id="error-message" class="hidden mb-6 p-4 bg-red-50 border border-red-200 rounded-lg">
+                <div class="flex items-center">
+                    <i class="fas fa-exclamation-triangle text-red-500 mr-2"></i>
+                    <span class="text-red-700 font-semibold">구독 처리 중 오류가 발생했습니다</span>
+                </div>
+                <p class="text-red-600 text-sm mt-2" id="error-text"></p>
+            </div>
+
+            <!-- 액션 버튼들 -->
+            <div class="space-y-3">
+                <button id="retry-btn" class="hidden w-full py-3 bg-orange-500 text-white font-semibold rounded-lg hover:bg-orange-600 transition-colors">
+                    다시 시도
+                </button>
+                <a href="/pricing" class="block w-full py-3 bg-gray-100 text-gray-700 font-semibold rounded-lg hover:bg-gray-200 transition-colors">
+                    요금제 페이지로 돌아가기
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    let progressValue = 0;
+    const progressBar = document.querySelector('.progress-bar');
+    const processingStatus = document.getElementById('processing-status');
+    const errorMessage = document.getElementById('error-message');
+    const retryBtn = document.getElementById('retry-btn');
+    
+    // URL에서 파라미터 추출
+    const urlParams = new URLSearchParams(window.location.search);
+    const actualBillingKey = urlParams.get('billing_key');
+    const billingKeyRequestId = urlParams.get('billing_key_request_id') || urlParams.get('billing_key_id') || urlParams.get('billingKeyId');
+    const planCode = urlParams.get('plan_code') || sessionStorage.getItem('current_plan_code');
+    
+    console.log('URL 파라미터:', {
+        billing_key: actualBillingKey,
+        billing_key_request_id: billingKeyRequestId,
+        plan_code: planCode,
+        all_params: Object.fromEntries(urlParams)
+    });
+    
+    // 프로그레스 바 애니메이션
+    const progressInterval = setInterval(() => {
+        progressValue += Math.random() * 10;
+        if (progressValue > 90) progressValue = 90;
+        progressBar.style.width = progressValue + '%';
+    }, 200);
+
+    async function processBillingKeySuccess() {
+        try {
+            if (!actualBillingKey && !billingKeyRequestId) {
+                throw new Error('빌링키 정보를 찾을 수 없습니다.');
+            }
+
+            console.log('빌링키 처리 시작:', {
+                actualBillingKey,
+                billingKeyRequestId,
+                planCode
+            });
+
+            let callbackResult = null;
+
+            if (actualBillingKey) {
+                // 실제 빌링키가 있으면 직접 처리
+                console.log('실제 빌링키로 직접 빌링 프로파일 생성');
+                
+                const directResponse = await fetch('/payments/billing-key/direct', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        billing_key: actualBillingKey,
+                        billing_key_request_id: billingKeyRequestId
+                    })
+                });
+
+                callbackResult = await directResponse.json();
+
+                if (!callbackResult.success) {
+                    throw new Error(callbackResult.error || '빌링키 직접 처리에 실패했습니다.');
+                }
+                
+                console.log('빌링키 직접 처리 성공');
+            } else {
+                // 빌링키 요청 ID로 조회 (기존 방식)
+                console.log('빌링키 요청 ID로 조회 시작');
+                
+                let attempts = 0;
+                const maxAttempts = 30;
+
+                while (attempts < maxAttempts) {
+                attempts++;
+                console.log(`빌링키 조회 시도 ${attempts}/${maxAttempts}`);
+
+                try {
+                    // 빌링키 콜백 처리
+                    const callbackResponse = await fetch('/payments/billing-key/callback', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                        },
+                        body: JSON.stringify({
+                            billing_key_request_id: billingKeyRequestId
+                        })
+                    });
+
+                    callbackResult = await callbackResponse.json();
+
+                    if (callbackResult.success) {
+                        console.log('빌링키 조회 성공');
+                        break;
+                    } else if (callbackResult.retry_possible && callbackResult.error_type === 'BILLING_KEY_NOT_FOUND') {
+                        // 빌링키가 아직 준비되지 않음, 1초 대기 후 재시도
+                        console.log(`빌링키 아직 준비되지 않음, 1초 후 재시도... (${attempts}/${maxAttempts})`);
+                        await new Promise(resolve => setTimeout(resolve, 1000));
+                        continue;
+                    } else {
+                        throw new Error(callbackResult.error || '빌링키 처리에 실패했습니다.');
+                    }
+                } catch (error) {
+                    if (attempts >= maxAttempts) {
+                        throw error;
+                    }
+                    console.log('빌링키 조회 오류, 1초 후 재시도:', error.message);
+                    await new Promise(resolve => setTimeout(resolve, 1000));
+                }
+            }
+
+                if (!callbackResult || !callbackResult.success) {
+                    throw new Error('빌링키 발급 시간이 초과되었습니다. 잠시 후 다시 시도해주세요.');
+                }
+            }
+
+            // 프로그레스 50%로 설정
+            progressValue = 50;
+            progressBar.style.width = '50%';
+
+            // 구독 생성
+            if (!planCode) {
+                throw new Error('플랜 정보를 찾을 수 없습니다.');
+            }
+
+            const billingProfileId = callbackResult.billing_profile ? callbackResult.billing_profile.id : callbackResult.billing_profile_id;
+            console.log('구독 생성 시작:', billingProfileId, planCode);
+
+            if (!billingProfileId) {
+                throw new Error('빌링 프로파일 ID를 찾을 수 없습니다.');
+            }
+
+            const subscriptionData = {
+                billing_profile_id: billingProfileId,
+                plan_code: planCode
+            };
+            
+            console.log('구독 생성 요청 데이터:', subscriptionData);
+
+            const subscriptionResponse = await fetch('/payments/subscription/create', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify(subscriptionData)
+            });
+
+            const subscriptionResult = await subscriptionResponse.json();
+            
+            console.log('구독 생성 응답 상태:', subscriptionResponse.status);
+            console.log('구독 생성 응답 데이터:', subscriptionResult);
+
+            if (!subscriptionResult.success) {
+                console.error('구독 생성 실패:', subscriptionResult.error);
+                throw new Error(subscriptionResult.error || '구독 생성에 실패했습니다.');
+            }
+
+            console.log('구독 생성 성공:', subscriptionResult);
+
+            // 완료 처리
+            clearInterval(progressInterval);
+            progressBar.style.width = '100%';
+            
+            setTimeout(() => {
+                alert('🎉 구독이 성공적으로 시작되었습니다!\n\n이제 AI 작성기를 무제한으로 이용하실 수 있습니다.');
+                window.location.href = '/blog/ai-writer';
+            }, 1000);
+
+        } catch (error) {
+            console.error('빌링키 처리 오류:', error);
+            clearInterval(progressInterval);
+            showError(error.message);
+        }
+    }
+
+    function showError(message) {
+        processingStatus.classList.add('hidden');
+        errorMessage.classList.remove('hidden');
+        retryBtn.classList.remove('hidden');
+        document.getElementById('error-text').textContent = message;
+    }
+
+    // 재시도 버튼 이벤트
+    retryBtn.addEventListener('click', function() {
+        processingStatus.classList.remove('hidden');
+        errorMessage.classList.add('hidden');
+        retryBtn.classList.add('hidden');
+        progressValue = 0;
+        progressBar.style.width = '0%';
+        
+        const newProgressInterval = setInterval(() => {
+            progressValue += Math.random() * 10;
+            if (progressValue > 90) progressValue = 90;
+            progressBar.style.width = progressValue + '%';
+        }, 200);
+        
+        processBillingKeySuccess();
+    });
+
+    // 자동 처리 시작
+    processBillingKeySuccess();
+});
+</script>
+{% endblock %}

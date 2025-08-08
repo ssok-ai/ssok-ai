@@ -364,9 +364,7 @@
                         </div>
                     </div>
                     {% endif %}
-                    <button id="saveSessionBtn" class="px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors">
-                        <i class="fas fa-save mr-2"></i>세션 저장
-                    </button>
+
                     <a href="/blog/ai-writer/history" class="px-4 py-2 bg-gray-500 text-white rounded-lg hover:bg-gray-600 transition-colors">
                         <i class="fas fa-history mr-2"></i>히스토리
                     </a>
@@ -378,6 +376,56 @@
             <!-- 좌측: 입력 폼 -->
             <div class="lg:col-span-1 space-y-6">
                 <form id="blogForm" class="space-y-6">
+                    <!-- 0단계: 브랜딩/가치입증 정보 설정 -->
+                    <div class="form-section">
+                        <div class="step-header px-6 py-4 flex items-center justify-between">
+                            <h3 class="text-lg font-semibold">0단계: 브랜딩/가치입증 정보 설정</h3>
+                            <button type="button" id="saveTemplateBtn" class="px-3 py-1 bg-white text-orange-600 border border-orange-600 rounded hover:bg-orange-50 transition-colors text-sm">
+                                <i class="fas fa-save mr-1"></i>지금 내용을 템플릿으로 저장
+                            </button>
+                        </div>
+                        <div class="p-6">
+                            <label class="block text-sm font-medium text-gray-700 mb-2">브랜딩 및 가치입증 정보</label>
+                            <textarea id="brandingInfo" class="form-input form-textarea" rows="20" placeholder="브랜딩 정보를 입력하세요...">[원장님 약력]
+20년 경력 뇌신경학 한의학 박사
+대한민국 최초 1세대 뇌질환 특화 한의원
+대한민국 대표 한방명의 20인 선정 (뇌신경계 부문)
+(現) 뇌움한의원 원장
+(前) 역삼동 한마음한의원 대표원장
+뇌신경교정 정골의학 '오스테오파시' 연구 (Cranial Theraphy of Osteopathy)
+뇌척추신경 추나학회 연구위원
+
+[저서]
+'뇌'맘대로 크는 아이
+'학습능력 및 기억력향상에 관한 연구' SCI급 논문발표
+
+[방송출연]
+tvn 문제적 남자 <좌우뇌 특집>
+MBC<뇌깨비 - 뇌를 깨우는 101가지 비밀>
+KBS <생방송 오늘> 등 다수
+
+[원장님의 가치입증 포인트 3가지]
+1. 처음으로 과학 논문에 77.48% 라는 높은 생착률을 증명한 의사
+2. 17년 동안 오로지 줄기세포 연구에 몰두한 의사
+3.과거 국내 줄기세포 성형 연구 회장/보건 당국의 표창까지 받은 의사
+3. 8,000건 넘는 다양한 사례를 다룬 의사 등
+
+[치료 사례]
+"초2 남자 어린이 - 틱장애"
+"몸 튕김, 어깨 들썩거림"
+"-> 증상 호전, 특목고 준비하며"
+"집중력 높이는 한약 지으러 온 사례"
+"중1남학생 - 난독, 집중력 저하, 학습장애"
+"전교 500명 중 250등 1년 만에 전교 1등한 사례"
+"초2 어린이 - ADHD"
+"집중력 저하 -> 1시간 내내 물도 안 마시고"
+"공부할 정도로 집중력 개선된 사례"
+
+[문의로 직결되는 링크 삽입]
+네이버 전화, 링크, 예약, 톡톡 등</textarea>
+                        </div>
+                    </div>
+                    
                     <!-- 1단계: 글의 뼈대 세우기 -->
                     <div class="form-section">
                         <div class="step-header px-6 py-4">
@@ -401,37 +449,16 @@
                             
                             <div>
                                 <label class="block text-sm font-medium text-gray-700 mb-2">핵심 키워드 (최대 5개)</label>
-                                <input type="text" id="keywords" class="form-input" placeholder="예: #강남역치과, #임플란트가격, #허리디스크초기증상">
+                                <input type="text" id="keywords" class="form-input" placeholder="예: #강남역치과, #임플란트가격, #허리디스크초기증상 (엔터키로 키워드 구분)">
                                 <div id="keywordTags" class="mt-2"></div>
                             </div>
                         </div>
                     </div>
                     
-                    <!-- 2단계: 글의 신뢰도와 깊이 더하기 -->
+                    <!-- 2단계: 글의 옵션 설정하기 -->
                     <div class="form-section">
                         <div class="step-header px-6 py-4">
-                            <h3 class="text-lg font-semibold">2단계: 글의 신뢰도와 깊이 더하기</h3>
-                        </div>
-                        <div class="p-6">
-                            <label class="block text-sm font-medium text-gray-700 mb-2">우리 병원만의 강점 & 브랜딩 포인트 (가치입증)</label>
-                            <div class="space-y-3">
-                                <div id="strengthsList" class="space-y-2">
-                                    <div class="flex items-center">
-                                        <input type="text" class="strength-input form-input mr-2" placeholder="예: 김민준 원장님의 20년 임상 경험">
-                                        
-                                    </div>
-                                </div>
-                                <button type="button" id="addStrengthBtn" class="text-sm text-orange-500 hover:text-orange-700">
-                                    <i class="fas fa-plus mr-1"></i> 강점 추가
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                    
-                    <!-- 3단계: 글의 옵션 설정하기 -->
-                    <div class="form-section">
-                        <div class="step-header px-6 py-4">
-                            <h3 class="text-lg font-semibold">3단계: 글의 옵션 설정하기</h3>
+                            <h3 class="text-lg font-semibold">2단계: 글의 옵션 설정하기</h3>
                         </div>
                         <div class="p-6 space-y-6">
                             <div>
@@ -476,10 +503,10 @@
                         </div>
                     </div>
                     
-                    <!-- 4단계: 글의 세부 설정 -->
+                    <!-- 3단계: 글의 세부 설정 -->
                     <div class="form-section">
                         <div class="step-header px-6 py-4">
-                            <h3 class="text-lg font-semibold">4단계: 글의 세부 설정</h3>
+                            <h3 class="text-lg font-semibold">3단계: 글의 세부 설정</h3>
                         </div>
                         <div class="p-6 space-y-4">
                             <div>
@@ -522,32 +549,32 @@
                 <!-- 최근 세션 -->
                 <div class="bg-white rounded-lg shadow-md p-4">
                     <h3 class="text-lg font-semibold text-gray-900 mb-3">
-                        <i class="fas fa-clock text-blue-500 mr-2"></i>최근 세션
+                        <i class="fas fa-clock text-blue-500 mr-2"></i>최근 템플릿
                     </h3>
-                    <div id="recentSessionsList" class="space-y-2">
+                    <div id="recentSessionsList" class="grid grid-cols-1 md:grid-cols-2 gap-3">
                         {% if recent_sessions %}
                             {% for session in recent_sessions %}
-                            <div class="flex items-center justify-between p-2 border rounded hover:bg-gray-50">
-                                <div class="flex-1">
-                                    <div class="font-medium text-sm">{{ session.name or '제목 없음' }}</div>
+                            <div class="border rounded-lg p-3 hover:bg-gray-50 transition-colors">
+                                <div class="mb-2">
+                                    <div class="font-medium text-sm mb-1">{{ session.name or '제목 없음' }}</div>
                                     <div class="text-xs text-gray-500">
                                         {{ session.updated_at.strftime('%Y-%m-%d %H:%M') }}
                                     </div>
                                 </div>
                                 <div class="flex space-x-1">
-                                    <button class="load-session-btn px-2 py-1 text-xs bg-blue-500 text-white rounded hover:bg-blue-600"
+                                    <button class="load-session-btn px-2 py-1 text-xs bg-blue-500 text-white rounded hover:bg-blue-600 transition-colors"
                                             data-session-id="{{ session.id }}">
-                                        불러오기
+                                        <i class="fas fa-download mr-1"></i>불러오기
                                     </button>
-                                    <button class="delete-session-btn px-2 py-1 text-xs bg-red-500 text-white rounded hover:bg-red-600"
+                                    <button class="delete-session-btn px-2 py-1 text-xs bg-red-500 text-white rounded hover:bg-red-600 transition-colors"
                                             data-session-id="{{ session.id }}">
-                                        삭제
+                                        <i class="fas fa-trash mr-1"></i>삭제
                                     </button>
                                 </div>
                             </div>
                             {% endfor %}
                         {% else %}
-                            <p class="text-gray-500 text-sm">저장된 세션이 없습니다.</p>
+                            <p class="text-gray-500 text-sm">저장된 템플릿이 없습니다.</p>
                         {% endif %}
                     </div>
                 </div>
@@ -791,8 +818,26 @@ document.addEventListener('DOMContentLoaded', function() {
     const keywordsInput = document.getElementById('keywords');
     const keywordTags = document.getElementById('keywordTags');
     
-    keywordsInput.addEventListener('input', function() {
-        const keywords = this.value.split(/[,#\s]+/).filter(k => k.trim());
+    // 엔터키 처리
+    keywordsInput.addEventListener('keydown', function(e) {
+        if (e.key === 'Enter') {
+            e.preventDefault(); // 폼 제출 방지
+            
+            // 현재 입력된 텍스트에 쉼표 추가 (아직 입력 중인 키워드가 있다면)
+            const currentValue = this.value.trim();
+            if (currentValue && !currentValue.endsWith(',') && !currentValue.endsWith(' ')) {
+                this.value = currentValue + ', ';
+            }
+            
+            // 키워드 태그 업데이트
+            updateKeywordTags();
+        }
+    });
+    
+    keywordsInput.addEventListener('input', updateKeywordTags);
+    
+    function updateKeywordTags() {
+        const keywords = keywordsInput.value.split(/[,#\s]+/).filter(k => k.trim());
         keywordTags.innerHTML = '';
         keywords.slice(0, 5).forEach(keyword => {
             if (keyword.trim()) {
@@ -802,7 +847,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 keywordTags.appendChild(tag);
             }
         });
-    });
+    }
     
     // 강점 추가 기능
     const addStrengthBtn = document.getElementById('addStrengthBtn');

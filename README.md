@@ -12,6 +12,7 @@
 - **블로그 기능**: 게시글 작성, 카테고리, 태그, 댓글 시스템
 - **AI 작성기**: Gemini API를 활용한 자동 블로그 글 생성 (마크다운 지원)
 - **AI 히스토리 뷰어**: 고도화된 콘텐츠 상세보기 및 관리 기능 (마크다운 렌더링)
+- **정기결제 시스템**: 포트원 V2 + 토스페이먼츠 정기결제 (빌링키 기반 구독, 플랜 업그레이드 지원)
 - **검색 기능**: 전체 텍스트 검색 지원
 - **관리자 기능**: 컨텐츠 관리 및 사용자 관리
 - **SEO 최적화**: 검색 엔진 최적화를 위한 메타 태그
@@ -23,8 +24,9 @@
 - **ORM**: Flask-SQLAlchemy
 - **Migration**: Flask-Migrate
 - **AI Engine**: Google Gemini API
-- **Markdown**: Python-Markdown 3.5.1
-- **Frontend**: TailwindCSS 4, Font Awesome 6
+- **Payment**: 포트원 V2 + 토스페이먼츠
+- **Markdown**: Python-Markdown 3.5.1, Bleach, Pygments
+- **Frontend**: TailwindCSS 4, Font Awesome 6, 포트원 V2 SDK
 - **Font**: Pretendard Variable
 - **Template Engine**: Jinja2
 
@@ -78,6 +80,11 @@ SECRET_KEY=your-secret-key-here
 # Gemini API 설정
 GEMINI_API_KEY=your-gemini-api-key-here
 
+# 포트원 결제 설정
+PORTONE_STORE_ID=store-4ff4af41-85e3-4559-8eb8-0d08a2c6ceec
+PORTONE_API_SECRET=HANRJfja3s99wdqfE57TZ2pPGk20GYyrVX23RPMwKNHtwdjV8w4V8qJGuK4ldraXzpw3ETZHyBXuPU6N
+PORTONE_CHANNEL_KEY=channel-key-542cf125-ad9e-48f7-a58e-3af57f66c891
+
 # AWS RDS MySQL 설정 (기본값)
 DB_HOST=alzalai.ct8eam2egaqr.ap-northeast-2.rds.amazonaws.com
 DB_PORT=3306
@@ -115,6 +122,9 @@ python init_db.py
 
 # AI 작성기 초기 설정 (프롬프트 템플릿 등)
 python init_ai_writer.py
+
+# 결제 시스템 초기 설정 (빌링, 구독 테이블 생성)
+python init_payments.py
 
 # 또는 Flask 마이그레이션 사용
 flask db init
@@ -173,13 +183,43 @@ GEMINI_API_KEY=your-api-key-here
 
 **참고**: 새로운 `google-genai` 패키지를 사용합니다. 이전 `google-generativeai` 패키지와는 다른 API 방식입니다.
 
+## 💳 정기결제 시스템
+
+### 1. 포트원 V2 + 토스페이먼츠 정기결제
+
+- **빌링키 기반 정기결제**: 카드 정보를 안전하게 저장하고 매월 자동 결제
+- **2가지 플랜**: 원고만 플랜 vs 프리미엄 플랜 (30/60/90건 옵션)
+- **실시간 결제 처리**: 결제 성공/실패 즉시 반영
+- **구독 관리**: 구독 취소, 변경, 이력 조회 기능
+
+### 2. 주요 기능
+
+1. **결제 수단 등록**: 포트원 SDK를 통한 안전한 카드 등록
+2. **정기 결제**: 빌링키를 이용한 매월 자동 결제
+3. **구독 관리**: 사용자별 구독 상태 및 이력 관리
+4. **플랜 업그레이드**: 현재 구독 중인 플랜에서 상위 플랜으로 즉시 업그레이드 (차액 결제)
+5. **중복 결제 방지**: 현재 구독 중인 플랜은 재결제 불가, 업그레이드만 허용
+6. **웹훅 처리**: 결제 상태 변경 시 실시간 업데이트
+
+### 3. 결제 플랜
+
+- **원고만 플랜**: 79,000원 (30건) ~ 159,000원 (90건)
+- **프리미엄 플랜**: 129,000원 (30건) ~ 199,000원 (90건)
+- **포함 기능**: AI 원고 작성, 이미지 생성, SEO 최적화 등
+
+### 4. 보안 및 안정성
+
+- **PCI DSS 준수**: 카드 정보는 포트원에서 안전하게 관리
+- **웹훅 검증**: 결제 상태 변경 시 안전한 서버 간 통신
+- **오류 처리**: 결제 실패 시 자동 재시도 및 알림
+
 ## 📁 프로젝트 구조
 
 ```
 alzal_blog/
 ├── app/
 │   ├── __init__.py          # Flask 애플리케이션 팩토리
-│   ├── models.py            # 데이터베이스 모델 (AI 작성기 모델 포함)
+│   ├── models.py            # 데이터베이스 모델 (AI 작성기, 정기결제 모델 포함)
 │   ├── main/                # 메인 블루프린트
 │   │   ├── __init__.py
 │   │   └── routes.py
@@ -190,6 +230,9 @@ alzal_blog/
 │   │   ├── __init__.py
 │   │   ├── routes.py
 │   │   └── ai_writer.py    # AI 작성기 라우트
+│   ├── payments/            # 결제 블루프린트
+│   │   ├── __init__.py
+│   │   └── routes.py       # 포트원 V2 정기결제 라우트 (구독, 업그레이드, 웹훅)
 │   ├── utils/               # 유틸리티 모듈
 │   │   ├── __init__.py
 │   │   ├── ai_generator.py # AI 콘텐츠 생성 로직 (Gemini 2.5 Pro, 타입별 시스템 프롬프트)
@@ -200,7 +243,10 @@ alzal_blog/
 │   └── templates/           # Jinja2 템플릿
 │       ├── base.html
 │       ├── main/
+│       │   └── pricing.html # 요금제 페이지 (포트원 V2 정기결제, 구독 상태 표시, 업그레이드 기능 포함)
 │       ├── auth/
+│       ├── payments/        # 결제 관련 템플릿
+│       │   └── billing_key_success.html # 빌링키 등록 성공 페이지
 │       └── blog/
 │           ├── index.html
 │           ├── ai_writer.html      # AI 작성기 메인

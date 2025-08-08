@@ -1,8 +1,15 @@
 import os
+import logging
 from dotenv import load_dotenv
 
 # 환경변수 로드를 맨 먼저 수행
 load_dotenv()
+
+# 로깅 설정
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s %(levelname)s %(name)s: %(message)s'
+)
 
 from app import create_app, db
 from app.models import User, Post, Category, Tag, Comment, AIWriterPrompt, AIWriterSession, AIGeneratedContent

@@ -8,6 +8,45 @@ from flask import current_app
 from app import db
 from app.models import AIGeneratedContent, AIWriterPrompt
 
+# Claude API 재시도 함수
+def call_claude_with_retry(client, max_retries=3, delay=30, **kwargs):
+    """
+    Claude API 호출을 재시도하는 함수
+    """
+    for attempt in range(max_retries):
+        try:
+            if kwargs.get('stream', False):
+                # 스트리밍 모드
+                response = client.messages.create(**kwargs)
+                return response
+            else:
+                # 일반 모드
+                response = client.messages.create(**kwargs)
+                return response
+            
+        except Exception as e:
+            error_str = str(e)
+            
+            # 서버 에러 체크
+            if ('500' in error_str or 
+                'internal error' in error_str.lower() or
+                'server error' in error_str.lower()):
+                
+                if attempt < max_retries - 1:
+                    wait_time = delay * (attempt + 1)
+                    print(f"Claude API 서버 에러 발생. {attempt + 1}/{max_retries} 재시도 중... {wait_time}초 후 재시도: {error_str}")
+                    time.sleep(wait_time)
+                    continue
+                else:
+                    print(f"Claude API 최대 재시도 횟수({max_retries})에 도달했습니다: {error_str}")
+                    raise e
+            else:
+                # 다른 종류의 에러는 즉시 발생
+                print(f"Claude API 호출 에러: {error_str}")
+                raise e
+    
+    # 여기에 도달하면 안 됨
+
 # Gemini API 재시도 함수
 def call_gemini_with_retry(client, max_retries=3, delay=30, **kwargs):
     """
@@ -69,6 +108,46 @@ class AIContentGenerator:
         self.gemini_client = gemini_client
         self.gemini_model_name = "gemini-2.5-pro"
         self.app = app
+        
+        # Claude 클라이언트 초기화
+        self.claude_client = None
+        self._init_claude_client()
+    
+    def _init_claude_client(self):
+        """Claude API 클라이언트 초기화"""
+        try:
+            import anthropic
+            import os
+            
+            # 환경변수에서 직접 API 키 가져오기
+            api_key = os.environ.get('ANTHROPIC_API_KEY')
+            
+            # Flask 앱 컨텍스트에서도 시도
+            if not api_key and self.app:
+                try:
+                    with self.app.app_context():
+                        api_key = current_app.config.get('ANTHROPIC_API_KEY')
+                except:
+                    pass
+            
+            # current_app에서도 시도 (앱 컨텍스트가 있는 경우)
+            if not api_key:
+                try:
+                    from flask import current_app
+                    api_key = current_app.config.get('ANTHROPIC_API_KEY')
+                except:
+                    pass
+            
+            if api_key:
+                self.claude_client = anthropic.Anthropic(api_key=api_key)
+                print("✅ Claude API 클라이언트가 초기화되었습니다.")
+            else:
+                print("❌ ANTHROPIC_API_KEY가 설정되지 않았습니다.")
+                
+        except ImportError:
+            print("❌ anthropic 패키지가 설치되지 않았습니다. pip install anthropic을 실행하세요.")
+        except Exception as e:
+            print(f"❌ Claude API 클라이언트 초기화 실패: {e}")
         
     def generate_content_async(self, content_id):
         """
@@ -206,11 +285,72 @@ class AIContentGenerator:
                 tone=request_data.get('tone', 'friendly')
             )
             
-            print(f"🔍 제목 생성 - Gemini 클라이언트 상태: {self.gemini_client is not None}")
-            if not self.gemini_client:
-                raise Exception("Gemini API 클라이언트가 설정되지 않았습니다. API 키를 확인해주세요.")
+            print(f"🔍 제목 생성 - Claude 클라이언트 상태: {self.claude_client is not None}")
+            if not self.claude_client:
+                # Claude 클라이언트 재초기화 시도
+                print("Claude 클라이언트 재초기화 시도 중...")
+                self._init_claude_client()
+                
+                if not self.claude_client:
+                    raise Exception("Claude API 클라이언트가 설정되지 않았습니다. API 키를 확인해주세요.")
             
-            # Gemini API 호출 (새로운 방식)
+            # 제목용 시스템 프롬프트 가져오기
+            system_prompt = self._get_prompt_template('system_title')
+            
+            # Claude API 호출
+            response = call_claude_with_retry(
+                self.claude_client,
+                model="claude-sonnet-4-20250514",
+                max_tokens=4000,
+                temperature=0.7,
+                system=system_prompt,
+                messages=[
+                    {"role": "user", "content": prompt}
+                ]
+            )
+            
+            # 응답에서 제목들 추출
+            content_text = response.content[0].text if hasattr(response, 'content') and response.content else str(response)
+            titles = self._parse_titles_from_response(content_text)
+            
+            return titles
+            
+        except Exception as e:
+            print(f"Claude API로 제목 생성 실패: {e}")
+            
+            # Gemini API로 fallback 시도
+            if self.gemini_client:
+                print("Gemini API로 fallback 시도 중...")
+                try:
+                    return self._generate_titles_with_gemini(request_data)
+                except Exception as gemini_error:
+                    print(f"Gemini API fallback도 실패: {gemini_error}")
+            
+            traceback.print_exc()
+            raise Exception(f"제목 생성에 실패했습니다: {str(e)}")
+    
+    def _generate_titles_with_gemini(self, request_data):
+        """
+        Gemini API를 사용한 제목 생성 (fallback)
+        Args:
+            request_data: 사용자 입력 데이터
+        Returns:
+            list: 생성된 제목 리스트
+        """
+        try:
+            # 프롬프트 템플릿 가져오기
+            prompt_template = self._get_prompt_template('title')
+            
+            # 프롬프트 생성
+            prompt = prompt_template.format(
+                topic=request_data.get('topic', ''),
+                target_audience=request_data.get('target_audience', ''),
+                key_message=request_data.get('key_message', ''),
+                keywords=request_data.get('keywords', ''),
+                tone=request_data.get('tone', 'friendly')
+            )
+            
+            # Gemini API 호출 (기존 방식)
             from google.genai import types
             
             # 제목용 시스템 프롬프트 가져오기
@@ -252,12 +392,12 @@ class AIContentGenerator:
             content_text = response.text if hasattr(response, 'text') else str(response)
             titles = self._parse_titles_from_response(content_text)
             
+            print("✅ Gemini API fallback으로 제목 생성 성공")
             return titles
             
         except Exception as e:
-            print(f"제목 생성 실패: {e}")
-            traceback.print_exc()
-            raise Exception(f"제목 생성에 실패했습니다: {str(e)}")
+            print(f"Gemini API fallback 실패: {e}")
+            raise e
     
     def _generate_blog_content(self, request_data, selected_title):
         """
@@ -272,8 +412,8 @@ class AIContentGenerator:
             # 프롬프트 템플릿 가져오기
             prompt_template = self._get_prompt_template('content')
             
-            # 강점들을 문자열로 변환
-            strengths_text = '\n'.join([f"• {strength}" for strength in request_data.get('strengths', [])])
+            # 브랜딩 정보 가져오기
+            branding_info = request_data.get('branding_info', '')
             
             # 이미지 생성 옵션에 따라 플레이스홀더 지침 추가
             image_placeholder_instruction = ""
@@ -296,7 +436,7 @@ class AIContentGenerator:
                 target_audience=request_data.get('target_audience', ''),
                 key_message=request_data.get('key_message', ''),
                 keywords=request_data.get('keywords', ''),
-                strengths=strengths_text,
+                branding_info=branding_info,
                 tone=request_data.get('tone', 'friendly'),
                 length=request_data.get('length', 'medium'),
                 reference_style=request_data.get('reference_style', '')
@@ -978,4 +1118,7 @@ def set_gemini_client(client):
 def set_app_instance(app):
     """Flask 앱 인스턴스 설정"""
     global ai_generator
-    ai_generator.app = app 
+    ai_generator.app = app
+    # Claude 클라이언트 재초기화
+    ai_generator._init_claude_client()
+    print(f"🔧 AI Generator에 Flask 앱 인스턴스 설정됨") 

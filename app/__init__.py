@@ -51,6 +51,9 @@ def create_app(config_name='default'):
     from app.admin import bp as admin_bp
     app.register_blueprint(admin_bp, url_prefix='/admin')
     
+    from app.payments import payments_bp
+    app.register_blueprint(payments_bp, url_prefix='/payments')
+    
     # Flask-Login 사용자 로더
     @login_manager.user_loader
     def load_user(user_id):
@@ -95,3 +98,5 @@ def create_app(config_name='default'):
 
 # 모델 임포트 (순환 임포트 방지를 위해 팩토리 함수 밖에서)
 from app import models 
+
+

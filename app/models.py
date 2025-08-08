@@ -213,11 +213,11 @@ class AIWriterSession(db.Model):
     user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False, index=True)
     name = db.Column(db.String(200), nullable=True)  # 세션 이름
     
-    # 4단계 데이터 저장
+    # 단계별 데이터 저장
+    step0_data = db.Column(db.JSON)  # 브랜딩/가치입증 정보
     step1_data = db.Column(db.JSON)  # 글의 뼈대
-    step2_data = db.Column(db.JSON)  # 신뢰도와 깊이
-    step3_data = db.Column(db.JSON)  # 옵션 설정
-    step4_data = db.Column(db.JSON)  # 세부 설정
+    step2_data = db.Column(db.JSON)  # 옵션 설정
+    step3_data = db.Column(db.JSON)  # 세부 설정
     
     is_completed = db.Column(db.Boolean, default=False, nullable=False)
     created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
@@ -235,10 +235,10 @@ class AIWriterSession(db.Model):
         return {
             'id': self.id,
             'name': self.name,
+            'step0_data': self.step0_data,
             'step1_data': self.step1_data,
             'step2_data': self.step2_data,
             'step3_data': self.step3_data,
-            'step4_data': self.step4_data,
             'is_completed': self.is_completed,
             'created_at': self.created_at.isoformat(),
             'updated_at': self.updated_at.isoformat(),
@@ -313,4 +313,84 @@ class AIGeneratedContent(db.Model):
             'created_at': self.created_at.isoformat(),
             'completed_at': self.completed_at.isoformat() if self.completed_at else None,
             'user': self.user.username
-        } 
+        }
+
+class BillingProfile(db.Model):
+    """빌링 프로파일 모델 - 정기결제용 결제 수단 정보"""
+    __tablename__ = 'billing_profiles'
+    
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False, index=True)
+    provider = db.Column(db.String(50), nullable=False)  # 결제대행사 (tosspayments)
+    channel_key = db.Column(db.String(200), nullable=False)  # 포트원 채널 키
+    mid = db.Column(db.String(100), nullable=True)  # 상점아이디
+    customer_id = db.Column(db.String(100), nullable=True)  # 고객 ID
+    billing_key = db.Column(db.String(255), nullable=False, unique=True, index=True)  # 빌링 키
+    status = db.Column(db.String(30), nullable=False, index=True)  # active, inactive, expired
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+    
+    # 관계 설정
+    user = db.relationship('User', backref='billing_profiles')
+    subscriptions = db.relationship('Subscription', backref='billing_profile', lazy='dynamic', cascade='all, delete-orphan')
+    
+    def __repr__(self):
+        return f'<BillingProfile {self.id}>'
+    
+    def to_dict(self):
+        """빌링 프로파일 정보를 딕셔너리로 변환"""
+        return {
+            'id': self.id,
+            'user_id': self.user_id,
+            'provider': self.provider,
+            'channel_key': self.channel_key,
+            'mid': self.mid,
+            'customer_id': self.customer_id,
+            'billing_key': self.billing_key,
+            'status': self.status,
+            'created_at': self.created_at.isoformat(),
+            'updated_at': self.updated_at.isoformat()
+        }
+
+class Subscription(db.Model):
+    """구독 모델 - 정기결제 구독 정보"""
+    __tablename__ = 'subscriptions'
+    
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False, index=True)
+    billing_profile_id = db.Column(db.Integer, db.ForeignKey('billing_profiles.id'), nullable=False, index=True)
+    plan_code = db.Column(db.String(50), nullable=False)  # text_only_30, text_only_60, premium_30 등
+    plan_name = db.Column(db.String(100), nullable=False)  # 플랜 이름
+    amount = db.Column(db.Integer, nullable=False)  # 결제 금액 (원)
+    currency = db.Column(db.String(10), nullable=False, default='KRW')  # 통화
+    payment_id = db.Column(db.String(100), nullable=True, index=True)  # 최근 결제 ID
+    order_name = db.Column(db.String(200), nullable=True)  # 주문명
+    status = db.Column(db.String(30), nullable=False, index=True)  # active, paused, cancelled, expired
+    next_billing_at = db.Column(db.DateTime, nullable=True)  # 다음 결제일
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+    
+    # 관계 설정
+    user = db.relationship('User', backref='subscriptions')
+    
+    def __repr__(self):
+        return f'<Subscription {self.id}>'
+    
+    def to_dict(self):
+        """구독 정보를 딕셔너리로 변환"""
+        return {
+            'id': self.id,
+            'user_id': self.user_id,
+            'billing_profile_id': self.billing_profile_id,
+            'plan_code': self.plan_code,
+            'plan_name': self.plan_name,
+            'amount': self.amount,
+            'currency': self.currency,
+            'payment_id': self.payment_id,
+            'order_name': self.order_name,
+            'status': self.status,
+            'next_billing_at': self.next_billing_at.isoformat() if self.next_billing_at else None,
+            'created_at': self.created_at.isoformat(),
+            'updated_at': self.updated_at.isoformat()
+        }
+

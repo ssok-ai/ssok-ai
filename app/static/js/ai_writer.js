@@ -25,10 +25,10 @@ class AIWriter {
             blogForm.addEventListener('submit', (e) => this.handleFormSubmit(e));
         }
         
-        // 세션 저장 버튼
-        const saveSessionBtn = document.getElementById('saveSessionBtn');
-        if (saveSessionBtn) {
-            saveSessionBtn.addEventListener('click', () => this.saveSession());
+        // 템플릿 저장 버튼
+        const saveTemplateBtn = document.getElementById('saveTemplateBtn');
+        if (saveTemplateBtn) {
+            saveTemplateBtn.addEventListener('click', () => this.saveSession());
         }
         
         // 세션 불러오기 버튼들
@@ -100,23 +100,21 @@ class AIWriter {
     // 폼 데이터 수집
     collectFormData() {
         return {
+            // 0단계 데이터
+            branding_info: document.getElementById('brandingInfo').value,
+            
             // 1단계 데이터
             topic: document.getElementById('topic').value,
             target_audience: document.getElementById('target_audience').value,
             key_message: document.getElementById('key_message').value,
             keywords: document.getElementById('keywords').value,
             
-            // 2단계 데이터
-            strengths: Array.from(document.querySelectorAll('.strength-input'))
-                .map(input => input.value)
-                .filter(val => val.trim()),
-            
-            // 3단계 데이터
+            // 2단계 데이터 (옵션 설정)
             tone: document.querySelector('input[name="tone"]:checked').value,
             generate_images: document.getElementById('generateImages').checked,
             include_disclaimer: document.getElementById('includeDisclaimer').checked,
             
-            // 4단계 데이터
+            // 3단계 데이터 (세부 설정)
             length: document.querySelector('input[name="length"]:checked').value,
             reference_style: document.getElementById('referenceStyle').value
         };
@@ -127,6 +125,9 @@ class AIWriter {
         const formData = this.collectFormData();
         
         return {
+            step0_data: {
+                branding_info: formData.branding_info
+            },
             step1_data: {
                 topic: formData.topic,
                 target_audience: formData.target_audience,
@@ -134,26 +135,23 @@ class AIWriter {
                 keywords: formData.keywords
             },
             step2_data: {
-                strengths: formData.strengths
-            },
-            step3_data: {
                 tone: formData.tone,
                 generate_images: formData.generate_images,
                 include_disclaimer: formData.include_disclaimer
             },
-            step4_data: {
+            step3_data: {
                 length: formData.length,
                 reference_style: formData.reference_style
             }
         };
     }
     
-    // 세션 저장
+    // 템플릿 저장
     async saveSession() {
         try {
             const stepData = this.collectStepData();
-            const sessionName = prompt('세션 이름을 입력하세요:', 
-                `세션 ${new Date().toLocaleString('ko-KR')}`);
+            const sessionName = prompt('템플릿 이름을 입력하세요:', 
+                `템플릿 ${new Date().toLocaleString('ko-KR')}`);
             
             if (!sessionName) return;
             
@@ -173,15 +171,15 @@ class AIWriter {
             
             if (result.success) {
                 this.currentSessionId = result.session.id;
-                this.showAlert('세션이 저장되었습니다!', 'success');
+                this.showAlert('템플릿이 저장되었습니다!', 'success');
                 this.loadRecentSessions();
             } else {
                 throw new Error(result.error);
             }
             
         } catch (error) {
-            console.error('세션 저장 오류:', error);
-            this.showAlert('세션 저장에 실패했습니다.', 'error');
+            console.error('템플릿 저장 오류:', error);
+            this.showAlert('템플릿 저장에 실패했습니다.', 'error');
         }
     }
     
@@ -194,20 +192,20 @@ class AIWriter {
             if (result.success) {
                 this.currentSessionId = sessionId;
                 this.populateForm(result.session);
-                this.showAlert('세션이 불러와졌습니다!', 'success');
+                this.showAlert('템플릿이 불러와졌습니다!', 'success');
             } else {
                 throw new Error(result.error);
             }
             
         } catch (error) {
-            console.error('세션 불러오기 오류:', error);
-            this.showAlert('세션 불러오기에 실패했습니다.', 'error');
+            console.error('템플릿 불러오기 오류:', error);
+            this.showAlert('템플릿 불러오기에 실패했습니다.', 'error');
         }
     }
     
-    // 세션 삭제
+    // 템플릿 삭제
     async deleteSession(sessionId) {
-        if (!confirm('정말로 이 세션을 삭제하시겠습니까?')) {
+        if (!confirm('정말로 이 템플릿을 삭제하시겠습니까?')) {
             return;
         }
         
@@ -219,7 +217,7 @@ class AIWriter {
             const result = await response.json();
             
             if (result.success) {
-                this.showAlert('세션이 삭제되었습니다.', 'success');
+                this.showAlert('템플릿이 삭제되었습니다.', 'success');
                 this.loadRecentSessions();
                 
                 if (this.currentSessionId === sessionId) {
@@ -230,13 +228,18 @@ class AIWriter {
             }
             
         } catch (error) {
-            console.error('세션 삭제 오류:', error);
-            this.showAlert('세션 삭제에 실패했습니다.', 'error');
+            console.error('템플릿 삭제 오류:', error);
+            this.showAlert('템플릿 삭제에 실패했습니다.', 'error');
         }
     }
     
     // 폼에 세션 데이터 채우기
     populateForm(session) {
+        // 0단계 데이터
+        if (session.step0_data) {
+            this.setInputValue('brandingInfo', session.step0_data.branding_info);
+        }
+        
         // 1단계 데이터
         if (session.step1_data) {
             this.setInputValue('topic', session.step1_data.topic);
@@ -245,63 +248,23 @@ class AIWriter {
             this.setInputValue('keywords', session.step1_data.keywords);
         }
         
-        // 2단계 데이터
-        if (session.step2_data && session.step2_data.strengths) {
-            this.populateStrengths(session.step2_data.strengths);
+        // 2단계 데이터 (옵션 설정)
+        if (session.step2_data) {
+            this.setRadioValue('tone', session.step2_data.tone);
+            this.setCheckboxValue('generateImages', session.step2_data.generate_images);
+            this.setCheckboxValue('includeDisclaimer', session.step2_data.include_disclaimer);
         }
         
-        // 3단계 데이터
+        // 3단계 데이터 (세부 설정)
         if (session.step3_data) {
-            this.setRadioValue('tone', session.step3_data.tone);
-            this.setCheckboxValue('generateImages', session.step3_data.generate_images);
-            this.setCheckboxValue('includeDisclaimer', session.step3_data.include_disclaimer);
-        }
-        
-        // 4단계 데이터
-        if (session.step4_data) {
-            this.setRadioValue('length', session.step4_data.length);
-            this.setInputValue('referenceStyle', session.step4_data.reference_style);
+            this.setRadioValue('length', session.step3_data.length);
+            this.setInputValue('referenceStyle', session.step3_data.reference_style);
         }
     }
     
-    // 강점 목록 채우기
-    populateStrengths(strengths) {
-        const strengthsList = document.getElementById('strengthsList');
-        
-        // 기존 강점들 제거
-        strengthsList.innerHTML = '';
-        
-        // 새로운 강점들 추가
-        strengths.forEach(strength => {
-            this.addStrengthInput(strength);
-        });
-        
-        // 최소 하나는 빈 입력 필드 유지
-        if (strengths.length === 0) {
-            this.addStrengthInput('');
-        }
-    }
-    
-    // 강점 입력 필드 추가
-    addStrengthInput(value = '') {
-        const strengthsList = document.getElementById('strengthsList');
-        const newStrength = document.createElement('div');
-        newStrength.className = 'flex items-center';
-        newStrength.innerHTML = `
-            <input type="text" class="strength-input form-input mr-2" 
-                   placeholder="예: 김민준 원장님의 20년 임상 경험" value="${value}">
-            <button type="button" class="remove-strength text-red-500 hover:text-red-700 px-2">
-                <i class="fas fa-minus"></i>
-            </button>
-        `;
-        
-        // 삭제 버튼 이벤트
-        newStrength.querySelector('.remove-strength').addEventListener('click', function() {
-            newStrength.remove();
-        });
-        
-        strengthsList.appendChild(newStrength);
-    }
+
+
+
     
     // 입력 필드 값 설정 헬퍼 함수들
     setInputValue(id, value) {
@@ -700,14 +663,6 @@ function setupExistingEventListeners() {
                     keywordTags.appendChild(tag);
                 }
             });
-        });
-    }
-    
-    // 강점 추가 기능
-    const addStrengthBtn = document.getElementById('addStrengthBtn');
-    if (addStrengthBtn) {
-        addStrengthBtn.addEventListener('click', function() {
-            window.aiWriter.addStrengthInput();
         });
     }
     

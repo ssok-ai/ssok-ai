@@ -1,6 +1,7 @@
 from flask import render_template, request, jsonify
+from flask_login import current_user
 from app.main import bp
-from app.models import Post, Category, Tag
+from app.models import Post, Category, Tag, Subscription
 from app import db
 
 @bp.route('/')
@@ -41,7 +42,63 @@ def about():
 @bp.route('/pricing')
 def pricing():
     """가격 페이지"""
-    return render_template('main/pricing.html')
+    current_subscription = None
+    available_upgrades = []
+    
+    # 로그인된 사용자의 현재 구독 정보 확인
+    if current_user.is_authenticated:
+        current_subscription = Subscription.query.filter_by(
+            user_id=current_user.id, 
+            status='active'
+        ).first()
+        
+        # 현재 구독이 있으면 업그레이드 가능한 플랜들 계산
+        if current_subscription:
+            available_upgrades = _get_available_upgrades(current_subscription.plan_code)
+    
+    return render_template('main/pricing.html', 
+                         current_subscription=current_subscription,
+                         available_upgrades=available_upgrades)
+
+def _get_available_upgrades(current_plan_code):
+    """현재 플랜에서 업그레이드 가능한 플랜들을 반환"""
+    # 플랜 정보 정의 (프리미엄 플랜이 원고만 플랜보다 무조건 상위)
+    plan_hierarchy = {
+        # 원고만 플랜 (레벨 1-3)
+        'text_only_30': {'level': 1, 'type': 'text_only', 'count': 30},
+        'text_only_60': {'level': 2, 'type': 'text_only', 'count': 60},
+        'text_only_90': {'level': 3, 'type': 'text_only', 'count': 90},
+        # 프리미엄 플랜 (레벨 10-12, 원고만 플랜보다 무조건 상위)
+        'premium_30': {'level': 10, 'type': 'premium', 'count': 30},
+        'premium_60': {'level': 11, 'type': 'premium', 'count': 60},
+        'premium_90': {'level': 12, 'type': 'premium', 'count': 90},
+    }
+    
+    # 플랜 가격 정보
+    plan_prices = {
+        'text_only_30': {'price': 79000, 'name': '원고만 30건'},
+        'text_only_60': {'price': 129000, 'name': '원고만 60건'},
+        'text_only_90': {'price': 159000, 'name': '원고만 90건'},
+        'premium_30': {'price': 129000, 'name': '프리미엄 30건'},
+        'premium_60': {'price': 159000, 'name': '프리미엄 60건'},
+        'premium_90': {'price': 199000, 'name': '프리미엄 90건'},
+    }
+    
+    current_level = plan_hierarchy.get(current_plan_code, {}).get('level', 0)
+    available_upgrades = []
+    
+    for plan_code, info in plan_hierarchy.items():
+        if info['level'] > current_level:
+            plan_info = plan_prices.get(plan_code, {})
+            available_upgrades.append({
+                'plan_code': plan_code,
+                'name': plan_info.get('name', plan_code),
+                'price': plan_info.get('price', 0),
+                'type': info['type'],
+                'count': info['count']
+            })
+    
+    return available_upgrades
 
 @bp.route('/contact')
 def contact():

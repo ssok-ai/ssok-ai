@@ -129,6 +129,31 @@
         <div class="text-center mb-12">
             <h2 class="text-3xl md:text-4xl font-bold text-gray-900 mb-4">요금제</h2>
             <p class="text-xl text-gray-600">필요한 기능과 발행 건수를 선택하세요</p>
+            
+            {% if current_user.is_authenticated and current_subscription %}
+            <!-- 현재 구독 상태 표시 -->
+            <div class="mt-6 max-w-2xl mx-auto">
+                <div class="bg-gradient-to-r from-green-50 to-blue-50 border-l-4 border-green-500 p-6 rounded-lg shadow-sm">
+                    <div class="flex items-center">
+                        <div class="flex-shrink-0">
+                            <i class="fas fa-check-circle text-green-500 text-2xl"></i>
+                        </div>
+                        <div class="ml-4 text-left">
+                            <h3 class="text-lg font-semibold text-gray-900">현재 구독 중인 플랜</h3>
+                            <p class="text-gray-700 font-medium">{{ current_subscription.plan_name }} - 월 {{ "{:,}".format(current_subscription.amount) }}원</p>
+                            <p class="text-sm text-gray-600">
+                                다음 결제일: 
+                                {% if current_subscription.next_billing_at %}
+                                    {{ current_subscription.next_billing_at.strftime('%Y년 %m월 %d일') }}
+                                {% else %}
+                                    미정
+                                {% endif %}
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            {% endif %}
         </div>
         
         <!-- 2개 카드 레이아웃 -->
@@ -190,9 +215,33 @@
                         </li>
                     </ul>
                     
-                    <button class="w-full py-4 bg-gradient-to-r from-orange-500 to-red-500 text-white font-semibold rounded-lg hover:from-orange-600 hover:to-red-600 transition-all transform hover:scale-105 shadow-lg">
-                        이 플랜으로 시작하기
-                    </button>
+                    <!-- 동적 버튼 표시 -->
+                    <div id="text-only-button-container">
+                        {% if current_user.is_authenticated and current_subscription %}
+                            {% if current_subscription.plan_code.startswith('text_only') %}
+                                <!-- 현재 원고만 플랜 구독 중 -->
+                                <div id="text-only-current-plan" class="w-full py-4 bg-gray-100 text-gray-600 font-semibold rounded-lg border-2 border-gray-300 text-center">
+                                    <i class="fas fa-check-circle text-green-500 mr-2"></i>
+                                    <span>현재 이용 중인 플랜</span>
+                                </div>
+                            {% else %}
+                                <!-- 프리미엄 플랜 구독 중 - 원고만 플랜으로는 다운그레이드 불가 -->
+                                <div class="w-full py-4 bg-gray-100 text-gray-500 font-semibold rounded-lg border-2 border-gray-300 text-center cursor-not-allowed">
+                                    <i class="fas fa-lock mr-2"></i>
+                                    <span>현재 플랜보다 낮은 등급</span>
+                                </div>
+                            {% endif %}
+                        {% else %}
+                            <!-- 비로그인 또는 구독 없음 -->
+                            <button onclick="subscribeToPlan('text_only', 60)" 
+                                    class="subscribe-btn w-full py-4 bg-gradient-to-r from-orange-500 to-red-500 text-white font-semibold rounded-lg hover:from-orange-600 hover:to-red-600 transition-all transform hover:scale-105 shadow-lg">
+                                <span class="btn-text">이 플랜으로 시작하기</span>
+                                <span class="btn-loading hidden">
+                                    <i class="fas fa-spinner fa-spin mr-2"></i>처리중...
+                                </span>
+                            </button>
+                        {% endif %}
+                    </div>
                 </div>
             </div>
             
@@ -261,9 +310,38 @@
                         </li>
                     </ul>
                     
-                    <button class="w-full py-4 bg-gradient-to-r from-purple-500 to-blue-500 text-white font-semibold rounded-lg hover:from-purple-600 hover:to-blue-600 transition-all transform hover:scale-105 shadow-lg">
-                        이 플랜으로 시작하기
-                    </button>
+                    <!-- 동적 버튼 표시 -->
+                    <div id="premium-button-container">
+                        {% if current_user.is_authenticated and current_subscription %}
+                            {% if current_subscription.plan_code.startswith('premium') %}
+                                <!-- 현재 프리미엄 플랜 구독 중 -->
+                                <div id="premium-current-plan" class="w-full py-4 bg-gray-100 text-gray-600 font-semibold rounded-lg border-2 border-gray-300 text-center">
+                                    <i class="fas fa-check-circle text-green-500 mr-2"></i>
+                                    <span>현재 이용 중인 플랜</span>
+                                </div>
+                            {% else %}
+                                <!-- 원고만 플랜 구독 중 - 프리미엄으로 업그레이드 가능 -->
+                                <button onclick="upgradeToPlan('premium', 60)" 
+                                        class="subscribe-btn w-full py-4 bg-gradient-to-r from-purple-500 to-blue-500 text-white font-semibold rounded-lg hover:from-purple-600 hover:to-blue-600 transition-all transform hover:scale-105 shadow-lg">
+                                    <span class="btn-text">
+                                        <i class="fas fa-arrow-up mr-2"></i>이 플랜으로 업그레이드
+                                    </span>
+                                    <span class="btn-loading hidden">
+                                        <i class="fas fa-spinner fa-spin mr-2"></i>처리중...
+                                    </span>
+                                </button>
+                            {% endif %}
+                        {% else %}
+                            <!-- 비로그인 또는 구독 없음 -->
+                            <button onclick="subscribeToPlan('premium', 60)" 
+                                    class="subscribe-btn w-full py-4 bg-gradient-to-r from-purple-500 to-blue-500 text-white font-semibold rounded-lg hover:from-purple-600 hover:to-blue-600 transition-all transform hover:scale-105 shadow-lg">
+                                <span class="btn-text">이 플랜으로 시작하기</span>
+                                <span class="btn-loading hidden">
+                                    <i class="fas fa-spinner fa-spin mr-2"></i>처리중...
+                                </span>
+                            </button>
+                        {% endif %}
+                    </div>
                 </div>
             </div>
         </div>
@@ -468,6 +546,8 @@
 {% endblock %}
 
 {% block scripts %}
+<!-- 포트원 V2 SDK -->
+<script src="https://cdn.portone.io/v2/browser-sdk.js"></script>
 <script>
     // FAQ 토글 기능
     document.querySelectorAll('.faq-trigger').forEach(trigger => {
@@ -580,6 +660,350 @@
     
     // 페이지 로드시 초기 계산
     calculateCosts();
+
+    // 포트원 V2 정기결제 함수들
+    const PORTONE_STORE_ID = 'store-83c00d04-681f-42f5-9407-47b352217561';
+    const PORTONE_CHANNEL_KEY = 'channel-key-542cf125-ad9e-48f7-a58e-3af57f66c891';
+
+    // 구독 시작 함수
+    async function subscribeToPlan(planType, defaultCount) {
+        // 로그인 체크
+        {% if not current_user.is_authenticated %}
+        alert('로그인이 필요한 서비스입니다.');
+        window.location.href = '/auth/login';
+        return;
+        {% endif %}
+
+        try {
+            console.log('구독 시작 - 플랜 타입:', planType, '기본 건수:', defaultCount);
+            
+            // 현재 선택된 건수 가져오기
+            const countElement = document.getElementById(`${planType}-count`);
+            const count = countElement ? countElement.value : defaultCount;
+            const planCode = `${planType}_${count}`;
+            
+            console.log('최종 플랜 코드:', planCode);
+
+            // 버튼 로딩 상태
+            const btn = event.target.closest('.subscribe-btn');
+            setButtonLoading(btn, true);
+
+            // 구독 시작 요청
+            const requestData = {
+                plan_code: planCode
+            };
+            console.log('구독 시작 요청 데이터:', requestData);
+            
+            // 플랜 코드를 세션 스토리지에 저장
+            sessionStorage.setItem('current_plan_code', planCode);
+            console.log('플랜 코드 세션 저장:', planCode);
+            
+            const response = await fetch('/payments/subscribe', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify(requestData)
+            });
+
+            console.log('구독 시작 응답 상태:', response.status);
+            
+            const result = await response.json();
+            console.log('구독 시작 응답 데이터:', result);
+
+            if (!result.success) {
+                throw new Error(result.error || '구독 시작에 실패했습니다.');
+            }
+
+            // 빌링키 발급 진행
+            await issueBillingKey(result.billing_key_request_id, planCode, result.plan_info);
+
+        } catch (error) {
+            console.error('구독 시작 오류:', error);
+            alert(`구독 시작 중 오류가 발생했습니다: ${error.message}`);
+            
+            // 버튼 로딩 해제
+            document.querySelectorAll('.subscribe-btn').forEach(btn => {
+                setButtonLoading(btn, false);
+            });
+        }
+    }
+
+    // 플랜 업그레이드 함수
+    async function upgradeToPlan(planType, defaultCount) {
+        try {
+            console.log('플랜 업그레이드 - 플랜 타입:', planType, '기본 건수:', defaultCount);
+            
+            // 현재 선택된 건수 가져오기
+            const countElement = document.getElementById(`${planType}-count`);
+            const count = countElement ? countElement.value : defaultCount;
+            const planCode = `${planType}_${count}`;
+            
+            console.log('업그레이드 대상 플랜 코드:', planCode);
+
+            // 확인 메시지
+            if (!confirm('정말로 플랜을 업그레이드하시겠습니까? 차액이 즉시 결제됩니다.')) {
+                return;
+            }
+
+            // 버튼 로딩 상태
+            const btn = event.target.closest('.subscribe-btn');
+            setButtonLoading(btn, true);
+
+            // 업그레이드 요청
+            const requestData = {
+                plan_code: planCode
+            };
+            console.log('업그레이드 요청 데이터:', requestData);
+            
+            const response = await fetch('/payments/upgrade', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify(requestData)
+            });
+
+            console.log('업그레이드 응답 상태:', response.status);
+            
+            const result = await response.json();
+            console.log('업그레이드 응답 데이터:', result);
+
+            if (!result.success) {
+                throw new Error(result.error || '플랜 업그레이드에 실패했습니다.');
+            }
+
+            // 성공 메시지
+            let message = `플랜이 성공적으로 업그레이드되었습니다!\n새 플랜: ${result.new_plan.name}`;
+            if (result.price_difference > 0) {
+                message += `\n차액 결제: ${result.price_difference.toLocaleString()}원`;
+            }
+            
+            alert(message);
+            
+            // 페이지 새로고침하여 최신 구독 상태 반영
+            window.location.reload();
+
+        } catch (error) {
+            console.error('플랜 업그레이드 오류:', error);
+            alert(`플랜 업그레이드 중 오류가 발생했습니다: ${error.message}`);
+            
+            // 버튼 로딩 해제
+            document.querySelectorAll('.subscribe-btn').forEach(btn => {
+                setButtonLoading(btn, false);
+            });
+        }
+    }
+
+    // 빌링키 발급 함수
+    async function issueBillingKey(billingKeyRequestId, planCode, planInfo) {
+        try {
+            console.log('포트원 빌링키 발급 요청 시작:', billingKeyRequestId);
+            
+            // 플랜 코드를 세션 스토리지에 저장 (리다이렉트 후 사용)
+            sessionStorage.setItem('current_plan_code', planCode);
+            
+            // 포트원 빌링키 발급 요청
+            const response = await PortOne.requestIssueBillingKey({
+                storeId: PORTONE_STORE_ID,
+                billingKeyMethod: 'CARD',
+                channelKey: PORTONE_CHANNEL_KEY,
+                billingKeyId: billingKeyRequestId,
+                orderName: `${planInfo.name} 정기결제 등록`,
+                customer: {
+                    fullName: '{{ current_user.full_name or current_user.username if current_user.is_authenticated else "" }}',
+                    email: '{{ current_user.email if current_user.is_authenticated else "" }}'
+                },
+                redirectUrl: window.location.origin + '/payments/billing-key/success?billing_key_id=' + billingKeyRequestId + '&plan_code=' + planCode,
+                noticeUrls: [window.location.origin + '/payments/webhook']
+            });
+
+            console.log('포트원 빌링키 발급 응답:', response);
+
+            if (response.code != null) {
+                // 빌링키 발급 실패
+                throw new Error(`빌링키 발급 실패: ${response.message}`);
+            }
+
+            console.log('빌링키 발급 성공, 수동 리다이렉트 진행...');
+            
+            // 실제 발급된 빌링키 값을 사용
+            const actualBillingKey = response.billingKey;
+            console.log('실제 발급된 빌링키:', actualBillingKey);
+            
+            // 실제 빌링키로 리다이렉트
+            const redirectUrl = window.location.origin + '/payments/billing-key/success?billing_key=' + actualBillingKey + '&billing_key_request_id=' + billingKeyRequestId + '&plan_code=' + planCode;
+            console.log('리다이렉트 URL:', redirectUrl);
+            window.location.href = redirectUrl;
+
+        } catch (error) {
+            console.error('빌링키 발급 오류:', error);
+            throw error;
+        }
+    }
+
+    // 버튼 로딩 상태 관리
+    function setButtonLoading(button, isLoading) {
+        if (!button) return;
+        
+        const textSpan = button.querySelector('.btn-text');
+        const loadingSpan = button.querySelector('.btn-loading');
+        
+        if (isLoading) {
+            textSpan.classList.add('hidden');
+            loadingSpan.classList.remove('hidden');
+            button.disabled = true;
+        } else {
+            textSpan.classList.remove('hidden');
+            loadingSpan.classList.add('hidden');
+            button.disabled = false;
+        }
+    }
+
+    // 플랜 선택 시 구독 함수도 업데이트
+    function updateTextOnlyPricing() {
+        const count = document.getElementById('text-only-count').value;
+        const data = pricingData.textOnly[count];
+        
+        document.getElementById('text-only-original-price').textContent = `정가 ${data.original.toLocaleString()}원`;
+        document.getElementById('text-only-price').textContent = `${data.price.toLocaleString()}원`;
+        document.getElementById('text-only-per-unit').textContent = `월 ${count}건 원고 작성 (건당 ${data.perUnit.toLocaleString()}원)`;
+        document.getElementById('text-only-count-feature').textContent = `월 ${count}건 원고 작성`;
+        
+        // 동적 버튼 업데이트
+        updateTextOnlyButton(count);
+    }
+
+    function updatePremiumPricing() {
+        const count = document.getElementById('premium-count').value;
+        const data = pricingData.premium[count];
+        
+        document.getElementById('premium-original-price').textContent = `정가 ${data.original.toLocaleString()}원`;
+        document.getElementById('premium-price').textContent = `${data.price.toLocaleString()}원`;
+        document.getElementById('premium-per-unit').textContent = `월 ${count}건 풀패키지 (건당 ${data.perUnit.toLocaleString()}원)`;
+        document.getElementById('premium-count-feature').textContent = `월 ${count}건 원고 작성`;
+        
+        // 동적 버튼 업데이트
+        updatePremiumButton(count);
+    }
+
+    // 플랜 계층 구조 정의 (백엔드와 동일)
+    const planHierarchy = {
+        // 원고만 플랜 (레벨 1-3)
+        'text_only_30': 1, 'text_only_60': 2, 'text_only_90': 3,
+        // 프리미엄 플랜 (레벨 10-12, 원고만 플랜보다 무조건 상위)
+        'premium_30': 10, 'premium_60': 11, 'premium_90': 12
+    };
+
+    // 원고만 플랜 버튼 동적 업데이트
+    function updateTextOnlyButton(count) {
+        const container = document.getElementById('text-only-button-container');
+        if (!container) return;
+
+        {% if current_user.is_authenticated and current_subscription %}
+            const currentPlanCode = '{{ current_subscription.plan_code }}';
+            const selectedPlanCode = `text_only_${count}`;
+            const currentLevel = planHierarchy[currentPlanCode] || 0;
+            const selectedLevel = planHierarchy[selectedPlanCode] || 0;
+            
+            if (currentPlanCode === selectedPlanCode) {
+                // 현재 플랜과 동일
+                container.innerHTML = `
+                    <div class="w-full py-4 bg-gray-100 text-gray-600 font-semibold rounded-lg border-2 border-gray-300 text-center">
+                        <i class="fas fa-check-circle text-green-500 mr-2"></i>
+                        <span>현재 이용 중인 플랜</span>
+                    </div>
+                `;
+            } else if (selectedLevel > currentLevel) {
+                // 더 높은 레벨 플랜으로 업그레이드 가능
+                container.innerHTML = `
+                    <button onclick="upgradeToPlan('text_only', ${count})" 
+                            class="subscribe-btn w-full py-4 bg-gradient-to-r from-orange-500 to-red-500 text-white font-semibold rounded-lg hover:from-orange-600 hover:to-red-600 transition-all transform hover:scale-105 shadow-lg">
+                        <span class="btn-text">
+                            <i class="fas fa-arrow-up mr-2"></i>이 플랜으로 업그레이드
+                        </span>
+                        <span class="btn-loading hidden">
+                            <i class="fas fa-spinner fa-spin mr-2"></i>처리중...
+                        </span>
+                    </button>
+                `;
+            } else {
+                // 현재 플랜보다 낮은 등급이거나 동일한 등급 - 다운그레이드 불가
+                container.innerHTML = `
+                    <div class="w-full py-4 bg-gray-100 text-gray-500 font-semibold rounded-lg border-2 border-gray-300 text-center cursor-not-allowed">
+                        <i class="fas fa-lock mr-2"></i>
+                        <span>현재 플랜보다 낮은 등급</span>
+                    </div>
+                `;
+            }
+        {% else %}
+            // 비로그인 또는 구독 없음
+            container.innerHTML = `
+                <button onclick="subscribeToPlan('text_only', ${count})" 
+                        class="subscribe-btn w-full py-4 bg-gradient-to-r from-orange-500 to-red-500 text-white font-semibold rounded-lg hover:from-orange-600 hover:to-red-600 transition-all transform hover:scale-105 shadow-lg">
+                    <span class="btn-text">이 플랜으로 시작하기</span>
+                    <span class="btn-loading hidden">
+                        <i class="fas fa-spinner fa-spin mr-2"></i>처리중...
+                    </span>
+                </button>
+            `;
+        {% endif %}
+    }
+
+    // 프리미엄 플랜 버튼 동적 업데이트
+    function updatePremiumButton(count) {
+        const container = document.getElementById('premium-button-container');
+        if (!container) return;
+
+        {% if current_user.is_authenticated and current_subscription %}
+            const currentPlanCode = '{{ current_subscription.plan_code }}';
+            const selectedPlanCode = `premium_${count}`;
+            const currentLevel = planHierarchy[currentPlanCode] || 0;
+            const selectedLevel = planHierarchy[selectedPlanCode] || 0;
+            
+            if (currentPlanCode === selectedPlanCode) {
+                // 현재 플랜과 동일
+                container.innerHTML = `
+                    <div class="w-full py-4 bg-gray-100 text-gray-600 font-semibold rounded-lg border-2 border-gray-300 text-center">
+                        <i class="fas fa-check-circle text-green-500 mr-2"></i>
+                        <span>현재 이용 중인 플랜</span>
+                    </div>
+                `;
+            } else if (selectedLevel > currentLevel) {
+                // 더 높은 레벨 플랜으로 업그레이드 가능
+                container.innerHTML = `
+                    <button onclick="upgradeToPlan('premium', ${count})" 
+                            class="subscribe-btn w-full py-4 bg-gradient-to-r from-purple-500 to-blue-500 text-white font-semibold rounded-lg hover:from-purple-600 hover:to-blue-600 transition-all transform hover:scale-105 shadow-lg">
+                        <span class="btn-text">
+                            <i class="fas fa-arrow-up mr-2"></i>이 플랜으로 업그레이드
+                        </span>
+                        <span class="btn-loading hidden">
+                            <i class="fas fa-spinner fa-spin mr-2"></i>처리중...
+                        </span>
+                    </button>
+                `;
+            } else {
+                // 현재 플랜보다 낮은 등급이거나 동일한 등급 - 다운그레이드 불가
+                container.innerHTML = `
+                    <div class="w-full py-4 bg-gray-100 text-gray-500 font-semibold rounded-lg border-2 border-gray-300 text-center cursor-not-allowed">
+                        <i class="fas fa-lock mr-2"></i>
+                        <span>현재 플랜보다 낮은 등급</span>
+                    </div>
+                `;
+            }
+        {% else %}
+            // 비로그인 또는 구독 없음
+            container.innerHTML = `
+                <button onclick="subscribeToPlan('premium', ${count})" 
+                        class="subscribe-btn w-full py-4 bg-gradient-to-r from-purple-500 to-blue-500 text-white font-semibold rounded-lg hover:from-purple-600 hover:to-blue-600 transition-all transform hover:scale-105 shadow-lg">
+                    <span class="btn-text">이 플랜으로 시작하기</span>
+                    <span class="btn-loading hidden">
+                        <i class="fas fa-spinner fa-spin mr-2"></i>처리중...
+                    </span>
+                </button>
+            `;
+        {% endif %}
+    }
 
     // 카드 애니메이션
     const observerOptions = {

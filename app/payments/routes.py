@@ -1,0 +1,663 @@
+"""
+결제 관련 라우트
+포트원 V2를 사용한 토스페이먼츠 정기결제 구현
+"""
+import os
+import uuid
+import requests
+import base64
+import json
+from datetime import datetime, timedelta
+from flask import request, jsonify, render_template, redirect, url_for, flash
+from flask_login import login_required, current_user
+from app.payments import payments_bp
+from app import db
+from app.models import BillingProfile, Subscription
+import logging
+
+# 로깅 설정
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
+logger.setLevel(logging.DEBUG)
+
+# 포트원 설정
+PORTONE_STORE_ID = os.environ.get('PORTONE_STORE_ID', 'store-83c00d04-681f-42f5-9407-47b352217561')
+PORTONE_API_SECRET = os.environ.get('PORTONE_API_SECRET', 'HANRJfja3s99wdqfE57TZ2pPGk20GYyrVX23RPMwKNHtwdjV8w4V8qJGuK4ldraXzpw3ETZHyBXuPU6N')
+PORTONE_CHANNEL_KEY = os.environ.get('PORTONE_CHANNEL_KEY', 'channel-key-542cf125-ad9e-48f7-a58e-3af57f66c891')
+
+# 포트원 설정 로깅
+logger.info(f"포트원 설정 - Store ID: {PORTONE_STORE_ID}")
+logger.info(f"포트원 설정 - API Secret: {PORTONE_API_SECRET[:10]}..." if PORTONE_API_SECRET else "포트원 설정 - API Secret: 없음")
+logger.info(f"포트원 설정 - Channel Key: {PORTONE_CHANNEL_KEY}")
+
+# 플랜 정보
+PLANS = {
+    'text_only_30': {
+        'name': '원고만 플랜 30건',
+        'amount': 79000,
+        'post_count': 30,
+        'features': ['월 30건 원고 작성', 'SEO 최적화', '기본 스타일 템플릿', '이메일 지원', '무제한 수정 요청']
+    },
+    'text_only_60': {
+        'name': '원고만 플랜 60건',
+        'amount': 129000,
+        'post_count': 60,
+        'features': ['월 60건 원고 작성', 'SEO 최적화', '기본 스타일 템플릿', '이메일 지원', '무제한 수정 요청']
+    },
+    'text_only_90': {
+        'name': '원고만 플랜 90건',
+        'amount': 159000,
+        'post_count': 90,
+        'features': ['월 90건 원고 작성', 'SEO 최적화', '기본 스타일 템플릿', '이메일 지원', '무제한 수정 요청']
+    },
+    'premium_30': {
+        'name': '프리미엄 플랜 30건',
+        'amount': 129000,
+        'post_count': 30,
+        'features': ['월 30건 원고 작성', 'AI 이미지 생성 (건당 5장)', '유튜브 콘텐츠 추출', 'GIF 애니메이션 생성', '고급 SEO 최적화', '우선 고객 지원', '무제한 수정 요청']
+    },
+    'premium_60': {
+        'name': '프리미엄 플랜 60건',
+        'amount': 159000,
+        'post_count': 60,
+        'features': ['월 60건 원고 작성', 'AI 이미지 생성 (건당 5장)', '유튜브 콘텐츠 추출', 'GIF 애니메이션 생성', '고급 SEO 최적화', '우선 고객 지원', '무제한 수정 요청']
+    },
+    'premium_90': {
+        'name': '프리미엄 플랜 90건',
+        'amount': 199000,
+        'post_count': 90,
+        'features': ['월 90건 원고 작성', 'AI 이미지 생성 (건당 5장)', '유튜브 콘텐츠 추출', 'GIF 애니메이션 생성', '고급 SEO 최적화', '우선 고객 지원', '무제한 수정 요청']
+    }
+}
+
+def get_portone_headers():
+    """포트원 API 호출용 인증 헤더 생성"""
+    if not PORTONE_API_SECRET:
+        logger.error("PORTONE_API_SECRET이 설정되지 않았습니다.")
+        raise ValueError("PORTONE_API_SECRET이 설정되지 않았습니다.")
+    
+    return {
+        'Authorization': f'PortOne {PORTONE_API_SECRET}',
+        'Content-Type': 'application/json'
+    }
+
+@payments_bp.route('/subscribe', methods=['POST'])
+@login_required
+def initiate_subscription():
+    """정기결제 구독 시작"""
+    try:
+        data = request.get_json()
+        logger.info(f"구독 시작 요청 데이터: {data}")
+        
+        plan_code = data.get('plan_code')
+        logger.info(f"요청된 플랜 코드: {plan_code}")
+        
+        if not plan_code or plan_code not in PLANS:
+            logger.error(f"유효하지 않은 플랜 코드: {plan_code}")
+            return jsonify({
+                'success': False,
+                'error': '유효하지 않은 플랜입니다.'
+            }), 400
+        
+        plan_info = PLANS[plan_code]
+        logger.info(f"선택된 플랜 정보: {plan_info}")
+        
+        # 빌링키 발급용 고유 ID 생성
+        billing_key_request_id = f'billing_{current_user.id}_{uuid.uuid4().hex[:8]}'
+        logger.info(f"생성된 빌링키 요청 ID: {billing_key_request_id}")
+        
+        response_data = {
+            'success': True,
+            'billing_key_request_id': billing_key_request_id,
+            'plan_info': plan_info,
+            'store_id': PORTONE_STORE_ID,
+            'channel_key': PORTONE_CHANNEL_KEY
+        }
+        
+        logger.info(f"구독 시작 응답 데이터: {response_data}")
+        logger.info(f"구독 시작 요청 - 사용자: {current_user.id}, 플랜: {plan_code}")
+        return jsonify(response_data)
+        
+    except Exception as e:
+        logger.error(f"구독 시작 오류: {str(e)}")
+        return jsonify({
+            'success': False,
+            'error': '구독 시작 중 오류가 발생했습니다.'
+        }), 500
+
+@payments_bp.route('/billing-key/direct', methods=['POST'])
+@login_required
+def billing_key_direct():
+    """실제 빌링키로 직접 빌링 프로파일 생성"""
+    try:
+        data = request.get_json()
+        billing_key = data.get('billing_key')
+        billing_key_request_id = data.get('billing_key_request_id')
+        
+        logger.info(f"직접 빌링키 처리 요청: {billing_key}, 요청ID: {billing_key_request_id}")
+        
+        if not billing_key:
+            return jsonify({
+                'success': False,
+                'error': '빌링키가 누락되었습니다.'
+            }), 400
+        
+        # 이미 존재하는 빌링 프로파일이 있는지 확인
+        existing_profile = BillingProfile.query.filter_by(
+            user_id=current_user.id,
+            billing_key=billing_key
+        ).first()
+        
+        if existing_profile:
+            logger.info(f"기존 빌링 프로파일 사용: {existing_profile.id}")
+            return jsonify({
+                'success': True,
+                'billing_profile': existing_profile.to_dict()
+            })
+        
+        # 새로운 빌링 프로파일 생성
+        billing_profile = BillingProfile(
+            user_id=current_user.id,
+            provider='tosspayments',
+            channel_key=PORTONE_CHANNEL_KEY,
+            customer_id=f"user_{current_user.id}",
+            billing_key=billing_key,
+            status='active'
+        )
+        
+        db.session.add(billing_profile)
+        db.session.commit()
+        
+        logger.info(f"새 빌링 프로파일 생성 완료: {billing_profile.id}")
+        
+        return jsonify({
+            'success': True,
+            'billing_profile': billing_profile.to_dict()
+        })
+        
+    except Exception as e:
+        logger.error(f"직접 빌링키 처리 오류: {e}")
+        db.session.rollback()
+        return jsonify({
+            'success': False,
+            'error': f'빌링키 처리 중 오류가 발생했습니다: {str(e)}'
+        }), 500
+
+@payments_bp.route('/billing-key/callback', methods=['POST'])
+@login_required
+def billing_key_callback():
+    """빌링키 발급 완료 콜백"""
+    try:
+        data = request.get_json()
+        logger.info(f"빌링키 콜백 요청 데이터: {data}")
+        
+        billing_key_request_id = data.get('billing_key_request_id')
+        
+        if not billing_key_request_id:
+            logger.error("빌링키 요청 ID가 없습니다.")
+            return jsonify({
+                'success': False,
+                'error': '빌링키 요청 ID가 없습니다.'
+            }), 400
+        
+        logger.info(f"빌링키 조회 시작: {billing_key_request_id}")
+        
+        # 포트원 API로 빌링키 조회
+        url = f'https://api.portone.io/billing-keys/{billing_key_request_id}'
+        headers = get_portone_headers()
+        
+        logger.info(f"포트원 API 요청 URL: {url}")
+        logger.info(f"포트원 API 헤더: {headers}")
+        
+        response = requests.get(url, headers=headers)
+        
+        logger.info(f"포트원 API 응답 상태: {response.status_code}")
+        logger.info(f"포트원 API 응답 내용: {response.text}")
+        
+        if response.status_code != 200:
+            logger.error(f"빌링키 조회 실패: {response.status_code}, {response.text}")
+            
+            # 404 오류의 경우 특별 처리 (빌링키가 아직 준비되지 않음)
+            if response.status_code == 404:
+                return jsonify({
+                    'success': False,
+                    'error': f'빌링키 조회에 실패했습니다. (상태코드: {response.status_code})',
+                    'retry_possible': True,
+                    'error_type': 'BILLING_KEY_NOT_FOUND'
+                }), 400
+            else:
+                return jsonify({
+                    'success': False,
+                    'error': f'빌링키 조회에 실패했습니다. (상태코드: {response.status_code})',
+                    'retry_possible': False
+                }), 400
+        
+        billing_data = response.json()
+        logger.info(f"빌링키 데이터: {billing_data}")
+        
+        if billing_data.get('status') != 'ISSUED':
+            logger.error(f"빌링키 발급 미완료 상태: {billing_data.get('status')}")
+            return jsonify({
+                'success': False,
+                'error': f'빌링키 발급이 완료되지 않았습니다. (상태: {billing_data.get("status")})'
+            }), 400
+        
+        # 빌링 프로파일 생성
+        billing_profile = BillingProfile(
+            user_id=current_user.id,
+            provider='tosspayments',
+            channel_key=PORTONE_CHANNEL_KEY,
+            mid=billing_data.get('merchant_id'),
+            customer_id=str(current_user.id),
+            billing_key=billing_data.get('billing_key'),
+            status='active'
+        )
+        
+        db.session.add(billing_profile)
+        db.session.commit()
+        
+        logger.info(f"빌링키 발급 완료 - 사용자: {current_user.id}, 빌링키: {billing_data.get('billing_key')}")
+        
+        return jsonify({
+            'success': True,
+            'billing_profile_id': billing_profile.id,
+            'message': '결제 수단이 등록되었습니다.'
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f"빌링키 콜백 오류: {str(e)}")
+        return jsonify({
+            'success': False,
+            'error': '빌링키 처리 중 오류가 발생했습니다.'
+        }), 500
+
+@payments_bp.route('/subscription/create', methods=['POST'])
+@login_required
+def create_subscription():
+    """구독 생성 및 첫 결제 처리"""
+    try:
+        data = request.get_json()
+        logger.info(f"구독 생성 요청 데이터: {data}")
+        
+        billing_profile_id = data.get('billing_profile_id')
+        plan_code = data.get('plan_code')
+        
+        logger.info(f"구독 생성 파라미터 - 빌링 프로파일 ID: {billing_profile_id}, 플랜: {plan_code}")
+        
+        if not billing_profile_id or not plan_code:
+            logger.error(f"필수 정보 누락 - billing_profile_id: {billing_profile_id}, plan_code: {plan_code}")
+            return jsonify({
+                'success': False,
+                'error': '필수 정보가 누락되었습니다.'
+            }), 400
+        
+        if plan_code not in PLANS:
+            return jsonify({
+                'success': False,
+                'error': '유효하지 않은 플랜입니다.'
+            }), 400
+        
+        # 빌링 프로파일 조회
+        billing_profile = BillingProfile.query.filter_by(
+            id=billing_profile_id,
+            user_id=current_user.id,
+            status='active'
+        ).first()
+        
+        if not billing_profile:
+            return jsonify({
+                'success': False,
+                'error': '유효하지 않은 결제 수단입니다.'
+            }), 400
+        
+        plan_info = PLANS[plan_code]
+        payment_id = f'payment_{uuid.uuid4().hex}'
+        
+        # 포트원 API로 빌링키 결제 요청 (올바른 엔드포인트 사용)
+        url = f'https://api.portone.io/payments/{payment_id}/billing-key'
+        headers = get_portone_headers()
+        
+        payment_data = {
+            'billingKey': billing_profile.billing_key,
+            'orderName': f"{plan_info['name']} (월간 구독)",
+            'amount': {
+                'total': plan_info['amount']
+            },
+            'currency': 'KRW'
+        }
+        
+        logger.info(f"빌링키 결제 요청 URL: {url}")
+        logger.info(f"빌링키 결제 요청 데이터: {payment_data}")
+        
+        response = requests.post(url, json=payment_data, headers=headers)
+        
+        logger.info(f"빌링키 결제 응답 상태: {response.status_code}")
+        logger.info(f"빌링키 결제 응답 데이터: {response.text}")
+        
+        if response.status_code != 200:
+            logger.error(f"결제 요청 실패: {response.status_code}, {response.text}")
+            return jsonify({
+                'success': False,
+                'error': '결제 처리에 실패했습니다.'
+            }), 400
+        
+        payment_result = response.json()
+        logger.info(f"파싱된 결제 응답: {payment_result}")
+        
+        # 포트원 빌링키 결제 응답 구조 확인
+        payment_info = payment_result.get('payment', {})
+        if not payment_info.get('paidAt'):
+            return jsonify({
+                'success': False,
+                'error': f"결제가 실패했습니다: {payment_result.get('failure', {}).get('reason', '알 수 없는 오류')}"
+            }), 400
+        
+        # 구독 생성
+        subscription = Subscription(
+            user_id=current_user.id,
+            billing_profile_id=billing_profile.id,
+            plan_code=plan_code,
+            plan_name=plan_info['name'],
+            amount=plan_info['amount'],
+            currency='KRW',
+            payment_id=payment_id,
+            order_name=payment_data['orderName'],
+            status='active',
+            next_billing_at=datetime.utcnow() + timedelta(days=30)  # 30일 후 다음 결제
+        )
+        
+        logger.info(f"구독 생성 중 - 결제 정보: pgTxId={payment_info.get('pgTxId')}, paidAt={payment_info.get('paidAt')}")
+        
+        db.session.add(subscription)
+        db.session.commit()
+        
+        logger.info(f"구독 생성 완료 - 사용자: {current_user.id}, 플랜: {plan_code}, 결제ID: {payment_id}")
+        
+        return jsonify({
+            'success': True,
+            'subscription_id': subscription.id,
+            'payment_id': payment_id,
+            'message': '구독이 성공적으로 시작되었습니다.'
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f"구독 생성 오류: {str(e)}")
+        return jsonify({
+            'success': False,
+            'error': '구독 생성 중 오류가 발생했습니다.'
+        }), 500
+
+@payments_bp.route('/subscription/cancel/<int:subscription_id>', methods=['POST'])
+@login_required
+def cancel_subscription(subscription_id):
+    """구독 취소"""
+    try:
+        subscription = Subscription.query.filter_by(
+            id=subscription_id,
+            user_id=current_user.id
+        ).first()
+        
+        if not subscription:
+            return jsonify({
+                'success': False,
+                'error': '구독을 찾을 수 없습니다.'
+            }), 404
+        
+        if subscription.status != 'active':
+            return jsonify({
+                'success': False,
+                'error': '이미 취소된 구독입니다.'
+            }), 400
+        
+        # 구독 상태 변경
+        subscription.status = 'cancelled'
+        subscription.updated_at = datetime.utcnow()
+        
+        db.session.commit()
+        
+        logger.info(f"구독 취소 완료 - 사용자: {current_user.id}, 구독ID: {subscription_id}")
+        
+        return jsonify({
+            'success': True,
+            'message': '구독이 취소되었습니다.'
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f"구독 취소 오류: {str(e)}")
+        return jsonify({
+            'success': False,
+            'error': '구독 취소 중 오류가 발생했습니다.'
+        }), 500
+
+@payments_bp.route('/subscriptions')
+@login_required
+def my_subscriptions():
+    """내 구독 목록 조회"""
+    try:
+        subscriptions = Subscription.query.filter_by(
+            user_id=current_user.id
+        ).order_by(Subscription.created_at.desc()).all()
+        
+        subscription_list = []
+        for sub in subscriptions:
+            sub_data = sub.to_dict()
+            sub_data['plan_info'] = PLANS.get(sub.plan_code, {})
+            subscription_list.append(sub_data)
+        
+        return jsonify({
+            'success': True,
+            'subscriptions': subscription_list
+        })
+        
+    except Exception as e:
+        logger.error(f"구독 목록 조회 오류: {str(e)}")
+        return jsonify({
+            'success': False,
+            'error': '구독 목록 조회 중 오류가 발생했습니다.'
+        }), 500
+
+@payments_bp.route('/webhook', methods=['POST'])
+def webhook():
+    """포트원 웹훅 처리"""
+    try:
+        data = request.get_json()
+        
+        # 웹훅 시그니처 검증 (실제 운영환경에서는 필수)
+        # webhook_signature = request.headers.get('portone-signature')
+        
+        event_type = data.get('type')
+        payment_data = data.get('data', {})
+        
+        logger.info(f"웹훅 수신: {event_type}, 결제ID: {payment_data.get('paymentId')}")
+        
+        if event_type == 'Transaction.Paid':
+            # 결제 완료 처리
+            payment_id = payment_data.get('paymentId')
+            
+            # 구독 정보 업데이트
+            subscription = Subscription.query.filter_by(payment_id=payment_id).first()
+            if subscription:
+                subscription.status = 'active'
+                subscription.updated_at = datetime.utcnow()
+                db.session.commit()
+                
+        elif event_type == 'Transaction.Failed':
+            # 결제 실패 처리
+            payment_id = payment_data.get('paymentId')
+            
+            subscription = Subscription.query.filter_by(payment_id=payment_id).first()
+            if subscription:
+                subscription.status = 'payment_failed'
+                subscription.updated_at = datetime.utcnow()
+                db.session.commit()
+        
+        return jsonify({'success': True}), 200
+        
+    except Exception as e:
+        logger.error(f"웹훅 처리 오류: {str(e)}")
+        return jsonify({'success': False}), 500
+
+@payments_bp.route('/plans')
+def get_plans():
+    """플랜 정보 조회 API"""
+    return jsonify({
+        'success': True,
+        'plans': PLANS
+    })
+
+@payments_bp.route('/upgrade', methods=['POST'])
+@login_required
+def upgrade_subscription():
+    """구독 플랜 업그레이드"""
+    try:
+        data = request.get_json()
+        logger.info(f"플랜 업그레이드 요청 데이터: {data}")
+        
+        new_plan_code = data.get('plan_code')
+        
+        if not new_plan_code or new_plan_code not in PLANS:
+            logger.error(f"유효하지 않은 플랜 코드: {new_plan_code}")
+            return jsonify({
+                'success': False,
+                'error': '유효하지 않은 플랜입니다.'
+            }), 400
+        
+        # 현재 활성 구독 확인
+        current_subscription = Subscription.query.filter_by(
+            user_id=current_user.id, 
+            status='active'
+        ).first()
+        
+        if not current_subscription:
+            logger.error(f"활성 구독이 없습니다 - 사용자: {current_user.id}")
+            return jsonify({
+                'success': False,
+                'error': '현재 활성 구독이 없습니다.'
+            }), 400
+        
+        # 플랜 레벨 확인 (프리미엄 플랜이 원고만 플랜보다 무조건 상위)
+        plan_hierarchy = {
+            # 원고만 플랜 (레벨 1-3)
+            'text_only_30': 1, 'text_only_60': 2, 'text_only_90': 3,
+            # 프리미엄 플랜 (레벨 10-12, 원고만 플랜보다 무조건 상위)
+            'premium_30': 10, 'premium_60': 11, 'premium_90': 12
+        }
+        
+        current_level = plan_hierarchy.get(current_subscription.plan_code, 0)
+        new_level = plan_hierarchy.get(new_plan_code, 0)
+        
+        if new_level <= current_level:
+            logger.error(f"다운그레이드는 지원하지 않습니다 - 현재: {current_subscription.plan_code}, 요청: {new_plan_code}")
+            return jsonify({
+                'success': False,
+                'error': '더 낮은 플랜으로는 변경할 수 없습니다. 업그레이드만 가능합니다.'
+            }), 400
+        
+        new_plan_info = PLANS[new_plan_code]
+        
+        # 현재 구독의 빌링 프로파일 사용
+        billing_profile = current_subscription.billing_profile
+        if not billing_profile or billing_profile.status != 'active':
+            logger.error(f"유효하지 않은 빌링 프로파일 - 구독: {current_subscription.id}")
+            return jsonify({
+                'success': False,
+                'error': '결제 수단을 확인할 수 없습니다.'
+            }), 400
+        
+        # 즉시 차액 결제 처리
+        price_difference = new_plan_info['amount'] - current_subscription.amount
+        payment_id = f'upgrade_{uuid.uuid4().hex}'
+        
+        if price_difference > 0:
+            # 차액이 있는 경우 즉시 결제
+            url = f'https://api.portone.io/payments/{payment_id}/billing-key'
+            headers = get_portone_headers()
+            
+            payment_data = {
+                'billingKey': billing_profile.billing_key,
+                'orderName': f"{new_plan_info['name']} 업그레이드 차액",
+                'amount': {
+                    'total': price_difference
+                },
+                'currency': 'KRW'
+            }
+            
+            logger.info(f"업그레이드 차액 결제 요청 - 금액: {price_difference}원")
+            logger.info(f"차액 결제 요청 데이터: {payment_data}")
+            
+            response = requests.post(url, json=payment_data, headers=headers)
+            
+            logger.info(f"차액 결제 응답 상태: {response.status_code}")
+            logger.info(f"차액 결제 응답 데이터: {response.text}")
+            
+            if response.status_code != 200:
+                logger.error(f"차액 결제 요청 실패: {response.status_code}, {response.text}")
+                return jsonify({
+                    'success': False,
+                    'error': '업그레이드 결제 처리에 실패했습니다.'
+                }), 400
+            
+            payment_result = response.json()
+            logger.info(f"파싱된 차액 결제 응답: {payment_result}")
+            
+            payment_info = payment_result.get('payment', {})
+            if not payment_info.get('paidAt'):
+                return jsonify({
+                    'success': False,
+                    'error': f"업그레이드 결제가 실패했습니다: {payment_result.get('failure', {}).get('reason', '알 수 없는 오류')}"
+                }), 400
+        
+        # 기존 구독 업데이트
+        current_subscription.plan_code = new_plan_code
+        current_subscription.plan_name = new_plan_info['name']
+        current_subscription.amount = new_plan_info['amount']
+        current_subscription.order_name = f"{new_plan_info['name']} (월간 구독)"
+        current_subscription.updated_at = datetime.utcnow()
+        
+        db.session.commit()
+        
+        logger.info(f"플랜 업그레이드 완료 - 사용자: {current_user.id}, 새 플랜: {new_plan_code}")
+        
+        return jsonify({
+            'success': True,
+            'message': '플랜이 성공적으로 업그레이드되었습니다.',
+            'new_plan': {
+                'code': new_plan_code,
+                'name': new_plan_info['name'],
+                'amount': new_plan_info['amount']
+            },
+            'price_difference': price_difference if price_difference > 0 else 0
+        })
+        
+    except Exception as e:
+        logger.error(f"플랜 업그레이드 오류: {str(e)}")
+        db.session.rollback()
+        return jsonify({
+            'success': False,
+            'error': '플랜 업그레이드 중 오류가 발생했습니다.'
+        }), 500
+
+@payments_bp.route('/billing-key/success')
+def billing_key_success():
+    """빌링키 발급 성공 페이지"""
+    return render_template('payments/billing_key_success.html')
+
+@payments_bp.route('/billing-key/fail')
+def billing_key_fail():
+    """빌링키 발급 실패 페이지"""
+    error_msg = request.args.get('message', '빌링키 발급에 실패했습니다.')
+    return render_template('payments/billing_key_fail.html', error_message=error_msg)
+
+@payments_bp.route('/subscription/success')
+def subscription_success():
+    """구독 성공 페이지"""
+    return render_template('payments/subscription_success.html')
+
+@payments_bp.route('/subscription/fail')
+def subscription_fail():
+    """구독 실패 페이지"""
+    error_msg = request.args.get('message', '구독 처리에 실패했습니다.')
+    return render_template('payments/subscription_fail.html', error_message=error_msg)

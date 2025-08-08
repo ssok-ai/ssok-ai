@@ -16,7 +16,7 @@ def index():
     # 사용자의 최근 세션들 가져오기
     recent_sessions = AIWriterSession.query.filter_by(
         user_id=current_user.id
-    ).order_by(AIWriterSession.updated_at.desc()).limit(5).all()
+    ).order_by(AIWriterSession.updated_at.desc()).all()
     
     # 사용자의 최근 생성 콘텐츠들 가져오기
     recent_contents = AIGeneratedContent.query.filter_by(
@@ -36,11 +36,11 @@ def create_session():
         
         session_obj = AIWriterSession(
             user_id=current_user.id,
-            name=data.get('name', f"세션 {datetime.now().strftime('%Y-%m-%d %H:%M')}"),
+            name=data.get('name', f"템플릿 {datetime.now().strftime('%Y-%m-%d %H:%M')}"),
+            step0_data=data.get('step0_data'),
             step1_data=data.get('step1_data'),
             step2_data=data.get('step2_data'),
             step3_data=data.get('step3_data'),
-            step4_data=data.get('step4_data'),
             is_completed=data.get('is_completed', False)
         )
         
@@ -87,14 +87,14 @@ def update_session(session_id):
         
         if 'name' in data:
             session_obj.name = data['name']
+        if 'step0_data' in data:
+            session_obj.step0_data = data['step0_data']
         if 'step1_data' in data:
             session_obj.step1_data = data['step1_data']
         if 'step2_data' in data:
             session_obj.step2_data = data['step2_data']
         if 'step3_data' in data:
             session_obj.step3_data = data['step3_data']
-        if 'step4_data' in data:
-            session_obj.step4_data = data['step4_data']
         if 'is_completed' in data:
             session_obj.is_completed = data['is_completed']
         
