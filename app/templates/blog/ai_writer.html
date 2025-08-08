@@ -320,6 +320,48 @@
     .pulse-animation {
         animation: pulse 0.5s ease-in-out;
     }
+    
+    /* 툴팁 스타일 */
+    .tooltip-trigger {
+        transition: color 0.2s ease;
+    }
+    
+    .tooltip-content {
+        top: 100%;
+        left: 50%;
+        transform: translateX(-50%);
+        margin-top: 8px;
+        max-height: 400px;
+        overflow-y: auto;
+        border: 1px solid #e5e7eb;
+        box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+    }
+    
+    .tooltip-content::before {
+        content: '';
+        position: absolute;
+        top: -6px;
+        left: 50%;
+        transform: translateX(-50%);
+        width: 0;
+        height: 0;
+        border-left: 6px solid transparent;
+        border-right: 6px solid transparent;
+        border-bottom: 6px solid #fff;
+    }
+    
+    .tooltip-content::after {
+        content: '';
+        position: absolute;
+        top: -7px;
+        left: 50%;
+        transform: translateX(-50%);
+        width: 0;
+        height: 0;
+        border-left: 7px solid transparent;
+        border-right: 7px solid transparent;
+        border-bottom: 7px solid #e5e7eb;
+    }
 </style>
 {% endblock %}
 
@@ -379,50 +421,75 @@
                     <!-- 0단계: 브랜딩/가치입증 정보 설정 -->
                     <div class="form-section">
                         <div class="step-header px-6 py-4 flex items-center justify-between">
-                            <h3 class="text-lg font-semibold">0단계: 브랜딩/가치입증 정보 설정</h3>
+                            <h3 class="text-lg font-semibold">0단계</h3>
                             <button type="button" id="saveTemplateBtn" class="px-3 py-1 bg-white text-orange-600 border border-orange-600 rounded hover:bg-orange-50 transition-colors text-sm">
                                 <i class="fas fa-save mr-1"></i>지금 내용을 템플릿으로 저장
                             </button>
                         </div>
                         <div class="p-6">
-                            <label class="block text-sm font-medium text-gray-700 mb-2">브랜딩 및 가치입증 정보</label>
+                            <div class="flex items-center mb-2">
+                                <label class="block text-sm font-medium text-gray-700">브랜딩 및 가치입증 정보</label>
+                                <div class="relative ml-2">
+                                    <i class="fas fa-question-circle text-gray-400 hover:text-orange-500 cursor-help tooltip-trigger" data-tooltip="branding-info"></i>
+                                    <div id="branding-info-tooltip" class="tooltip-content hidden absolute z-10 w-96 p-4 bg-white border border-gray-200 rounded-lg shadow-lg text-sm leading-relaxed">
+                                        <div class="text-gray-700 space-y-3">
+                                            <div>
+                                                <strong class="text-orange-600">[원장님 약력]</strong><br>
+                                                20년 경력 뇌신경학 한의학 박사<br>
+                                                대한민국 최초 1세대 뇌질환 특화 한의원<br>
+                                                대한민국 대표 한방명의 20인 선정 (뇌신경계 부문)<br>
+                                                (現) 뇌움한의원 원장<br>
+                                                (前) 역삼동 한마음한의원 대표원장<br>
+                                                뇌신경교정 정골의학 '오스테오파시' 연구<br>
+                                                뇌척추신경 추나학회 연구위원
+                                            </div>
+                                            <div>
+                                                <strong class="text-orange-600">[저서]</strong><br>
+                                                '뇌'맘대로 크는 아이<br>
+                                                '학습능력 및 기억력향상에 관한 연구' SCI급 논문발표
+                                            </div>
+                                            <div>
+                                                <strong class="text-orange-600">[방송출연]</strong><br>
+                                                tvn 문제적 남자 &lt;좌우뇌 특집&gt;<br>
+                                                MBC&lt;뇌깨비 - 뇌를 깨우는 101가지 비밀&gt;<br>
+                                                KBS &lt;생방송 오늘&gt; 등 다수
+                                            </div>
+                                            <div>
+                                                <strong class="text-orange-600">[가치입증 포인트]</strong><br>
+                                                1. 과학 논문에 77.48% 높은 생착률 증명<br>
+                                                2. 17년 줄기세포 연구 전문<br>
+                                                3. 국내 줄기세포 성형 연구 회장 경력<br>
+                                                4. 8,000건 넘는 다양한 치료 사례
+                                            </div>
+                                            <div>
+                                                <strong class="text-orange-600">[치료 사례]</strong><br>
+                                                • 틱장애 → 증상 호전, 특목고 준비<br>
+                                                • 학습장애 → 전교 250등에서 1등<br>
+                                                • ADHD → 1시간 집중 학습 가능
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
                             <textarea id="brandingInfo" class="form-input form-textarea" rows="20" placeholder="브랜딩 정보를 입력하세요...">[원장님 약력]
-20년 경력 뇌신경학 한의학 박사
-대한민국 최초 1세대 뇌질환 특화 한의원
-대한민국 대표 한방명의 20인 선정 (뇌신경계 부문)
-(現) 뇌움한의원 원장
-(前) 역삼동 한마음한의원 대표원장
-뇌신경교정 정골의학 '오스테오파시' 연구 (Cranial Theraphy of Osteopathy)
-뇌척추신경 추나학회 연구위원
+
 
 [저서]
-'뇌'맘대로 크는 아이
-'학습능력 및 기억력향상에 관한 연구' SCI급 논문발표
+
 
 [방송출연]
-tvn 문제적 남자 <좌우뇌 특집>
-MBC<뇌깨비 - 뇌를 깨우는 101가지 비밀>
-KBS <생방송 오늘> 등 다수
+
 
 [원장님의 가치입증 포인트 3가지]
-1. 처음으로 과학 논문에 77.48% 라는 높은 생착률을 증명한 의사
-2. 17년 동안 오로지 줄기세포 연구에 몰두한 의사
-3.과거 국내 줄기세포 성형 연구 회장/보건 당국의 표창까지 받은 의사
-3. 8,000건 넘는 다양한 사례를 다룬 의사 등
+1. 
+2. 
+3. 
 
 [치료 사례]
-"초2 남자 어린이 - 틱장애"
-"몸 튕김, 어깨 들썩거림"
-"-> 증상 호전, 특목고 준비하며"
-"집중력 높이는 한약 지으러 온 사례"
-"중1남학생 - 난독, 집중력 저하, 학습장애"
-"전교 500명 중 250등 1년 만에 전교 1등한 사례"
-"초2 어린이 - ADHD"
-"집중력 저하 -> 1시간 내내 물도 안 마시고"
-"공부할 정도로 집중력 개선된 사례"
+
 
 [문의로 직결되는 링크 삽입]
-네이버 전화, 링크, 예약, 톡톡 등</textarea>
+</textarea>
                         </div>
                     </div>
                     
@@ -634,6 +701,9 @@ KBS <생방송 오늘> 등 다수
 <script src="{{ url_for('static', filename='js/ai_writer.js') }}"></script>
 <script>
 document.addEventListener('DOMContentLoaded', function() {
+    // 툴팁 기능 초기화
+    initTooltips();
+    
     // 테스트 데이터 정의
     const testDataSets = {
         dental: {
@@ -937,6 +1007,62 @@ document.addEventListener('DOMContentLoaded', function() {
         
         window.aiWriter.showAlert('콘텐츠가 다운로드되었습니다!', 'success');
     });
+    
+    // 툴팁 기능 함수
+    function initTooltips() {
+        const tooltipTriggers = document.querySelectorAll('.tooltip-trigger');
+        
+        tooltipTriggers.forEach(trigger => {
+            const tooltipId = trigger.dataset.tooltip + '-tooltip';
+            const tooltip = document.getElementById(tooltipId);
+            
+            if (tooltip) {
+                // 마우스 오버 시 툴팁 표시
+                trigger.addEventListener('mouseenter', function() {
+                    // 다른 툴팁들 숨기기
+                    document.querySelectorAll('.tooltip-content').forEach(t => {
+                        if (t !== tooltip) {
+                            t.classList.add('hidden');
+                        }
+                    });
+                    
+                    tooltip.classList.remove('hidden');
+                });
+                
+                // 마우스 아웃 시 툴팁 숨기기 (딜레이 추가)
+                trigger.addEventListener('mouseleave', function() {
+                    setTimeout(() => {
+                        if (!tooltip.matches(':hover') && !trigger.matches(':hover')) {
+                            tooltip.classList.add('hidden');
+                        }
+                    }, 100);
+                });
+                
+                // 툴팁에서 마우스 아웃 시에도 숨기기
+                tooltip.addEventListener('mouseleave', function() {
+                    setTimeout(() => {
+                        if (!tooltip.matches(':hover') && !trigger.matches(':hover')) {
+                            tooltip.classList.add('hidden');
+                        }
+                    }, 100);
+                });
+                
+                // 툴팁 내부에서 마우스 오버 시 계속 표시
+                tooltip.addEventListener('mouseenter', function() {
+                    tooltip.classList.remove('hidden');
+                });
+            }
+        });
+        
+        // 문서 클릭 시 모든 툴팁 숨기기
+        document.addEventListener('click', function(e) {
+            if (!e.target.closest('.tooltip-trigger') && !e.target.closest('.tooltip-content')) {
+                document.querySelectorAll('.tooltip-content').forEach(tooltip => {
+                    tooltip.classList.add('hidden');
+                });
+            }
+        });
+    }
     
     // AI Writer 클래스는 별도 JavaScript 파일에서 로드됨
     // 여기서는 추가적인 UI 기능만 처리
