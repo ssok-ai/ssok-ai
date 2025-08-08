@@ -327,18 +327,14 @@
     }
     
     .tooltip-content {
-        top: 100%;
-        left: 50%;
-        transform: translateX(-50%);
-        margin-top: 8px;
         max-height: 400px;
         overflow-y: auto;
         border: 1px solid #e5e7eb;
         box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+        z-index: 9999;
     }
     
-    .tooltip-content::before {
-        content: '';
+    .tooltip-content .tooltip-arrow {
         position: absolute;
         top: -6px;
         left: 50%;
@@ -348,14 +344,14 @@
         border-left: 6px solid transparent;
         border-right: 6px solid transparent;
         border-bottom: 6px solid #fff;
+        z-index: 1;
     }
     
-    .tooltip-content::after {
+    .tooltip-content .tooltip-arrow::before {
         content: '';
         position: absolute;
-        top: -7px;
-        left: 50%;
-        transform: translateX(-50%);
+        top: -1px;
+        left: -7px;
         width: 0;
         height: 0;
         border-left: 7px solid transparent;
@@ -431,7 +427,8 @@
                                 <label class="block text-sm font-medium text-gray-700">브랜딩 및 가치입증 정보</label>
                                 <div class="relative ml-2">
                                     <i class="fas fa-question-circle text-gray-400 hover:text-orange-500 cursor-help tooltip-trigger" data-tooltip="branding-info"></i>
-                                    <div id="branding-info-tooltip" class="tooltip-content hidden absolute z-10 w-96 p-4 bg-white border border-gray-200 rounded-lg shadow-lg text-sm leading-relaxed">
+                                    <div id="branding-info-tooltip" class="tooltip-content hidden fixed w-96 p-4 bg-white border border-gray-200 rounded-lg shadow-lg text-sm leading-relaxed">
+                                        <div class="tooltip-arrow"></div>
                                         <div class="text-gray-700 space-y-3">
                                             <div>
                                                 <strong class="text-orange-600">[원장님 약력]</strong><br>
@@ -1025,6 +1022,39 @@ document.addEventListener('DOMContentLoaded', function() {
                             t.classList.add('hidden');
                         }
                     });
+                    
+                    // 툴팁 위치 계산
+                    const rect = trigger.getBoundingClientRect();
+                    const scrollTop = window.pageYOffset || document.documentElement.scrollTop;
+                    const scrollLeft = window.pageXOffset || document.documentElement.scrollLeft;
+                    
+                    // 화면 중앙에 더 가깝게 위치 조정
+                    const viewportWidth = window.innerWidth;
+                    let left = rect.left + scrollLeft + (rect.width / 2);
+                    
+                    // 툴팁이 화면을 벗어나지 않도록 조정
+                    const tooltipWidth = 384; // w-96 = 24rem = 384px
+                    if (left + tooltipWidth/2 > viewportWidth) {
+                        left = viewportWidth - tooltipWidth - 20;
+                    } else if (left - tooltipWidth/2 < 20) {
+                        left = tooltipWidth/2 + 20;
+                    }
+                    
+                    tooltip.style.left = (left - tooltipWidth/2) + 'px';
+                    tooltip.style.top = (rect.bottom + scrollTop + 8) + 'px';
+                    
+                    // 화살표 위치 조정
+                    const arrow = tooltip.querySelector('.tooltip-arrow');
+                    if (arrow) {
+                        const triggerCenter = rect.left + scrollLeft + (rect.width / 2);
+                        const tooltipLeft = left - tooltipWidth/2;
+                        const arrowLeft = triggerCenter - tooltipLeft;
+                        const arrowLeftPercent = (arrowLeft / tooltipWidth) * 100;
+                        
+                        // 화살표가 툴팁 범위 내에 있도록 제한
+                        const clampedPercent = Math.max(10, Math.min(90, arrowLeftPercent));
+                        arrow.style.left = clampedPercent + '%';
+                    }
                     
                     tooltip.classList.remove('hidden');
                 });
