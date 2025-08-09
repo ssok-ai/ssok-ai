@@ -8,6 +8,9 @@ class AIWriter {
         this.currentTaskId = null;
         this.statusCheckInterval = null;
         this.autoSaveTimeout = null;
+        this.gifPlayer = null;
+        this.gifPlayerReady = false;
+        this.gifTimeUpdateTimer = null;
         
         this.init();
     }
@@ -103,6 +106,95 @@ class AIWriter {
                 }
             });
         }
+
+        // 4단계: 유튜브 미리보기 및 시간 선택 UX
+        const gifStartList = document.getElementById('gifStartList');
+        const addGifStartBtn = document.getElementById('addGifStartBtn');
+        const gifPreviewBtn = document.getElementById('gifPreviewBtn');
+        const gifAddNowBtn = document.getElementById('gifAddNowBtn');
+        const gifYoutubeUrlInput = document.getElementById('gifYoutubeUrl');
+        const gifPlayerContainer = document.getElementById('gifPlayerContainer');
+        const gifCurrentTimeLabel = null; // 라벨 제거, 버튼 텍스트에 표시
+
+        if (gifStartList) {
+            // 엔터로 행 추가
+            gifStartList.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' && (e.target.classList.contains('gif-h') || e.target.classList.contains('gif-m') || e.target.classList.contains('gif-s'))) {
+                    e.preventDefault();
+                    this._appendGifStartInput(gifStartList);
+                }
+            });
+            // 삭제 버튼 처리(이벤트 위임)
+            gifStartList.addEventListener('click', (e) => {
+                if (e.target.closest('.remove-gif-start')) {
+                    const row = e.target.closest('.gif-time-row');
+                    if (row) row.remove();
+                }
+            });
+        }
+        if (addGifStartBtn && gifStartList) {
+            addGifStartBtn.addEventListener('click', () => this._appendGifStartInput(gifStartList));
+        }
+        if (gifPreviewBtn) {
+            gifPreviewBtn.addEventListener('click', async () => {
+                const url = (gifYoutubeUrlInput?.value || '').trim();
+                if (!url) {
+                    this.showAlert('유튜브 링크를 입력하세요.', 'error');
+                    return;
+                }
+                const videoId = this._extractYouTubeVideoId(url);
+                if (!videoId) {
+                    this.showAlert('유효한 유튜브 링크가 아닙니다.', 'error');
+                    return;
+                }
+                try {
+                    await this._ensureYoutubeApi();
+                    this._initGifPlayer(videoId);
+                    if (gifPlayerContainer) gifPlayerContainer.classList.remove('hidden');
+                    if (gifAddNowBtn) gifAddNowBtn.disabled = true; // 준비되면 해제됨
+                    // 시간 표시 주기적 업데이트
+                    if (this.gifTimeUpdateTimer) clearInterval(this.gifTimeUpdateTimer);
+                    this.gifTimeUpdateTimer = setInterval(() => {
+                        if (this.gifPlayer && typeof this.gifPlayer.getCurrentTime === 'function') {
+                            const sec = this.gifPlayer.getCurrentTime() || 0;
+                            const text = `현재 시각 ${this._formatTimeHMS(sec)} 추가`;
+                            const btn = document.getElementById('gifAddNowBtn');
+                            if (btn) btn.innerHTML = `<i class="fas fa-plus-circle mr-1"></i>${text}`;
+                        }
+                    }, 250);
+                } catch (e) {
+                    console.error(e);
+                    this.showAlert('유튜브 미리보기를 불러오지 못했습니다.', 'error');
+                }
+            });
+        }
+        if (gifAddNowBtn) {
+            gifAddNowBtn.addEventListener('click', () => {
+                if (!this.gifPlayerReady || !this.gifPlayer) return;
+                const currentSec = Math.max(0, Math.floor(this.gifPlayer.getCurrentTime() || 0));
+                const h = Math.floor(currentSec / 3600);
+                const m = Math.floor((currentSec % 3600) / 60);
+                const s = currentSec % 60;
+                this._appendGifStartInput(gifStartList, { h, m, s, focus: false });
+                this.showAlert('현재 시각을 추가했습니다.', 'success');
+            });
+        }
+        // 스페이스로 재생/일시정지 토글
+        document.addEventListener('keydown', (e) => {
+            const isSpace = e.code === 'Space' || e.key === ' ';
+            if (!isSpace) return;
+            // 플레이어 영역이 보일 때만 처리
+            if (!gifPlayerContainer || gifPlayerContainer.classList.contains('hidden')) return;
+            // 입력 중이 아닐 때만
+            const active = document.activeElement;
+            if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA')) return;
+            if (this.gifPlayer && this.gifPlayerReady) {
+                e.preventDefault();
+                const state = this.gifPlayer.getPlayerState();
+                if (state === window.YT.PlayerState.PLAYING) this.gifPlayer.pauseVideo();
+                else this.gifPlayer.playVideo();
+            }
+        });
     }
     
     // 폼 제출 처리
@@ -176,7 +268,7 @@ class AIWriter {
 
             // 4단계 데이터 (유튜브 → GIF)
             youtube_url_for_gif: (document.getElementById('gifYoutubeUrl')?.value || '').trim(),
-            youtube_start_at: (document.getElementById('gifStartAt')?.value || '').trim()
+            youtube_start_at_list: this._collectGifStartTimes()
         };
     }
     
@@ -204,6 +296,122 @@ class AIWriter {
                 reference_style: formData.reference_style
             }
         };
+    }
+
+    // GIF 시작 시각 입력 행 추가 (H:M:S 숫자 입력)
+    _appendGifStartInput(container, options = {}) {
+        if (!container) return;
+        const { h = 0, m = 0, s = 0, focus = true } = options;
+        const row = document.createElement('div');
+        row.className = 'gif-time-row flex items-center';
+        row.innerHTML = `
+            <div class="flex items-center space-x-1">
+                <input type="number" min="0" max="23" value="${Number(h) || 0}" class="form-input w-16 text-center gif-h" placeholder="시">
+                <span class="text-gray-400">:</span>
+                <input type="number" min="0" max="59" value="${Number(m) || 0}" class="form-input w-16 text-center gif-m" placeholder="분">
+                <span class="text-gray-400">:</span>
+                <input type="number" min="0" max="59" value="${Number(s) || 0}" class="form-input w-16 text-center gif-s" placeholder="초">
+            </div>
+            <button type="button" class="ml-2 px-3 py-2 text-red-600 hover:text-red-700 remove-gif-start" title="삭제">
+                <i class="fas fa-minus"></i>
+            </button>
+        `;
+        container.appendChild(row);
+        if (focus) {
+            const hInput = row.querySelector('.gif-h');
+            if (hInput) hInput.focus();
+        }
+    }
+
+    // 4단계: 입력된 시간 수집 (H:M:S) 또는 구 텍스트 입력 호환
+    _collectGifStartTimes() {
+        const rows = Array.from(document.querySelectorAll('#gifStartList .gif-time-row'));
+        const times = rows.map((row) => {
+            const h = Math.max(0, parseInt(row.querySelector('.gif-h')?.value || '0', 10));
+            const m = Math.min(59, Math.max(0, parseInt(row.querySelector('.gif-m')?.value || '0', 10)));
+            const s = Math.min(59, Math.max(0, parseInt(row.querySelector('.gif-s')?.value || '0', 10)));
+            return this._pad(h) + ':' + this._pad(m) + ':' + this._pad(s);
+        }).filter(Boolean);
+        // 구 방식 입력이 남아있다면 함께 포함
+        const legacy = Array.from(document.querySelectorAll('.gif-start-input'))
+            .map(input => (input.value || '').trim())
+            .filter(v => v);
+        return [...times, ...legacy];
+    }
+
+    _pad(num) { return String(num).padStart(2, '0'); }
+    _formatTimeHMS(secFloat) {
+        const sec = Math.max(0, Math.floor(secFloat || 0));
+        const h = Math.floor(sec / 3600);
+        const m = Math.floor((sec % 3600) / 60);
+        const s = sec % 60;
+        return (h > 0 ? this._pad(h) + ':' : '') + this._pad(m) + ':' + this._pad(s);
+    }
+
+    _extractYouTubeVideoId(url) {
+        try {
+            // youtu.be/<id>
+            const short = url.match(/youtu\.be\/([\w-]{11})/i);
+            if (short && short[1]) return short[1];
+            // watch?v=<id>
+            const watch = url.match(/[?&]v=([\w-]{11})/i);
+            if (watch && watch[1]) return watch[1];
+            // embed/<id>
+            const embed = url.match(/embed\/([\w-]{11})/i);
+            if (embed && embed[1]) return embed[1];
+            // plain id
+            if (/^[\w-]{11}$/.test(url)) return url;
+        } catch (_) {}
+        return null;
+    }
+
+    async _ensureYoutubeApi() {
+        if (window.YT && window.YT.Player) return;
+        await new Promise((resolve, reject) => {
+            // 이미 로드 시도 중이면 onYouTubeIframeAPIReady 대기
+            if (document.getElementById('youtube-iframe-api')) {
+                const check = () => { if (window.YT && window.YT.Player) resolve(); else setTimeout(check, 100); };
+                check();
+                return;
+            }
+            const tag = document.createElement('script');
+            tag.id = 'youtube-iframe-api';
+            tag.src = 'https://www.youtube.com/iframe_api';
+            document.head.appendChild(tag);
+            const prev = window.onYouTubeIframeAPIReady;
+            window.onYouTubeIframeAPIReady = () => {
+                if (typeof prev === 'function') prev();
+                resolve();
+            };
+            // 타임아웃 안전장치
+            setTimeout(() => {
+                if (window.YT && window.YT.Player) resolve();
+            }, 5000);
+        });
+    }
+
+    _initGifPlayer(videoId) {
+        const containerId = 'gifYoutubePlayer';
+        const container = document.getElementById(containerId);
+        if (!container) return;
+        // 이미 있으면 제거하고 다시 생성
+        container.innerHTML = '';
+        this.gifPlayerReady = false;
+        this.gifPlayer = new window.YT.Player(containerId, {
+            videoId,
+            playerVars: {
+                modestbranding: 1,
+                rel: 0,
+                playsinline: 1
+            },
+            events: {
+                onReady: () => {
+                    this.gifPlayerReady = true;
+                    const btn = document.getElementById('gifAddNowBtn');
+                    if (btn) btn.disabled = false;
+                }
+            }
+        });
     }
     
     // 템플릿 저장
@@ -776,13 +984,35 @@ function setupExistingEventListeners() {
         });
     }
     
-    // 다운로드 기능
+    // 다운로드 기능 (이미지/GIF 경로 프리픽스 추가)
     const downloadBtn = document.getElementById('downloadBtn');
     if (downloadBtn) {
         downloadBtn.addEventListener('click', function() {
             const blogContent = document.getElementById('blogContent');
-            const content = blogContent.innerHTML;
-            const blob = new Blob([content], { type: 'text/html' });
+            const rawHtml = blogContent.innerHTML;
+
+            const domain = 'https://ssokai.kr';
+            const wrapper = document.createElement('div');
+            wrapper.innerHTML = rawHtml;
+            const isAbsolute = (url) => /^(https?:)?\/\//i.test(url);
+            const needsPrefix = (url) => {
+                if (!url) return false;
+                if (isAbsolute(url)) return false;
+                return url.startsWith('/static/') || url.startsWith('static/') || url.startsWith('/app/static/');
+            };
+            wrapper.querySelectorAll('img, source, video').forEach((el) => {
+                const src = el.getAttribute('src');
+                if (needsPrefix(src)) {
+                    if (src.startsWith('/')) {
+                        el.setAttribute('src', `${domain}${src}`);
+                    } else {
+                        el.setAttribute('src', `${domain}/${src}`);
+                    }
+                }
+            });
+            const processedHtml = wrapper.innerHTML;
+
+            const blob = new Blob([processedHtml], { type: 'text/html' });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;

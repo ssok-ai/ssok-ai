@@ -1270,6 +1270,28 @@ class AIWriterHistory {
         const fileName = `${title.replace(/[^\w\s가-힣]/gi, '_')}_${new Date().toISOString().split('T')[0]}`;
         
         // HTML 형식으로 다운로드
+        // 이미지/GIF 경로에 도메인 프리픽스 추가
+        const prefix = 'https://ssokai.kr';
+        const wrapper = document.createElement('div');
+        wrapper.innerHTML = (content.content_html || content.content) || '<p>내용이 없습니다.</p>';
+        const isAbsolute = (url) => /^(https?:)?\/\//i.test(url);
+        const needsPrefix = (url) => {
+            if (!url) return false;
+            if (isAbsolute(url)) return false;
+            return url.startsWith('/static/') || url.startsWith('static/') || url.startsWith('/app/static/');
+        };
+        wrapper.querySelectorAll('img, source, video').forEach((el) => {
+            const src = el.getAttribute('src');
+            if (needsPrefix(src)) {
+                if (src.startsWith('/')) {
+                    el.setAttribute('src', `${prefix}${src}`);
+                } else {
+                    el.setAttribute('src', `${prefix}/${src}`);
+                }
+            }
+        });
+        const processedContent = wrapper.innerHTML;
+
         const htmlContent = `
 <!DOCTYPE html>
 <html lang="ko">
@@ -1288,7 +1310,7 @@ class AIWriterHistory {
 </head>
 <body>
     <h1>${title}</h1>
-    ${content.content || '<p>내용이 없습니다.</p>'}
+    ${processedContent}
     
     <hr>
     <footer style="margin-top: 2rem; padding-top: 1rem; border-top: 1px solid #e5e7eb; color: #6b7280; font-size: 0.875rem;">

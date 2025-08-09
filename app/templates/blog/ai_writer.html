@@ -21,6 +21,17 @@
     .form-section:hover {
         box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
     }
+
+    .form-section-none-hidden {
+        border: 1px solid #e5e7eb;
+        border-radius: 12px;
+        margin-bottom: 1.5rem;
+        transition: all 0.3s ease;
+    }
+    
+    .form-section-none-hidden:hover {
+        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+    }
     
     .form-input {
         border: 1px solid #d1d5db;
@@ -380,6 +391,21 @@
         50% { transform: translateX(20%); }
         100% { transform: translateX(120%); }
     }
+    
+    /* 데스크톱 전용: 유튜브 미리보기 호버 확대 */
+    @media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
+        .gif-player-wrapper {
+            transition: transform 0.25s ease, box-shadow 0.25s ease;
+            transform-origin: center center;
+            will-change: transform;
+        }
+        .gif-player-wrapper:hover {
+            transform: scale(2.04);
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.25);
+            position: relative;
+            z-index: 20;
+        }
+    }
 </style>
 {% endblock %}
 
@@ -642,20 +668,48 @@
                     </div>
 
                     <!-- 4단계: 유튜브 영상에서 GIF 만들기 -->
-                    <div class="form-section">
+                    <div class="form-section-none-hidden">
                         <div class="step-header px-6 py-4">
                             <h3 class="text-lg font-semibold">4단계: 유튜브 영상에서 GIF 만들기 (선택)</h3>
                         </div>
                         <div class="p-6 space-y-4">
-                            <p class="text-sm text-gray-600">유튜브 링크와 시작 시간을 입력하면 해당 시점부터 5초 구간을 720p GIF로 만들어 글 상단에 자동 삽입합니다.</p>
+                            <p class="text-sm text-gray-600">유튜브 링크와 시작 시간을 선택하면 해당 시점부터 5초 구간을 720p GIF로 만들어 글 상단에 자동 삽입합니다.</p>
                             <div>
                                 <label class="block text-sm font-medium text-gray-700 mb-2">유튜브 링크</label>
-                                <input type="url" id="gifYoutubeUrl" class="form-input" placeholder="https://www.youtube.com/watch?v=... 또는 youtu.be/...">
+                                <div class="flex items-center space-x-2">
+                                    <input type="url" id="gifYoutubeUrl" class="form-input flex-1" placeholder="https://www.youtube.com/watch?v=... 또는 youtu.be/...">
+                                    <button type="button" id="gifPreviewBtn" class="px-3 py-2 bg-gray-100 text-gray-700 rounded hover:bg-gray-200" title="미리보기 로드">
+                                        <i class="fas fa-play mr-1"></i>미리보기
+                                    </button>
+                                </div>
+                                <div id="gifPlayerContainer" class="mt-3 hidden">
+                                    <div class="gif-player-wrapper rounded border border-gray-200 overflow-hidden">
+                                        <div id="gifYoutubePlayer" class="w-full aspect-video bg-black"></div>
+                                    </div>
+                                    <div class="flex items-center justify-end mt-2">
+                                        <button type="button" id="gifAddNowBtn" class="px-3 py-2 bg-blue-500 text-white rounded hover:bg-blue-600 disabled:opacity-50" disabled title="현재 시각 추가">
+                                            <i class="fas fa-plus-circle mr-1"></i>현재 시각 00:00 추가
+                                        </button>
+                                    </div>
+                                </div>
                             </div>
                             <div>
-                                <label class="block text-sm font-medium text-gray-700 mb-2">시작 시각 (MM:SS 또는 HH:MM:SS)</label>
-                                <input type="text" id="gifStartAt" class="form-input" placeholder="00:05">
-                                <p class="text-xs text-gray-500 mt-1">예: 00:05 → 5~10초 구간을 GIF로 생성</p>
+                                <label class="block text-sm font-medium text-gray-700 mb-2">시작 시각 선택 - 여러 개</label>
+                                <div id="gifStartList" class="space-y-2">
+                                    <div class="gif-time-row flex items-center">
+                                        <div class="flex items-center space-x-1">
+                                            <input type="number" min="0" max="23" value="0" class="form-input w-16 text-center gif-h" placeholder="시">
+                                            <span class="text-gray-400">:</span>
+                                            <input type="number" min="0" max="59" value="0" class="form-input w-16 text-center gif-m" placeholder="분">
+                                            <span class="text-gray-400">:</span>
+                                            <input type="number" min="0" max="59" value="5" class="form-input w-16 text-center gif-s" placeholder="초">
+                                        </div>
+                                        <button type="button" id="addGifStartBtn" class="ml-2 px-3 py-2 bg-gray-100 text-gray-700 rounded hover:bg-gray-200" title="시각 추가">
+                                            <i class="fas fa-plus"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                                <p class="text-xs text-gray-500 mt-1">엔터키로 추가 가능. 여러 개 입력하면 순서대로 여러 GIF를 생성합니다.</p>
                             </div>
                             <div class="text-xs text-gray-500">
                                 <i class="fas fa-info-circle mr-1"></i> GIF는 5초 길이로 생성됩니다. 파일 용량을 고려해 프레임률 최적화를 적용합니다.
@@ -1030,9 +1084,35 @@ document.addEventListener('DOMContentLoaded', function() {
     
     document.getElementById('downloadBtn').addEventListener('click', function() {
         const selectedTitle = window.aiWriter.selectedTitle || '제목없음';
-        const content = document.getElementById('blogContent').innerHTML;
+        const rawContent = document.getElementById('blogContent').innerHTML;
         const fileName = `${selectedTitle.replace(/[^\w\s가-힣]/gi, '_')}_${new Date().toISOString().split('T')[0]}`;
-        
+
+        // 이미지/GIF 경로에 도메인 프리픽스 추가
+        function prefixMediaSrc(html, domain) {
+            const wrapper = document.createElement('div');
+            wrapper.innerHTML = html;
+            const prefix = (domain || '').replace(/\/$/, '');
+            const isAbsolute = (url) => /^(https?:)?\/\//i.test(url);
+            const needsPrefix = (url) => {
+                if (!url) return false;
+                if (isAbsolute(url)) return false;
+                return url.startsWith('/static/') || url.startsWith('static/') || url.startsWith('/app/static/');
+            };
+            wrapper.querySelectorAll('img, source, video').forEach((el) => {
+                const src = el.getAttribute('src');
+                if (needsPrefix(src)) {
+                    if (src.startsWith('/')) {
+                        el.setAttribute('src', `${prefix}${src}`);
+                    } else {
+                        el.setAttribute('src', `${prefix}/${src}`);
+                    }
+                }
+            });
+            return wrapper.innerHTML;
+        }
+
+        const content = prefixMediaSrc(rawContent, 'https://ssokai.kr');
+
         const htmlContent = `
 <!DOCTYPE html>
 <html lang="ko">

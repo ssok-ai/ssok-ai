@@ -247,6 +247,40 @@ class AIContentGenerator:
                 
                 request_data = content.request_data
                 
+                # GIF 병렬 처리: 요청 데이터를 기반으로 즉시 시작
+                gif_thread = None
+                gif_result = {"urls": []}
+                try:
+                    youtube_url_for_gif = (request_data or {}).get('youtube_url_for_gif') or ''
+                    youtube_start_at = (request_data or {}).get('youtube_start_at') or ''
+                    youtube_start_at_list = (request_data or {}).get('youtube_start_at_list') or []
+                    if isinstance(youtube_start_at_list, str) and youtube_start_at_list.strip():
+                        youtube_start_at_list = [youtube_start_at_list.strip()]
+
+                    if youtube_url_for_gif and (youtube_start_at_list or youtube_start_at):
+                        _set_step(task_id, 'youtube_gif', 'running')
+                        starts = [s.strip() for s in (youtube_start_at_list if youtube_start_at_list else [youtube_start_at]) if isinstance(s, str) and s.strip()]
+
+                        def _gif_worker():
+                            try:
+                                print(f"[{task_id}] 유튜브 GIF 생성(병렬) 시작...")
+                                urls = self._generate_gifs_from_youtube_many(youtube_url_for_gif, starts, task_id)
+                                gif_result['urls'] = urls or []
+                                print(f"[{task_id}] 유튜브 GIF 생성(병렬) 완료: {len(gif_result['urls'])}개")
+                            except Exception as gif_err:
+                                print(f"[{task_id}] 유튜브 GIF 생성(병렬) 실패: {gif_err}")
+                                gif_result['urls'] = []
+                            finally:
+                                _set_step(task_id, 'youtube_gif', 'done')
+
+                        gif_thread = threading.Thread(target=_gif_worker, daemon=True)
+                        gif_thread.start()
+                    else:
+                        _set_step(task_id, 'youtube_gif', 'skipped')
+                except Exception as _gif_init_err:
+                    print(f"[{task_id}] GIF 병렬 처리 시작 실패: {_gif_init_err}")
+                    _set_step(task_id, 'youtube_gif', 'done')
+                
                 # 1단계: 제목 생성
                 _set_step(task_id, 'title', 'running')
                 print(f"[{task_id}] 제목 생성 시작...")
@@ -270,60 +304,99 @@ class AIContentGenerator:
                 print(f"[{task_id}] 본문 생성 완료")
                 _set_step(task_id, 'content', 'done')
                 
-                # 2.5단계: 유튜브 → GIF 생성 및 본문 맨 위 삽입 (선택)
-                try:
-                    youtube_url_for_gif = (request_data or {}).get('youtube_url_for_gif') or ''
-                    youtube_start_at = (request_data or {}).get('youtube_start_at') or ''
-                    if youtube_url_for_gif and youtube_start_at:
-                        _set_step(task_id, 'youtube_gif', 'running')
-                        print(f"[{task_id}] 유튜브 GIF 생성 시작...")
-                        gif_url = self._generate_gif_from_youtube(youtube_url_for_gif, youtube_start_at, task_id)
-                        if gif_url:
-                            # 본문 최상단에 GIF 이미지 삽입 (마크다운)
-                            header_md = f"\n\n![video preview]({gif_url})\n\n"
-                            content.content = header_md + (content.content or '')
-                            db.session.commit()
-                            print(f"[{task_id}] 유튜브 GIF 삽입 완료: {gif_url}")
-                        _set_step(task_id, 'youtube_gif', 'done')
-                    else:
-                        _set_step(task_id, 'youtube_gif', 'skipped')
-                except Exception as gif_err:
-                    print(f"[{task_id}] 유튜브 GIF 생성 실패: {gif_err}")
-                    _set_step(task_id, 'youtube_gif', 'done')
+                # 2.5단계: (이전) GIF 병렬 준비 블록은 요청 수신 직후로 이동됨
 
-                # 3단계: 이미지 생성 (옵션)
+                # 3단계: 이미지 생성 (옵션) - 본문 직후 병렬 시작, 나중에 합류하여 삽입
+                images_thread = None
+                images_result = {"list": []}
                 if request_data.get('generate_images', False):
-                    _set_step(task_id, 'image_prompt', 'running')
-                    _set_step(task_id, 'image_prompt', 'done')
-                    _set_step(task_id, 'images', 'running')
-                    print(f"[{task_id}] 이미지 생성 시작...")
                     try:
-                        # 본문 내용을 이미지 생성에 전달 (task_id도 함께 전달)
-                        images = self._generate_images(request_data, selected_title, content_plan=blog_content, task_id=task_id)
-                        content.images = images
-                        
-                        # 본문에서 이미지 플레이스홀더를 실제 이미지로 치환
-                        if images and len(images) > 0:
-                            _set_step(task_id, 'embed_images', 'running')
-                            # GIF가 상단에 이미 삽입된 최신 본문을 기준으로 치환하여 GIF가 사라지지 않도록 함
-                            base_content_for_images = content.content or blog_content
-                            updated_content = self._replace_image_placeholders(base_content_for_images, images)
-                            content.content = updated_content
-                            print(f"[{task_id}] 이미지 플레이스홀더 치환 완료")
-                            _set_step(task_id, 'embed_images', 'done')
-                        
-                        print(f"[{task_id}] 이미지 생성 완료: {len(images) if images else 0}개")
+                        _set_step(task_id, 'image_prompt', 'running')
+                        _set_step(task_id, 'image_prompt', 'done')
+                        _set_step(task_id, 'images', 'running')
+                        print(f"[{task_id}] 이미지 생성(병렬) 시작...")
+
+                        def _images_worker():
+                            try:
+                                imgs = self._generate_images(request_data, selected_title, content_plan=blog_content, task_id=task_id)
+                                images_result['list'] = imgs or []
+                                print(f"[{task_id}] 이미지 생성(병렬) 완료: {len(images_result['list'])}개")
+                            except Exception as img_error:
+                                print(f"[{task_id}] 이미지 생성(병렬) 실패: {img_error}")
+                                images_result['list'] = []
+
+                        images_thread = threading.Thread(target=_images_worker, daemon=True)
+                        images_thread.start()
+                    except Exception as img_start_err:
+                        print(f"[{task_id}] 이미지 병렬 처리 시작 실패: {img_start_err}")
                         _set_step(task_id, 'images', 'done')
-                    except Exception as img_error:
-                        print(f"[{task_id}] 이미지 생성 실패: {img_error}")
-                        content.images = []
-                        _set_step(task_id, 'images', 'done')
-                        _set_step(task_id, 'embed_images', 'done')
                 else:
-                    # 이미지 단계는 건너뜀
                     _set_step(task_id, 'image_prompt', 'skipped')
                     _set_step(task_id, 'images', 'skipped')
                     _set_step(task_id, 'embed_images', 'skipped')
+
+                # 본문 생성 직후: GIF 병렬 작업 합류 및 본문 상단 삽입
+                try:
+                    if gif_thread is not None:
+                        print(f"[{task_id}] GIF 작업 합류(join) 대기...")
+                        gif_thread.join()
+                        if gif_result.get('urls'):
+                            # 이미 본문에 포함된 GIF URL은 중복 삽입 방지
+                            existing = content.content or ''
+                            unique_urls = []
+                            for u in gif_result['urls']:
+                                if u not in existing:
+                                    unique_urls.append(u)
+                            if unique_urls:
+                                header_md = "\n\n" + "\n".join([f"![video preview]({u})" for u in unique_urls]) + "\n\n"
+                                content.content = header_md + (content.content or '')
+                                db.session.commit()
+                                print(f"[{task_id}] 유튜브 GIF 삽입 완료: {len(unique_urls)}개 (중복 제외)")
+
+                            # GIF URL들을 images(JSON) 필드에도 병합 저장
+                            try:
+                                current_images = content.images or []
+                                merged_images = list(current_images)
+                                for u in gif_result['urls']:
+                                    if u and (u not in merged_images):
+                                        merged_images.append(u)
+                                if merged_images != current_images:
+                                    content.images = merged_images
+                                    db.session.commit()
+                                print(f"[{task_id}] GIF URL 병합 저장 완료: images={len(content.images or [])}개")
+                            except Exception as _gif_images_err:
+                                print(f"[{task_id}] GIF URL images 병합 저장 실패: {_gif_images_err}")
+                except Exception as _join_err:
+                    print(f"[{task_id}] GIF 합류 처리 중 오류: {_join_err}")
+
+                # 이미지 병렬 작업 합류 및 본문 내 플레이스홀더 치환
+                if images_thread is not None:
+                    try:
+                        print(f"[{task_id}] 이미지 작업 합류(join) 대기...")
+                        images_thread.join()
+                        # 기존 images(JSON)에 GIF가 있을 수 있으므로 덮어쓰지 말고 병합 저장
+                        try:
+                            existing_images = content.images or []
+                        except Exception:
+                            existing_images = []
+                        merged_images = list(existing_images)
+                        for url in (images_result['list'] or []):
+                            if url and (url not in merged_images):
+                                merged_images.append(url)
+                        content.images = merged_images
+                        if images_result['list']:
+                            _set_step(task_id, 'embed_images', 'running')
+                            base_content_for_images = content.content or blog_content
+                            # 플레이스홀더 치환은 생성된 정적 이미지들만 사용 (GIF는 헤더에 이미 삽입됨)
+                            updated_content = self._replace_image_placeholders(base_content_for_images, images_result['list'])
+                            content.content = updated_content
+                            print(f"[{task_id}] 이미지 플레이스홀더 치환 완료")
+                            _set_step(task_id, 'embed_images', 'done')
+                        _set_step(task_id, 'images', 'done')
+                    except Exception as _img_join_err:
+                        print(f"[{task_id}] 이미지 합류/치환 처리 중 오류: {_img_join_err}")
+                        _set_step(task_id, 'images', 'done')
+                        _set_step(task_id, 'embed_images', 'done')
                 
                 # 완료 처리 + 크레딧 차감 (완료 시 1 크레딧 소모)
                 content.status = 'completed'
@@ -639,64 +712,62 @@ class AIContentGenerator:
             
             images = []
             imagen_model_name = "imagen-3.0-generate-002"  # Imagen 모델명
-            
-            # 이미지 프롬프트 리스트를 사용하여 이미지 생성
-            max_images = min(len(image_prompts_list), 10)  # 최대 10개
-            for i in range(max_images):
+
+            # 이미지 프롬프트 리스트를 사용하여 이미지 생성 (동시 최대 10개)
+            max_images = min(len(image_prompts_list), 10)
+
+            from concurrent.futures import ThreadPoolExecutor, as_completed
+
+            def generate_single(idx_prompt_pair):
+                idx, prompt_text = idx_prompt_pair
                 try:
-                    current_prompt = image_prompts_list[i] if i < len(image_prompts_list) else image_prompts_list[0]
-                    print(f"이미지 {i+1}/{max_images}: Imagen API 사용")
-                    # 안전한 문자열 슬라이싱
-                    prompt_preview = str(current_prompt)[:100] if current_prompt else "빈 프롬프트"
+                    if not prompt_text or not isinstance(prompt_text, str):
+                        return (idx, None)
+                    print(f"이미지 {idx+1}/{max_images}: Imagen API 사용")
+                    prompt_preview = str(prompt_text)[:100]
                     print(f"프롬프트: {prompt_preview}...")
-                    
-                    # 프롬프트가 유효한 문자열인지 확인
-                    if not current_prompt or not isinstance(current_prompt, str):
-                        print(f"이미지 {i+1} 건너뛰기: 유효하지 않은 프롬프트")
-                        continue
-                    
-                    # Imagen API 호출
+
                     image_response = call_gemini_with_retry(
                         self.gemini_client,
                         model=imagen_model_name,
-                        prompt=str(current_prompt),
+                        prompt=str(prompt_text),
                         config=types.GenerateImagesConfig(
                             number_of_images=1,
-                            aspect_ratio="16:9" if i % 2 == 0 else "3:4",
+                            aspect_ratio="16:9" if idx % 2 == 0 else "3:4",
                             person_generation="allow_adult"
                         )
                     )
-                    
-                    # 이미지 응답 처리
+
                     if image_response.generated_images and len(image_response.generated_images) > 0:
                         generated_image = image_response.generated_images[0]
                         if hasattr(generated_image, 'image') and generated_image.image:
-                            try:
-                                # 저장할 파일 경로 생성
-                                current_task_id = task_id or str(uuid.uuid4())
-                                image_filename = self._generate_image_filename(current_task_id, i+1)
-                                image_path = self._save_image_to_file(generated_image.image, image_filename)
-                                
-                                if image_path:
-                                    # 웹에서 접근 가능한 URL 생성
-                                    image_url = f"/static/generated_images/{image_filename}"
-                                    images.append(image_url)
-                                    print(f"이미지 {i+1} 생성 성공: {image_path}")
-                                else:
-                                    print(f"이미지 {i+1} 저장 실패")
-                                        
-                            except Exception as e:
-                                print(f"이미지 {i+1} 처리 실패: {e}")
-                    
+                            current_task_id = task_id or str(uuid.uuid4())
+                            image_filename = self._generate_image_filename(current_task_id, idx+1)
+                            image_path = self._save_image_to_file(generated_image.image, image_filename)
+                            if image_path:
+                                return (idx, f"/static/generated_images/{image_filename}")
                 except Exception as e:
-                    print(f"이미지 {i+1} 생성 실패: {e}")
-                    continue
-            
-            # 생성된 이미지가 없으면 빈 리스트 반환
+                    print(f"이미지 {idx+1} 생성 실패: {e}")
+                return (idx, None)
+
+            with ThreadPoolExecutor(max_workers=max_images or 1) as executor:
+                futures = [executor.submit(generate_single, (i, image_prompts_list[i] if i < len(image_prompts_list) else image_prompts_list[0])) for i in range(max_images)]
+                results = []
+                for fut in as_completed(futures):
+                    try:
+                        idx, url = fut.result()
+                        results.append((idx, url))
+                    except Exception as e:
+                        print(f"이미지 Future 처리 실패: {e}")
+                # 원래 인덱스 순서로 정렬 후 URL만 추출
+                results.sort(key=lambda x: x[0])
+                for _, url in results:
+                    if url:
+                        images.append(url)
+
             if not images:
                 print("이미지 생성 실패: 생성된 이미지가 없습니다")
                 return []
-            
             return images
             
         except Exception as e:
@@ -1090,6 +1161,229 @@ IMPORTANT REQUIREMENTS:
     # -----------------------------
     # YouTube → 5s GIF 생성 유틸
     # -----------------------------
+    def _generate_gifs_from_youtube_many(self, youtube_url: str, start_list, task_id: str):
+        """
+        하나의 원본 영상 URL을 한 번만 확보/다운로드하여 여러 시작구간 GIF를 만듭니다.
+        1) 스트리밍 원격 컷(ffmpeg -ss -t -i remote)으로 모두 시도
+        2) 필요 시 한 번만 로컬로 다운로드하고, 그 파일을 재사용하여 여러 구간 컷/팔레트/사용
+        """
+        try:
+            if not start_list:
+                return []
+
+            # ffmpeg 경로 설정 공통
+            try:
+                import imageio_ffmpeg, shutil
+                ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
+                system_ffmpeg = shutil.which('ffmpeg')
+                if system_ffmpeg and os.path.exists(system_ffmpeg):
+                    ffmpeg_exe = system_ffmpeg
+                try:
+                    from moviepy.config import change_settings
+                    change_settings({"FFMPEG_BINARY": ffmpeg_exe})
+                except Exception:
+                    os.environ["IMAGEIO_FFMPEG_EXE"] = ffmpeg_exe
+            except Exception as _e:
+                print(f"ffmpeg 경로 설정 경고: {_e}")
+
+            video_id = self._extract_video_id(youtube_url)
+            if not video_id:
+                return []
+
+            # 한 번만 영상 원본 URL 확보
+            video_url = self._fetch_youtube_fastdown_url(video_id)
+            if not video_url:
+                video_url = self._fetch_youtube_720p_url(video_id)
+            if not video_url:
+                print("720p 영상 URL을 찾지 못했습니다")
+                return []
+
+            # 우선 원격 컷으로 모두 시도 → 실패가 많으면 로컬 다운로드 1회 수행 후 재사용
+            save_dir = os.path.join("app", "static", "generated_images")
+            os.makedirs(save_dir, exist_ok=True)
+
+            def make_filename(start_seconds: int):
+                timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+                return os.path.join(save_dir, f"gif_{task_id[:8]}_{timestamp}_{start_seconds}.gif")
+
+            def run_ffmpeg(args, label):
+                import subprocess, time as _t
+                t0 = _t.time()
+                try:
+                    p = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True)
+                    elapsed = _t.time() - t0
+                    err_tail = (p.stderr.decode(errors='ignore')[-240:] if p.stderr else '').strip()
+                    print(f"ffmpeg {label} OK in {elapsed:.2f}s | tail=\n{err_tail}")
+                    return True
+                except Exception as sub_err:
+                    elapsed = _t.time() - t0
+                    tail = ''
+                    try:
+                        tail = sub_err.stderr.decode(errors='ignore')[-240:].strip()
+                    except Exception:
+                        pass
+                    print(f"ffmpeg {label} FAIL in {elapsed:.2f}s -> {repr(sub_err)} | tail=\n{tail}")
+                    return False
+
+            generated = []
+            done_starts = set()
+            remote_failed = False
+
+            # 1) 원격 컷 공통 옵션
+            common_headers = (
+                "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120 Safari/537.36\r\n"
+                "Accept: */*\r\nAccept-Language: en-US,en;q=0.9,ko;q=0.8\r\n"
+                "Referer: https://www.youtube.com/\r\nOrigin: https://www.youtube.com\r\n"
+                "Connection: keep-alive\r\n"
+            )
+
+            for start_str in start_list:
+                start_seconds = self._parse_hhmmss_to_seconds(start_str)
+                if start_seconds is None:
+                    continue
+                gif_path = make_filename(start_seconds)
+                trimmed = gif_path.replace('.gif', '_trim.mp4')
+                palette = gif_path.replace('.gif', '_palette.png')
+
+                # 원격 컷 시도
+                ok_trim = run_ffmpeg([
+                    ffmpeg_exe, '-y',
+                    '-user_agent', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
+                    '-headers', common_headers,
+                    '-ss', str(start_seconds), '-i', video_url, '-t', '5',
+                    '-an', '-vf', 'fps=12,scale=-2:480:flags=lanczos', '-pix_fmt', 'yuv420p',
+                    trimmed
+                ], label=f'trim_remote@{start_seconds}')
+                if not ok_trim:
+                    # 최소 헤더 재시도
+                    ok_trim = run_ffmpeg([
+                        ffmpeg_exe, '-y',
+                        '-user_agent', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
+                        '-ss', str(start_seconds), '-i', video_url, '-t', '5',
+                        '-an', '-vf', 'fps=12,scale=-2:480:flags=lanczos', '-pix_fmt', 'yuv420p',
+                        trimmed
+                    ], label=f'trim_remote_min@{start_seconds}')
+
+                ok = False
+                if ok_trim and os.path.exists(trimmed) and os.path.getsize(trimmed) > 0:
+                    ok_pal = run_ffmpeg([ffmpeg_exe, '-y', '-i', trimmed, '-vf', 'fps=12,scale=-2:480:flags=lanczos,palettegen', palette],
+                                        label=f'palettegen_remote@{start_seconds}')
+                    if ok_pal and os.path.exists(palette) and os.path.getsize(palette) > 0:
+                        os.makedirs(os.path.dirname(gif_path), exist_ok=True)
+                        ok_use = run_ffmpeg([
+                            ffmpeg_exe, '-y', '-i', trimmed, '-i', palette,
+                            '-lavfi', 'fps=12,scale=-2:480:flags=lanczos[x];[x][1:v]paletteuse=new=1',
+                            '-gifflags', '+transdiff', gif_path
+                        ], label=f'paletteuse_remote@{start_seconds}')
+                        ok = ok_use and os.path.exists(gif_path) and os.path.getsize(gif_path) > 0
+
+                # 정리
+                try:
+                    if os.path.exists(trimmed):
+                        os.unlink(trimmed)
+                    if os.path.exists(palette):
+                        os.unlink(palette)
+                except Exception:
+                    pass
+
+                if ok:
+                    generated.append(f"/static/generated_images/{os.path.basename(gif_path)}")
+                    done_starts.add(start_seconds)
+                else:
+                    remote_failed = True
+                    break  # 한 번 실패 시 전부 로컬 다운로드 경로로 전환
+
+            if generated and not remote_failed and len(generated) == len(start_list):
+                return generated
+
+            # 2) 로컬 다운로드 1회 → 여러 구간 재사용
+            tmp_path = None
+            try:
+                import tempfile, requests, time as _t
+                with tempfile.NamedTemporaryFile(delete=False, suffix='.mp4') as tmp:
+                    tmp_path = tmp.name
+                # 다운로드 (강화 헤더 → UA → 무헤더 순)
+                headers_full = {
+                    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120 Safari/537.36',
+                    'Accept': '*/*',
+                    'Accept-Language': 'en-US,en;q=0.9,ko;q=0.8',
+                    'Referer': 'https://www.youtube.com/',
+                    'Origin': 'https://www.youtube.com',
+                    'Connection': 'keep-alive',
+                    'Range': 'bytes=0-'
+                }
+                def http_download(hdrs):
+                    with requests.get(video_url, stream=True, timeout=120, headers=hdrs) as resp:
+                        resp.raise_for_status()
+                        with open(tmp_path, 'wb') as f:
+                            for chunk in resp.iter_content(chunk_size=1024*1024):
+                                if chunk:
+                                    f.write(chunk)
+                try:
+                    http_download(headers_full)
+                except Exception:
+                    try:
+                        http_download({'User-Agent': headers_full['User-Agent']})
+                    except Exception:
+                        http_download({})
+
+                if not (tmp_path and os.path.exists(tmp_path) and os.path.getsize(tmp_path) > 0):
+                    return generated
+
+                # 다구간 처리
+                for start_str in start_list:
+                    start_seconds = self._parse_hhmmss_to_seconds(start_str)
+                    if start_seconds is None:
+                        continue
+                    # 이미 원격 경로로 생성된 구간은 스킵하여 중복 방지
+                    if start_seconds in done_starts:
+                        continue
+                    gif_path = make_filename(start_seconds)
+                    trimmed = gif_path.replace('.gif', '_trim.mp4')
+                    palette = gif_path.replace('.gif', '_palette.png')
+
+                    ok_trim = run_ffmpeg([ffmpeg_exe, '-y', '-ss', str(start_seconds), '-i', tmp_path, '-t', '5', '-c', 'copy', trimmed],
+                                         label=f'trim_copy@{start_seconds}')
+                    if not ok_trim or not os.path.exists(trimmed) or os.path.getsize(trimmed) <= 0:
+                        ok_trim = run_ffmpeg([
+                            ffmpeg_exe, '-y', '-ss', str(start_seconds), '-i', tmp_path, '-t', '5',
+                            '-an', '-vf', 'fps=12,scale=-2:480:flags=lanczos', '-pix_fmt', 'yuv420p', trimmed
+                        ], label=f'trim_reencode@{start_seconds}')
+
+                    if ok_trim and os.path.exists(trimmed) and os.path.getsize(trimmed) > 0:
+                        ok_pal = run_ffmpeg([ffmpeg_exe, '-y', '-i', trimmed, '-vf', 'fps=12,scale=-2:480:flags=lanczos,palettegen', palette],
+                                            label=f'palettegen@{start_seconds}')
+                        if ok_pal and os.path.exists(palette) and os.path.getsize(palette) > 0:
+                            os.makedirs(os.path.dirname(gif_path), exist_ok=True)
+                            ok_use = run_ffmpeg([
+                                ffmpeg_exe, '-y', '-i', trimmed, '-i', palette,
+                                '-lavfi', 'fps=12,scale=-2:480:flags=lanczos[x];[x][1:v]paletteuse=new=1',
+                                '-gifflags', '+transdiff', gif_path
+                            ], label=f'paletteuse@{start_seconds}')
+                            if ok_use and os.path.exists(gif_path) and os.path.getsize(gif_path) > 0:
+                                generated.append(f"/static/generated_images/{os.path.basename(gif_path)}")
+                                done_starts.add(start_seconds)
+
+                    # 중간파일 정리
+                    try:
+                        if os.path.exists(trimmed):
+                            os.unlink(trimmed)
+                        if os.path.exists(palette):
+                            os.unlink(palette)
+                    except Exception:
+                        pass
+
+                return generated
+            finally:
+                try:
+                    if tmp_path and os.path.exists(tmp_path):
+                        os.unlink(tmp_path)
+                except Exception:
+                    pass
+        except Exception as e:
+            print(f"다중 GIF 생성 실패: {e}")
+            return []
+
     def _generate_gif_from_youtube(self, youtube_url: str, start_at: str, task_id: str) -> str:
         """
         YouTube 링크와 시작 시각으로 5초 구간 GIF를 생성하여 정적 디렉토리에 저장하고 URL을 반환
@@ -1150,9 +1444,9 @@ IMPORTANT REQUIREMENTS:
 
             end_seconds = start_seconds + 5
 
-            # 저장 경로
+            # 저장 경로 (동일 초에 여러 개 생성 시 중복 방지를 위해 시작초 포함)
             timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-            filename = f"gif_{task_id[:8]}_{timestamp}.gif"
+            filename = f"gif_{task_id[:8]}_{timestamp}_{start_seconds}.gif"
             save_dir = os.path.join("app", "static", "generated_images")
             os.makedirs(save_dir, exist_ok=True)
             gif_path = os.path.join(save_dir, filename)
