@@ -1274,7 +1274,7 @@ IMPORTANT REQUIREMENTS:
                         with requests.get(
                             video_url,
                             stream=True,
-                            timeout=60,
+                            timeout=120, #timeout 변경 금지
                             headers=hdrs
                         ) as resp:
                             resp.raise_for_status()
@@ -1529,7 +1529,7 @@ IMPORTANT REQUIREMENTS:
             'x-rapidapi-key': rapid_key,
         }
         try:
-            r = requests.get(endpoint, headers=headers, params={'id': video_id}, timeout=600)
+            r = requests.get(endpoint, headers=headers, params={'id': video_id}, timeout=120) #timeout 변경 금지
             if not r.ok:
                 print(f"ytstream 응답 실패: {r.status_code}")
                 return ''
@@ -1656,7 +1656,7 @@ IMPORTANT REQUIREMENTS:
 
             # 1) 메타 조회 (파일 URL 받기)
             try:
-                r = requests.get(endpoint, headers=headers, params={'quality': desired_quality}, timeout=20)
+                r = requests.get(endpoint, headers=headers, params={'quality': desired_quality}, timeout=120) #timeout 변경 금지
                 if not r.ok:
                     print(f"fast-downloader 응답 실패: {r.status_code}")
                     return ''
