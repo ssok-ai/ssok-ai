@@ -1429,6 +1429,14 @@ IMPORTANT REQUIREMENTS:
                     print("moviepy import 성공", flush=True)
                 except Exception as imp_err:
                     print(f"moviepy import 실패: {repr(imp_err)}")
+                    # FFmpeg 없이 OpenCV 경로로 폴백 시도
+                    try:
+                        ok_cv = self._gif_via_opencv(src, start_seconds, end_seconds, gif_path)
+                        if ok_cv:
+                            print(f"GIF 저장 완료(OpenCV): {gif_path} (size={os.path.getsize(gif_path) if os.path.exists(gif_path) else 0} bytes)")
+                            return f"/static/generated_images/{filename}"
+                    except Exception as ocv_err:
+                        print(f"OpenCV 폴백 실패: {repr(ocv_err)}")
                     if tmp_path and os.path.exists(tmp_path):
                         os.unlink(tmp_path)
                     return ''
@@ -1469,6 +1477,14 @@ IMPORTANT REQUIREMENTS:
                 print(f"GIF 전체 소요시간(moviepy 경로): {time.time() - overall_t0:.2f}s", flush=True)
             except Exception as e:
                 print(f"moviepy 처리 실패: {repr(e)}")
+                # moviepy 경로 실패 시 OpenCV 폴백 시도
+                try:
+                    ok_cv2 = self._gif_via_opencv(src, start_seconds, end_seconds, gif_path)
+                    if ok_cv2:
+                        print(f"GIF 저장 완료(OpenCV): {gif_path} (size={os.path.getsize(gif_path) if os.path.exists(gif_path) else 0} bytes)")
+                        return f"/static/generated_images/{filename}"
+                except Exception as ocv_err2:
+                    print(f"OpenCV 폴백 실패(예외): {repr(ocv_err2)}")
                 try:
                     if tmp_path and os.path.exists(tmp_path):
                         os.unlink(tmp_path)
@@ -1509,6 +1525,79 @@ IMPORTANT REQUIREMENTS:
         except Exception:
             return None
 
+    def _gif_via_opencv(self, src: str, start_seconds: int, end_seconds: int, gif_path: str) -> bool:
+        """
+        FFmpeg 없이 OpenCV + imageio만으로 GIF 생성
+        Args:
+            src: 원본 mp4 파일 경로
+            start_seconds: 시작 시각(초)
+            end_seconds: 종료 시각(초)
+            gif_path: 저장할 GIF 경로
+        Returns:
+            bool: 성공 여부
+        """
+        try:
+            import cv2  # type: ignore
+            import imageio
+            import numpy as np  # noqa: F401
+
+            cap = cv2.VideoCapture(src)
+            if not cap.isOpened():
+                print("OpenCV: 영상 열기 실패")
+                return False
+
+            fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
+            total_frames = cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0
+            duration_sec = (total_frames / fps) if fps > 0 else 0
+
+            start_s = max(0.0, float(start_seconds))
+            end_s = min(float(end_seconds), duration_sec) if duration_sec > 0 else float(end_seconds)
+            if end_s <= start_s:
+                end_s = start_s + 5.0
+
+            # 시작 위치로 이동
+            cap.set(cv2.CAP_PROP_POS_MSEC, start_s * 1000.0)
+
+            target_fps = 10.0
+            frame_interval = max(1, int(round(fps / target_fps)))
+            frames = []
+            grabbed_count = 0
+            max_height = 480
+
+            while True:
+                ret, frame_bgr = cap.read()
+                if not ret:
+                    break
+                grabbed_count += 1
+                current_ms = cap.get(cv2.CAP_PROP_POS_MSEC)
+                if current_ms >= end_s * 1000.0:
+                    break
+                if grabbed_count % frame_interval != 0:
+                    continue
+                # BGR -> RGB
+                frame_rgb = frame_bgr[:, :, ::-1]
+                # 세로 480 리사이즈
+                h, w = frame_rgb.shape[:2]
+                if h > max_height:
+                    scale = max_height / float(h)
+                    new_w = int(round(w * scale))
+                    new_h = int(round(h * scale))
+                    import cv2 as _cv2
+                    frame_rgb = _cv2.resize(frame_rgb, (new_w, new_h), interpolation=_cv2.INTER_AREA)
+                frames.append(frame_rgb)
+
+            cap.release()
+
+            if not frames:
+                print("OpenCV: 수집된 프레임이 없습니다")
+                return False
+
+            imageio.mimsave(gif_path, frames, duration=1.0 / target_fps)
+            return True
+        except Exception as ocv_err:
+            print(f"OpenCV 경로 예외: {repr(ocv_err)}")
+            return False
+
     def _fetch_youtube_720p_url(self, video_id: str) -> str:
         """
         RapidAPI ytstream에서 720p 영상 URL을 추출
@@ -1524,21 +1613,6 @@ IMPORTANT REQUIREMENTS:
             'x-rapidapi-host': 'ytstream-download-youtube-videos.p.rapidapi.com',
             'x-rapidapi-key': rapid_key,
         }
-        # EC2 퍼블릭 IP를 전달하여 IP 바운드 링크 발급 이슈 완화 (RapidAPI 일부 제공자 호환)
-        try:
-            public_ip = None
-            try:
-                public_ip = requests.get('https://api.ipify.org', timeout=2).text.strip()
-            except Exception:
-                try:
-                    public_ip = requests.get('http://checkip.amazonaws.com', timeout=2).text.strip()
-                except Exception:
-                    public_ip = None
-            if public_ip and re.match(r"^\d+\.\d+\.\d+\.\d+$", public_ip):
-                headers['X-Forwarded-For'] = public_ip
-                headers['X-RapidAPI-Forwarded-For'] = public_ip
-        except Exception:
-            pass
         try:
             r = requests.get(endpoint, headers=headers, params={'id': video_id}, timeout=20)
             if not r.ok:
@@ -1548,18 +1622,6 @@ IMPORTANT REQUIREMENTS:
         except Exception as e:
             print(f"ytstream 호출/파싱 실패: {e}")
             return ''
-
-        # 링크가 짧으면 만료 가능성이 높으니 가능한 다른 후보도 고려하도록 로그 남김
-        try:
-            url_preview = ''
-            for k in ['url', 'signedUrl', 'download_url']:
-                if isinstance(data, dict) and k in data and isinstance(data[k], str):
-                    url_preview = data[k][:120]
-                    break
-            if url_preview:
-                print(f"ytstream preview: {url_preview}...")
-        except Exception:
-            pass
 
         # 후보 리스트 수집
         candidates_720 = []
