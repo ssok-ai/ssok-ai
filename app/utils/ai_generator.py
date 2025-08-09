@@ -1257,66 +1257,34 @@ IMPORTANT REQUIREMENTS:
                     return ''
                 import tempfile
 
-                # 원격 파일 다운로드 (필수)
+                # 원격 파일 다운로드 (필수) - requests.Session + stream=True + timeout=15s, 1MB 청크
                 with tempfile.NamedTemporaryFile(delete=False, suffix='.mp4') as tmp:
                     tmp_path = tmp.name
                 print(f"임시 파일 생성: {tmp_path}", flush=True)
                 try:
                     dl_t0 = time.time()
                     total_bytes = 0
-                    def http_download_with_headers(hdrs, label):
-                        nonlocal total_bytes
-                        print(f"HTTP 다운로드 시도({label})", flush=True)
-                        with requests.get(
-                            video_url,
-                            stream=True,
-                            timeout=60,
-                            headers=hdrs
-                        ) as resp:
-                            resp.raise_for_status()
-                            try:
-                                cl = resp.headers.get('Content-Length')
-                                print(f"다운로드 응답 수신: status={resp.status_code}, content-length={cl}", flush=True)
-                            except Exception:
-                                pass
-                            with open(tmp_path, 'wb') as f:
-                                for chunk in resp.iter_content(chunk_size=1024 * 1024):
-                                    if chunk:
-                                        f.write(chunk)
-                                        total_bytes += len(chunk)
-
-                    # 1차: 강화 헤더
-                    headers_full = {
-                        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-                        'Accept': '*/*',
-                        'Accept-Language': 'en-US,en;q=0.9,ko;q=0.8',
-                        'Referer': 'https://www.youtube.com/',
-                        'Origin': 'https://www.youtube.com',
-                        'Connection': 'keep-alive',
-                        'Range': 'bytes=0-',
-                    }
-                    try:
-                        http_download_with_headers(headers_full, 'full-headers')
-                    except Exception as e1:
-                        print(f"HTTP 다운로드 실패(full-headers): {e1}")
-                        # 2차: UA만
+                    session = requests.Session()
+                    session.headers.update({
+                        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
+                    })
+                    print("HTTP 다운로드 시작(Session, stream=True, timeout=15s)", flush=True)
+                    with session.get(video_url, stream=True, timeout=15) as resp:
+                        resp.raise_for_status()
                         try:
-                            headers_min = {
-                                'User-Agent': headers_full['User-Agent']
-                            }
-                            http_download_with_headers(headers_min, 'ua-only')
-                        except Exception as e2:
-                            print(f"HTTP 다운로드 실패(ua-only): {e2}")
-                            # 3차: 헤더 없음
-                            try:
-                                http_download_with_headers({}, 'no-headers')
-                            except Exception as e3:
-                                print(f"HTTP 다운로드 실패(no-headers): {e3}")
-                                raise e3
+                            cl = resp.headers.get('Content-Length')
+                            print(f"다운로드 응답 수신: status={resp.status_code}, content-length={cl}", flush=True)
+                        except Exception:
+                            pass
+                        with open(tmp_path, 'wb') as f:
+                            for chunk in resp.iter_content(chunk_size=1024 * 1024):
+                                if chunk:
+                                    f.write(chunk)
+                                    total_bytes += len(chunk)
                     dl_elapsed = time.time() - dl_t0
                     print(f"다운로드 완료 바이트: {total_bytes} bytes, 소요 {dl_elapsed:.2f}s", flush=True)
                 except Exception as dl_err:
-                    print(f"영상 다운로드 실패: {dl_err}")
+                    print(f"영상 다운로드 실패(Session): {dl_err}")
                     # 다운로드 실패 시 바로 중단 (원격 URL 직접 열기 시도하지 않음)
                     try:
                         if tmp_path and os.path.exists(tmp_path):
@@ -1429,14 +1397,6 @@ IMPORTANT REQUIREMENTS:
                     print("moviepy import 성공", flush=True)
                 except Exception as imp_err:
                     print(f"moviepy import 실패: {repr(imp_err)}")
-                    # FFmpeg 없이 OpenCV 경로로 폴백 시도
-                    try:
-                        ok_cv = self._gif_via_opencv(src, start_seconds, end_seconds, gif_path)
-                        if ok_cv:
-                            print(f"GIF 저장 완료(OpenCV): {gif_path} (size={os.path.getsize(gif_path) if os.path.exists(gif_path) else 0} bytes)")
-                            return f"/static/generated_images/{filename}"
-                    except Exception as ocv_err:
-                        print(f"OpenCV 폴백 실패: {repr(ocv_err)}")
                     if tmp_path and os.path.exists(tmp_path):
                         os.unlink(tmp_path)
                     return ''
@@ -1477,14 +1437,6 @@ IMPORTANT REQUIREMENTS:
                 print(f"GIF 전체 소요시간(moviepy 경로): {time.time() - overall_t0:.2f}s", flush=True)
             except Exception as e:
                 print(f"moviepy 처리 실패: {repr(e)}")
-                # moviepy 경로 실패 시 OpenCV 폴백 시도
-                try:
-                    ok_cv2 = self._gif_via_opencv(src, start_seconds, end_seconds, gif_path)
-                    if ok_cv2:
-                        print(f"GIF 저장 완료(OpenCV): {gif_path} (size={os.path.getsize(gif_path) if os.path.exists(gif_path) else 0} bytes)")
-                        return f"/static/generated_images/{filename}"
-                except Exception as ocv_err2:
-                    print(f"OpenCV 폴백 실패(예외): {repr(ocv_err2)}")
                 try:
                     if tmp_path and os.path.exists(tmp_path):
                         os.unlink(tmp_path)
@@ -1524,79 +1476,6 @@ IMPORTANT REQUIREMENTS:
             return None
         except Exception:
             return None
-
-    def _gif_via_opencv(self, src: str, start_seconds: int, end_seconds: int, gif_path: str) -> bool:
-        """
-        FFmpeg 없이 OpenCV + imageio만으로 GIF 생성
-        Args:
-            src: 원본 mp4 파일 경로
-            start_seconds: 시작 시각(초)
-            end_seconds: 종료 시각(초)
-            gif_path: 저장할 GIF 경로
-        Returns:
-            bool: 성공 여부
-        """
-        try:
-            import cv2  # type: ignore
-            import imageio
-            import numpy as np  # noqa: F401
-
-            cap = cv2.VideoCapture(src)
-            if not cap.isOpened():
-                print("OpenCV: 영상 열기 실패")
-                return False
-
-            fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
-            total_frames = cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0
-            duration_sec = (total_frames / fps) if fps > 0 else 0
-
-            start_s = max(0.0, float(start_seconds))
-            end_s = min(float(end_seconds), duration_sec) if duration_sec > 0 else float(end_seconds)
-            if end_s <= start_s:
-                end_s = start_s + 5.0
-
-            # 시작 위치로 이동
-            cap.set(cv2.CAP_PROP_POS_MSEC, start_s * 1000.0)
-
-            target_fps = 10.0
-            frame_interval = max(1, int(round(fps / target_fps)))
-            frames = []
-            grabbed_count = 0
-            max_height = 480
-
-            while True:
-                ret, frame_bgr = cap.read()
-                if not ret:
-                    break
-                grabbed_count += 1
-                current_ms = cap.get(cv2.CAP_PROP_POS_MSEC)
-                if current_ms >= end_s * 1000.0:
-                    break
-                if grabbed_count % frame_interval != 0:
-                    continue
-                # BGR -> RGB
-                frame_rgb = frame_bgr[:, :, ::-1]
-                # 세로 480 리사이즈
-                h, w = frame_rgb.shape[:2]
-                if h > max_height:
-                    scale = max_height / float(h)
-                    new_w = int(round(w * scale))
-                    new_h = int(round(h * scale))
-                    import cv2 as _cv2
-                    frame_rgb = _cv2.resize(frame_rgb, (new_w, new_h), interpolation=_cv2.INTER_AREA)
-                frames.append(frame_rgb)
-
-            cap.release()
-
-            if not frames:
-                print("OpenCV: 수집된 프레임이 없습니다")
-                return False
-
-            imageio.mimsave(gif_path, frames, duration=1.0 / target_fps)
-            return True
-        except Exception as ocv_err:
-            print(f"OpenCV 경로 예외: {repr(ocv_err)}")
-            return False
 
     def _fetch_youtube_720p_url(self, video_id: str) -> str:
         """
