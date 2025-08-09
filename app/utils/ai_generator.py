@@ -1202,6 +1202,17 @@ IMPORTANT REQUIREMENTS:
                     trimmed_mp4_remote
                 ], label='trim_remote')
 
+                # 헤더 민감 이슈가 있을 수 있어 최소 헤더(U-A만)로 재시도
+                if (not ok_trim) or (not os.path.exists(trimmed_mp4_remote)) or (os.path.getsize(trimmed_mp4_remote) == 0):
+                    print("remote 컷 재시도(UA만)", flush=True)
+                    ok_trim = run_cmd_remote([
+                        ffmpeg_exe, '-y',
+                        '-user_agent', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+                        '-ss', str(start_seconds), '-i', video_url, '-t', '5',
+                        '-an', '-vf', 'fps=12,scale=-2:480:flags=lanczos', '-pix_fmt', 'yuv420p',
+                        trimmed_mp4_remote
+                    ], label='trim_remote_minimal')
+
                 fast_done_remote = False
                 if ok_trim and os.path.exists(trimmed_mp4_remote) and os.path.getsize(trimmed_mp4_remote) > 0:
                     ok_pal = run_cmd_remote([
@@ -1253,31 +1264,55 @@ IMPORTANT REQUIREMENTS:
                 try:
                     dl_t0 = time.time()
                     total_bytes = 0
-                    with requests.get(
-                        video_url,
-                        stream=True,
-                        timeout=60,
-                        headers={
-                            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-                            'Accept': '*/*',
-                            'Accept-Language': 'en-US,en;q=0.9,ko;q=0.8',
-                            'Referer': 'https://www.youtube.com/',
-                            'Origin': 'https://www.youtube.com',
-                            'Connection': 'keep-alive',
-                            'Range': 'bytes=0-',
-                        }
-                    ) as resp:
-                        resp.raise_for_status()
+                    def http_download_with_headers(hdrs, label):
+                        nonlocal total_bytes
+                        print(f"HTTP 다운로드 시도({label})", flush=True)
+                        with requests.get(
+                            video_url,
+                            stream=True,
+                            timeout=60,
+                            headers=hdrs
+                        ) as resp:
+                            resp.raise_for_status()
+                            try:
+                                cl = resp.headers.get('Content-Length')
+                                print(f"다운로드 응답 수신: status={resp.status_code}, content-length={cl}", flush=True)
+                            except Exception:
+                                pass
+                            with open(tmp_path, 'wb') as f:
+                                for chunk in resp.iter_content(chunk_size=1024 * 1024):
+                                    if chunk:
+                                        f.write(chunk)
+                                        total_bytes += len(chunk)
+
+                    # 1차: 강화 헤더
+                    headers_full = {
+                        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+                        'Accept': '*/*',
+                        'Accept-Language': 'en-US,en;q=0.9,ko;q=0.8',
+                        'Referer': 'https://www.youtube.com/',
+                        'Origin': 'https://www.youtube.com',
+                        'Connection': 'keep-alive',
+                        'Range': 'bytes=0-',
+                    }
+                    try:
+                        http_download_with_headers(headers_full, 'full-headers')
+                    except Exception as e1:
+                        print(f"HTTP 다운로드 실패(full-headers): {e1}")
+                        # 2차: UA만
                         try:
-                            cl = resp.headers.get('Content-Length')
-                            print(f"다운로드 응답 수신: status={resp.status_code}, content-length={cl}", flush=True)
-                        except Exception:
-                            pass
-                        with open(tmp_path, 'wb') as f:
-                            for chunk in resp.iter_content(chunk_size=1024 * 1024):
-                                if chunk:
-                                    f.write(chunk)
-                                    total_bytes += len(chunk)
+                            headers_min = {
+                                'User-Agent': headers_full['User-Agent']
+                            }
+                            http_download_with_headers(headers_min, 'ua-only')
+                        except Exception as e2:
+                            print(f"HTTP 다운로드 실패(ua-only): {e2}")
+                            # 3차: 헤더 없음
+                            try:
+                                http_download_with_headers({}, 'no-headers')
+                            except Exception as e3:
+                                print(f"HTTP 다운로드 실패(no-headers): {e3}")
+                                raise e3
                     dl_elapsed = time.time() - dl_t0
                     print(f"다운로드 완료 바이트: {total_bytes} bytes, 소요 {dl_elapsed:.2f}s", flush=True)
                 except Exception as dl_err:
