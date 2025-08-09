@@ -17,6 +17,12 @@ def create_app(config_name='default'):
     
     # 설정 로드
     app.config.from_object(config[config_name])
+    # 템플릿 자동 리로드 전역 비활성화
+    app.config['TEMPLATES_AUTO_RELOAD'] = False
+    try:
+        app.jinja_env.auto_reload = False
+    except Exception:
+        pass
     
     # JSON 한글 처리 설정
     app.config['JSON_AS_ASCII'] = False

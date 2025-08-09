@@ -2,7 +2,14 @@ from flask import render_template, request, redirect, url_for, flash, jsonify
 from flask_login import login_required, current_user
 from functools import wraps
 from app.admin import bp
-from app.models import User, AIWriterPrompt, AIWriterSession, AIGeneratedContent
+from app.models import (
+    User,
+    AIWriterPrompt,
+    AIWriterSession,
+    AIGeneratedContent,
+    SystemSetting,
+    CreditTransaction,
+)
 from app import db
 import json
 import zipfile
@@ -48,6 +55,26 @@ def index():
                          stats=stats,
                          recent_contents=recent_contents,
                          recent_users=recent_users)
+
+
+def _get_int_setting(key: str, default_value: int) -> int:
+    setting = SystemSetting.query.filter_by(key=key).first()
+    if not setting:
+        return default_value
+    try:
+        return int(setting.value)
+    except Exception:
+        return default_value
+
+
+def _set_setting(key: str, value: str) -> None:
+    setting = SystemSetting.query.filter_by(key=key).first()
+    if setting:
+        setting.value = str(value)
+    else:
+        setting = SystemSetting(key=key, value=str(value))
+        db.session.add(setting)
+    db.session.commit()
 
 @bp.route('/prompts')
 @login_required
@@ -106,6 +133,79 @@ def contents():
     users = User.query.all()  # 필터용 사용자 목록
     
     return render_template('admin/contents.html', contents=contents, users=users, current_status=status)
+
+
+@bp.route('/credits')
+@login_required
+@admin_required
+def credits():
+    """크래딧 관리 페이지"""
+    default_signup_credits = _get_int_setting('default_signup_credits', 5)
+    users = User.query.order_by(User.created_at.desc()).all()
+    return render_template(
+        'admin/credits.html',
+        default_signup_credits=default_signup_credits,
+        users=users,
+    )
+
+
+@bp.route('/credits/settings', methods=['POST'])
+@login_required
+@admin_required
+def update_credit_settings():
+    """회원가입 기본 크래딧 설정 업데이트"""
+    try:
+        default_value = request.form.get('default_signup_credits', '5').strip()
+        value_int = int(default_value)
+        if value_int < 0:
+            raise ValueError('기본 크래딧은 0 이상이어야 합니다.')
+        _set_setting('default_signup_credits', str(value_int))
+        flash('기본 크래딧 설정이 저장되었습니다.', 'success')
+    except Exception as e:
+        db.session.rollback()
+        flash(f'설정 저장 실패: {str(e)}', 'error')
+    return redirect(url_for('admin.credits'))
+
+
+@bp.route('/api/credits/grant', methods=['POST'])
+@login_required
+@admin_required
+def grant_credits():
+    """특정 사용자에게 크레딧 지급"""
+    try:
+        data = request.get_json(force=True)
+        user_id = int(data.get('user_id'))
+        amount = int(data.get('amount'))
+        reason = data.get('reason') or 'admin_grant'
+
+        if amount <= 0:
+            return jsonify({'success': False, 'message': '지급 크래딧은 1 이상이어야 합니다.'}), 400
+
+        user = User.query.get_or_404(user_id)
+        user.credits = (user.credits or 0) + amount
+
+        tx = CreditTransaction(
+            user_id=user.id,
+            amount=amount,
+            reason=reason,
+            details={'by': 'admin_panel'},
+            admin_id=current_user.id,
+        )
+        db.session.add(tx)
+        db.session.commit()
+
+        return jsonify({
+            'success': True,
+            'message': f'{user.username}님에게 {amount} 크래딧을 지급했습니다.',
+            'user': {
+                'id': user.id,
+                'username': user.username,
+                'credits': user.credits,
+            }
+        })
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 400
 
 @bp.route('/api/users/<int:user_id>/toggle-status', methods=['POST'])
 @login_required

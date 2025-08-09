@@ -1,7 +1,7 @@
 from flask import render_template, request, redirect, url_for, flash, session, jsonify
 from flask_login import login_user, logout_user, login_required, current_user
 from app.auth import bp
-from app.models import User
+from app.models import User, SystemSetting, CreditTransaction
 from app import db
 from werkzeug.security import generate_password_hash, check_password_hash
 
@@ -47,7 +47,7 @@ def register():
         username = request.form.get('username')
         email = request.form.get('email')
         password = request.form.get('password')
-        password_confirm = request.form.get('password_confirm')
+        password_confirm = request.form.get('password_confirm') or request.form.get('confirm_password')
         full_name = request.form.get('full_name')
         
         # 입력 값 검증
@@ -82,6 +82,25 @@ def register():
             )
             
             db.session.add(user)
+            db.session.flush()  # user.id 확보
+
+            # 회원가입 기본 크래딧 지급
+            try:
+                setting = SystemSetting.query.filter_by(key='default_signup_credits').first()
+                default_credits = int(setting.value) if setting else 5
+            except Exception:
+                default_credits = 5
+
+            if default_credits > 0:
+                user.credits = (user.credits or 0) + default_credits
+                tx = CreditTransaction(
+                    user_id=user.id,
+                    amount=default_credits,
+                    reason='signup_bonus',
+                    details={'source': 'registration'}
+                )
+                db.session.add(tx)
+
             db.session.commit()
             
             flash('회원가입이 완료되었습니다. 로그인해주세요.', 'success')

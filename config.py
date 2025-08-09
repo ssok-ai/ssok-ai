@@ -48,13 +48,17 @@ class Config:
 
 class DevelopmentConfig(Config):
     """개발 환경 설정"""
-    DEBUG = True
+    DEBUG = False
     SQLALCHEMY_ECHO = False
+    # 템플릿 자동 리로드 방지
+    TEMPLATES_AUTO_RELOAD = False
 
 class ProductionConfig(Config):
     """운영 환경 설정"""
     DEBUG = False
     SQLALCHEMY_ECHO = False
+    # 템플릿 자동 리로드 방지
+    TEMPLATES_AUTO_RELOAD = False
 
 class TestingConfig(Config):
     """테스트 환경 설정"""

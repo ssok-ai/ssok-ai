@@ -14,12 +14,21 @@ class User(UserMixin, db.Model):
     bio = db.Column(db.Text, nullable=True)
     is_active = db.Column(db.Boolean, default=True, nullable=False)
     is_admin = db.Column(db.Boolean, default=False, nullable=False)
+    # 크래딧 잔액
+    credits = db.Column(db.Integer, default=0, nullable=False)
     created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
     
     # 관계 설정
     posts = db.relationship('Post', backref='author', lazy='dynamic', cascade='all, delete-orphan')
     comments = db.relationship('Comment', backref='author', lazy='dynamic', cascade='all, delete-orphan')
+    credit_transactions = db.relationship(
+        'CreditTransaction',
+        backref='user',
+        lazy='dynamic',
+        cascade='all, delete-orphan',
+        foreign_keys='CreditTransaction.user_id'
+    )
     
     def __repr__(self):
         return f'<User {self.username}>'
@@ -33,6 +42,7 @@ class User(UserMixin, db.Model):
             'full_name': self.full_name,
             'bio': self.bio,
             'is_active': self.is_active,
+            'credits': self.credits,
             'created_at': self.created_at.isoformat(),
             'updated_at': self.updated_at.isoformat()
         }
@@ -393,4 +403,37 @@ class Subscription(db.Model):
             'created_at': self.created_at.isoformat(),
             'updated_at': self.updated_at.isoformat()
         }
+
+
+class SystemSetting(db.Model):
+    """전역 시스템 설정 저장용 모델 (키-값)"""
+    __tablename__ = 'system_settings'
+
+    id = db.Column(db.Integer, primary_key=True)
+    key = db.Column(db.String(100), unique=True, nullable=False, index=True)
+    value = db.Column(db.Text, nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+
+    def __repr__(self):
+        return f'<SystemSetting {self.key}>'
+
+
+class CreditTransaction(db.Model):
+    """크래딧 거래 내역 (증감 기록)"""
+    __tablename__ = 'credit_transactions'
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False, index=True)
+    amount = db.Column(db.Integer, nullable=False)  # 양수: 지급, 음수: 차감
+    reason = db.Column(db.String(100), nullable=False)  # signup_bonus, admin_grant, usage 등
+    details = db.Column(db.JSON)
+    admin_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True, index=True)  # 관리자가 지급/차감한 경우
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+
+    # 관리자 유저 참조 (nullable)
+    admin = db.relationship('User', foreign_keys=[admin_id], backref=db.backref('performed_credit_transactions', lazy='dynamic'))
+
+    def __repr__(self):
+        return f'<CreditTransaction user={self.user_id} amount={self.amount} reason={self.reason}>'
 

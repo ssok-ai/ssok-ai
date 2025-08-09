@@ -49,6 +49,60 @@ class AIWriter {
         });
         
         // 입력 필드 이벤트 리스너 (자동저장 제거됨)
+        
+        // 유튜브 자동 입력 버튼
+        const autofillBtn = document.getElementById('autofillFromYoutubeBtn');
+        if (autofillBtn) {
+            autofillBtn.addEventListener('click', async () => {
+                const urlInput = document.getElementById('youtubeUrl');
+                const localLoading = document.getElementById('autofillLoading');
+                const url = (urlInput?.value || '').trim();
+                if (!url) {
+                    this.showAlert('유튜브 링크를 입력하세요.', 'error');
+                    return;
+                }
+                try {
+                    // 국소 로딩바 표시
+                    if (localLoading) localLoading.classList.remove('hidden');
+                    this.showLoading(true);
+                    const resp = await fetch('/blog/ai-writer/api/autofill-from-youtube', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ url })
+                    });
+                    const result = await resp.json();
+                    if (!result.success) throw new Error(result.error || '자동 입력 실패');
+                    const d = result.data || {};
+                    this.setInputValue('topic', d.topic || '');
+                    this.setInputValue('target_audience', d.target_audience || '');
+                    this.setInputValue('key_message', d.key_message || '');
+                    this.setInputValue('keywords', d.keywords || '');
+                    // 키워드 태그 즉시 반영
+                    const keywordsInput = document.getElementById('keywords');
+                    const keywordTags = document.getElementById('keywordTags');
+                    if (keywordsInput && keywordTags) {
+                        const keywords = (keywordsInput.value || '').split(/[,#\s]+/).filter(k => k.trim());
+                        keywordTags.innerHTML = '';
+                        keywords.slice(0, 5).forEach(keyword => {
+                            if (keyword.trim()) {
+                                const tag = document.createElement('span');
+                                tag.className = 'keyword-tag';
+                                tag.textContent = '#' + keyword.trim();
+                                keywordTags.appendChild(tag);
+                            }
+                        });
+                    }
+                    this.showAlert('유튜브 링크 기반으로 1단계를 채웠습니다!', 'success');
+                } catch (err) {
+                    console.error(err);
+                    this.showAlert(err.message || '자동 입력 중 오류가 발생했습니다.', 'error');
+                } finally {
+                    // 국소 로딩바 숨김
+                    if (localLoading) localLoading.classList.add('hidden');
+                    this.showLoading(false);
+                }
+            });
+        }
     }
     
     // 폼 제출 처리
@@ -66,6 +120,8 @@ class AIWriter {
         try {
             // 로딩 시작
             this.showLoading(true);
+            // 상단으로 스크롤
+            window.scrollTo({ top: 0, behavior: 'smooth' });
             this.hideResults();
             
             // 콘텐츠 생성 API 호출
@@ -116,7 +172,11 @@ class AIWriter {
             
             // 3단계 데이터 (세부 설정)
             length: document.querySelector('input[name="length"]:checked').value,
-            reference_style: document.getElementById('referenceStyle').value
+            reference_style: document.getElementById('referenceStyle').value,
+
+            // 4단계 데이터 (유튜브 → GIF)
+            youtube_url_for_gif: (document.getElementById('gifYoutubeUrl')?.value || '').trim(),
+            youtube_start_at: (document.getElementById('gifStartAt')?.value || '').trim()
         };
     }
     
@@ -373,6 +433,15 @@ class AIWriter {
                     this.displayResults(content);
                     this.stopStatusCheck();
                     this.showLoading(false);
+                    // 완료 시점 잔여 크레딧 배지 갱신 (백엔드에서 current_user 반영됨)
+                    if (typeof result.remaining_credits === 'number') {
+                        const aiWriterBadge = document.getElementById('aiWriterCredits');
+                        if (aiWriterBadge) aiWriterBadge.textContent = result.remaining_credits;
+                        const navCredits = document.getElementById('navCredits');
+                        if (navCredits) navCredits.textContent = result.remaining_credits;
+                        const mobileNavCredits = document.getElementById('mobileNavCredits');
+                        if (mobileNavCredits) mobileNavCredits.textContent = result.remaining_credits;
+                    }
                 } else if (content.status === 'failed') {
                     this.showAlert(`생성 실패: ${content.error_message}`, 'error');
                     this.stopStatusCheck();
@@ -409,27 +478,53 @@ class AIWriter {
         
         // 단계별 진행 상태 표시
         if (progressSteps) {
-            let steps = ['제목 생성', '본문 및 이미지 생성'];
-            
-            let completedSteps = 0;
-            if (content.titles && content.titles.length > 0) completedSteps++;
-            if (content.content && content.status === 'completed') completedSteps++;
-            
-            progressSteps.innerHTML = steps.map((step, index) => `
-                <div class="flex items-center space-x-2">
-                    <div class="w-6 h-6 rounded-full flex items-center justify-center text-xs
-                        ${index < completedSteps ? 'bg-green-500 text-white' : 
-                          index === completedSteps && content.status === 'generating' ? 'bg-blue-500 text-white animate-pulse' : 
-                          'bg-gray-300 text-gray-600'}">
-                        ${index < completedSteps ? '✓' : 
-                          index === completedSteps && content.status === 'generating' ? '⟳' : 
-                          index + 1}
-                    </div>
-                    <span class="${index < completedSteps ? 'text-green-600' : 
-                                  index === completedSteps && content.status === 'generating' ? 'text-blue-600' : 
-                                  'text-gray-600'}">${step}</span>
-                </div>
-            `).join('');
+            // 백엔드 진행 데이터 사용
+            const stepsFromServer = (content.progress && content.progress.steps) || [];
+            if (stepsFromServer.length > 0) {
+                // 완료 인덱스/현재 인덱스 계산
+                let finishedIndex = -1;
+                for (let i = 0; i < stepsFromServer.length; i++) {
+                    if (stepsFromServer[i].status === 'done') finishedIndex = i;
+                }
+                const currentIndex = stepsFromServer.findIndex(s => s.status === 'running');
+                const progressIndex = currentIndex >= 0 ? currentIndex : finishedIndex;
+
+                // 수평 스텝퍼 렌더링
+                const stepperHTML = `
+                <div class="w-full">
+                  <div class="flex items-center w-full">
+                    ${stepsFromServer.map((s, idx) => {
+                        const status = s.status;
+                        const isDone = status === 'done';
+                        const isCurrent = status === 'running';
+                        const circleClass = isDone
+                            ? 'bg-green-500 text-white'
+                            : isCurrent
+                                ? 'bg-blue-500 text-white animate-pulse'
+                                : 'bg-gray-200 text-gray-600';
+                        const textClass = isDone
+                            ? 'text-green-600'
+                            : isCurrent
+                                ? 'text-blue-600'
+                                : 'text-gray-500';
+                        const symbol = isDone ? '✓' : isCurrent ? '⟳' : (idx + 1);
+                        const connectorClass = idx < stepsFromServer.length - 1
+                            ? (idx < progressIndex ? 'bg-green-500' : 'bg-gray-200')
+                            : '';
+                        return `
+                          <div class="flex items-center w-full">
+                            <div class="flex flex-col items-center">
+                              <div class="w-8 h-8 rounded-full flex items-center justify-center text-sm font-medium ${circleClass}">${symbol}</div>
+                              <span class="mt-2 text-xs ${textClass} truncate max-w-[120px] text-center">${s.name}</span>
+                            </div>
+                            ${idx < stepsFromServer.length - 1 ? `<div class="flex-1 h-0.5 mx-2 ${connectorClass}"></div>` : ''}
+                          </div>
+                        `;
+                    }).join('')}
+                  </div>
+                </div>`;
+                progressSteps.innerHTML = stepperHTML;
+            }
         }
     }
     

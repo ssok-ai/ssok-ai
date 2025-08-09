@@ -378,6 +378,9 @@
                                         <span class="text-white text-xs font-bold">{{ current_user.username[0].upper() }}</span>
                                     </div>
                                     <span>{{ current_user.username }}</span>
+                                    <span class="ml-2 text-xs px-2 py-1 rounded-full bg-yellow-100 text-yellow-800">
+                                        <span id="navCredits">{{ current_user.credits or 0 }}</span> 크래딧
+                                    </span>
                                     <i class="fas fa-chevron-down text-xs"></i>
                                 </button>
                                 <div id="userMenu" class="hidden absolute right-0 mt-2 w-48 card-base elevation-3 py-2 z-50">
@@ -419,6 +422,10 @@
                     <hr class="my-2 border-neutral-200">
                     <a href="{{ url_for('auth.login') }}" class="block px-3 py-2 text-base font-medium text-neutral-700 hover:text-brand-primary hover:bg-neutral-100 rounded-lg transition-colors">로그인</a>
                     <a href="{{ url_for('auth.register') }}" class="block px-3 py-2 text-base font-medium text-white rounded-lg transition-all duration-200" style="background-color: #ff5106;" onmouseover="this.style.backgroundColor='#e04503'" onmouseout="this.style.backgroundColor='#ff5106'">회원가입</a>
+                {% else %}
+                    <div class="px-3 py-2 text-sm font-medium text-yellow-800 bg-yellow-100 rounded-lg">
+                        보유 크래딧: <strong id="mobileNavCredits">{{ current_user.credits or 0 }}</strong>
+                    </div>
                 {% endif %}
             </div>
         </div>

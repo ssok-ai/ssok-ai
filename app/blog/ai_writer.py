@@ -1,10 +1,16 @@
 from flask import Blueprint, render_template, request, jsonify, session, abort
 from flask_login import login_required, current_user
 from app import db
-from app.models import AIWriterSession, AIGeneratedContent, AIWriterPrompt
+from app.models import AIWriterSession, AIGeneratedContent, AIWriterPrompt, User
 from app.utils.ai_generator import ai_generator
 import json
 from datetime import datetime
+import os
+import re
+import requests
+from google import genai as google_genai
+from google.genai import types as genai_types
+import html
 
 # Blueprint 생성
 bp = Blueprint('ai_writer', __name__, url_prefix='/blog/ai-writer')
@@ -179,14 +185,21 @@ def generate_content():
                 'error': '포스팅 주제는 필수입니다.'
             }), 400
         
+        # 크래딧 확인 (1 크래딧 필요) - 차감은 완료 시점에 수행
+        user = User.query.get(current_user.id)
+        if not user or (user.credits or 0) < 1:
+            return jsonify({
+                'success': False,
+                'error': '크래딧이 부족합니다. 크래딧을 충전하세요.'
+            }), 400
+
         # AI 생성 콘텐츠 레코드 생성
         content = AIGeneratedContent(
-            user_id=current_user.id,
+            user_id=user.id,
             session_id=data.get('session_id'),
             request_data=data,
             status='pending'
         )
-        
         db.session.add(content)
         db.session.commit()
         
@@ -216,10 +229,19 @@ def check_status(task_id):
         user_id=current_user.id
     ).first_or_404()
     
-    return jsonify({
-        'success': True,
-        'content': content.to_dict()
-    })
+    # 진행 단계(백엔드 추적) 포함
+    try:
+        from app.utils.ai_generator import get_progress
+        progress = get_progress(task_id)
+    except Exception:
+        progress = None
+    
+    data = content.to_dict()
+    if progress:
+        data['progress'] = progress
+    
+    # 남은 크레딧도 포함하여 반환 (완료 시점 차감 반영)
+    return jsonify({'success': True, 'content': data, 'remaining_credits': current_user.credits})
 
 @bp.route('/api/content/<int:content_id>')
 @login_required
@@ -313,15 +335,19 @@ def regenerate_content(content_id):
             id=content_id,
             user_id=current_user.id
         ).first_or_404()
-        
+
+        # 크래딧 확인 (1 크래딧 필요) - 차감은 완료 시점에 수행
+        user = User.query.get(current_user.id)
+        if not user or (user.credits or 0) < 1:
+            return jsonify({'success': False, 'error': '크래딧이 부족합니다. 크래딧을 충전하세요.'}), 400
+
         # 새로운 콘텐츠 레코드 생성
         new_content = AIGeneratedContent(
-            user_id=current_user.id,
+            user_id=user.id,
             session_id=old_content.session_id,
             request_data=old_content.request_data,
             status='pending'
         )
-        
         db.session.add(new_content)
         db.session.commit()
         
@@ -349,5 +375,147 @@ def regenerate_content(content_id):
 def history():
     """생성 히스토리 페이지"""
     return render_template('blog/ai_writer_history.html')
+
+
+# -------------------------
+# 유튜브 링크 → 1단계 자동 채움 API
+# -------------------------
+
+def _extract_video_id_from_url(youtube_url: str) -> str:
+    """일반적인 YouTube URL에서 11자 영상 ID를 추출"""
+    if not youtube_url:
+        return ''
+    pattern = r'(?:v=|\/)([0-9A-Za-z_-]{11})'
+    match = re.search(pattern, youtube_url)
+    return match.group(1) if match else ''
+
+
+@bp.route('/api/autofill-from-youtube', methods=['POST'])
+@login_required
+def autofill_from_youtube():
+    """유튜브 링크를 받아 1단계 입력값 초안을 반환한다."""
+    try:
+        data = request.get_json(silent=True) or {}
+        youtube_url = data.get('url', '').strip()
+        if not youtube_url:
+            return jsonify({'success': False, 'error': '유튜브 링크가 필요합니다.'}), 400
+
+        video_id = _extract_video_id_from_url(youtube_url)
+        if not video_id:
+            return jsonify({'success': False, 'error': '올바른 유튜브 링크가 아닙니다.'}), 400
+
+        # 메타 정보는 사용하지 않음. 기본 언어 시도 순서만 지정
+        default_lang = 'ko'
+
+        # 1) 자막 추출 (RapidAPI captions)
+        captions_text = ''
+        rapidapi_key = os.environ.get('RAPIDAPI_KEY', '')
+        try:
+            if rapidapi_key:
+                cap_url = f"https://youtube-data16.p.rapidapi.com/captions/{video_id}"
+                headers = {
+                    "x-rapidapi-key": rapidapi_key,
+                    "x-rapidapi-host": "youtube-data16.p.rapidapi.com",
+                }
+                # 우선순위: 기본 언어 → ko → en → 자동
+                for lang_try in [default_lang, 'ko', 'en', '']:
+                    params = {"lang": lang_try, "format": "text"} if lang_try != '' else {"format": "text"}
+                    r = requests.get(cap_url, headers=headers, params=params, timeout=12)
+                    if r.ok and r.text and r.text.strip():
+                        import html as _html
+                        captions_text = _html.unescape(r.text)
+                        break
+        except Exception:
+            pass
+
+        if not captions_text:
+            return jsonify({'success': False, 'error': '자막을 찾을 수 없습니다. 영상 설정 또는 권한으로 인해 자막 접근이 제한될 수 있습니다.'}), 404
+
+        # 2) 자막 기반 AI 요약 → 1단계 초안 생성 (Gemini)
+        gemini_api_key = os.environ.get('GEMINI_API_KEY')
+        if not gemini_api_key:
+            return jsonify({'success': False, 'error': 'GEMINI_API_KEY가 설정되어 있지 않아 AI 요약을 수행할 수 없습니다.'}), 500
+
+        client = google_genai.Client(api_key=gemini_api_key)
+
+        transcript = captions_text.strip()
+        if len(transcript) > 8000:
+            transcript = transcript[:8000]
+
+        instruction = (
+            "아래 유튜브 자막 내용을 바탕으로 블로그 글 작성 1단계 입력값을 한국어로 만들어줘. "
+            "JSON만 반환해. 키는 topic(30~60자), target_audience(짧게), key_message(1~2문장), keywords(최대 5개 해시태그를 쉼표로 구분, #포함)."
+        )
+
+        prompt = f"""{instruction}
+
+[자막]
+{transcript}
+
+출력 형식 예시:
+{{
+  \"topic\": \"...\",
+  \"target_audience\": \"...\",
+  \"key_message\": \"...\",
+  \"keywords\": \"#키워드1, #키워드2, #키워드3\"
+}}"""
+
+        contents = [
+            genai_types.Content(
+                role="user",
+                parts=[genai_types.Part.from_text(text=prompt)],
+            )
+        ]
+        config = genai_types.GenerateContentConfig(
+            temperature=0.3,
+            response_mime_type="text/plain",
+            thinking_config=genai_types.ThinkingConfig(thinking_budget=0),
+        )
+
+        response = client.models.generate_content(
+            model="gemini-2.5-flash",
+            contents=contents,
+            config=config,
+        )
+
+        text = response.text if hasattr(response, 'text') else str(response)
+        data_json = _extract_json(text)
+        if not isinstance(data_json, dict):
+            return jsonify({'success': False, 'error': 'AI 응답 처리에 실패했습니다.'}), 500
+
+        topic = (data_json.get('topic') or '').strip() or f"유튜브 자막 기반 주제 ({video_id})"
+        target_audience = (data_json.get('target_audience') or '').strip() or "일반 시청자"
+        key_message = (data_json.get('key_message') or '').strip() or "영상 핵심 내용을 블로그 문맥에 맞게 요약 및 확장"
+        keywords = (data_json.get('keywords') or '').strip()
+        if not keywords:
+            words = re.findall(r"[\w가-힣]{2,}", topic)
+            keywords = ', '.join([f"#{w[:20]}" for w in words[:5]]) if words else "#블로그, #AI요약"
+
+        return jsonify({
+            'success': True,
+            'data': {
+                'topic': topic,
+                'target_audience': target_audience,
+                'key_message': key_message,
+                'keywords': keywords,
+            },
+            'video_id': video_id,
+            'default_lang': default_lang,
+        })
+
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+def _extract_json(text: str):
+    try:
+        start = text.find('{')
+        end = text.rfind('}')
+        if start != -1 and end != -1 and end > start:
+            import json as _json
+            return _json.loads(text[start:end + 1])
+    except Exception:
+        pass
+    return None
 
  

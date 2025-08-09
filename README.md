@@ -12,7 +12,11 @@
 - **블로그 기능**: 게시글 작성, 카테고리, 태그, 댓글 시스템
 - **AI 작성기**: Gemini API를 활용한 자동 블로그 글 생성 (마크다운 지원)
 - **AI 히스토리 뷰어**: 고도화된 콘텐츠 상세보기 및 관리 기능 (마크다운 렌더링)
+- **유튜브 링크 자동 입력(1단계)**: `/blog/ai-writer`에서 유튜브 URL을 넣으면 1단계(주제/타겟/핵심메시지/키워드)를 자동 채움
+- **유튜브 → GIF(4단계 선택)**: 유튜브 링크와 시작 시각(예: 00:05)을 입력하면 해당 5초 구간을 720p로 변환해 GIF 생성 후 본문 맨 위에 자동 삽입
 - **정기결제 시스템**: 포트원 V2 + 토스페이먼츠 정기결제 (빌링키 기반 구독, 플랜 업그레이드 지원)
+- **크래딧 시스템**: 회원별 크래딧 잔액/거래내역 관리, 회원가입 기본 크래딧 지급, 관리자 크래딧 지급 기능
+  - 블로그 AI 생성/재생성 시 1 크래딧 차감, 네비게이션/AI 작성기 화면에서 실시간 잔여 크래딧 표시
 - **검색 기능**: 전체 텍스트 검색 지원
 - **관리자 기능**: 컨텐츠 관리 및 사용자 관리
 - **SEO 최적화**: 검색 엔진 최적화를 위한 메타 태그
@@ -25,6 +29,7 @@
 - **Migration**: Flask-Migrate
 - **AI Engine**: Google Gemini API
 - **Payment**: 포트원 V2 + 토스페이먼츠
+- **Credits**: 사용자 크래딧(잔액/거래내역) + 전역 설정(가입 기본 크래딧)
 - **Markdown**: Python-Markdown 3.5.1, Bleach, Pygments
 - **Frontend**: TailwindCSS 4, Font Awesome 6, 포트원 V2 SDK
 - **Font**: Pretendard Variable
@@ -130,21 +135,54 @@ python init_payments.py
 flask db init
 flask db migrate -m "Initial migration"
 flask db upgrade
+ 
+# 크래딧 시스템 추가 후 마이그레이션 (기존 DB 사용 시)
+flask db migrate -m "Add user.credits, credit_transactions, system_settings"
+flask db upgrade
 ```
 
 ### 7. 애플리케이션 실행
 
 ```bash
-python app.py
+python app.py  # 리로드 비활성화 상태로 실행됨
 ```
 
 또는
 
 ```bash
-flask run
+# 개발 중에도 자동 리로드/템플릿 자동갱신이 비활성화되도록 구성되어 있습니다.
+flask run --no-reload
 ```
 
 애플리케이션이 `http://localhost:5000`에서 실행됩니다.
+
+#### 리로드 관련 동작
+- 코드/파일 구조/템플릿 변경 시 자동 리로드가 발생하지 않도록 전역으로 설정되었습니다.
+- 관련 설정: `config.py`의 `TEMPLATES_AUTO_RELOAD=False`, `app/__init__.py`의 `app.jinja_env.auto_reload=False`, `app.run(..., use_reloader=False)`, `run_aws.py`의 운영모드 실행.
+
+### 8. 유튜브 링크 자동 입력 사용법
+
+- 경로: `http://localhost:5000/blog/ai-writer`
+- 상단의 "유튜브 링크로 1단계 자동 입력" 영역에 유튜브 URL을 입력 후 자동 입력 버튼 클릭
+- 내부적으로 `/blog/ai-writer/api/autofill-from-youtube` API가 RapidAPI `youtube-data16`로 제목/채널 등 메타를 조회해 초안을 생성합니다.
+- 환경변수 `RAPIDAPI_KEY`가 설정되어 있으면 사용됩니다. 없을 때도 제한적으로 동작하지만, 키 설정을 권장합니다.
+
+### 9. FFmpeg 설치(유튜브 → GIF 기능용)
+- Windows: `winget install Gyan.FFmpeg` 또는 `https://www.gyan.dev/ffmpeg/builds/` 에서 ffmpeg 다운로드 후 PATH 등록
+- macOS: `brew install ffmpeg`
+- Linux: 배포판 패키지 관리자 사용 (예: Ubuntu `sudo apt-get install -y ffmpeg`)
+
+#### 환경변수(.env) 추가
+```
+# RapidAPI - YouTube 720p 영상 다운로드 API 키
+RAPIDAPI_KEY_VIDEO_DOWN=your-rapidapi-key
+```
+
+#### 유튜브 → GIF 문제 해결 팁 (Windows)
+- 반드시 `moviepy`, `imageio-ffmpeg`, `Pillow`가 설치되어 있어야 합니다. `pip install -r requirements.txt`로 설치하세요.
+- 시스템에 FFmpeg가 설치되어 있지 않아도 `imageio-ffmpeg`가 내장 바이너리를 사용하도록 코드에서 자동 설정하지만, PATH에 FFmpeg를 추가해두면 더 안정적입니다.
+- 방화벽/프록시로 인해 유튜브 원본 영상 다운로드가 차단되면 GIF 생성이 실패합니다. 이 경우 네트워크 정책을 확인하거나 다른 네트워크에서 시도하세요.
+- `.env`에 `RAPIDAPI_KEY_VIDEO_DOWN`이 누락되면 720p URL을 얻지 못해 기능이 동작하지 않습니다.
 
 ## 🤖 AI 작성기 사용법
 
@@ -266,6 +304,12 @@ alzal_blog/
 - **카드 호버 효과**: 부드러운 애니메이션과 그림자 효과
 - **반응형 그리드**: 모든 화면 크기에 맞는 레이아웃
 - **타이포그래피**: Pretendard 폰트로 한글 가독성 최적화
+ - **AI 작성기 진행표시 개편**: 수직 리스트 형태에서 수평 스텝퍼(UI Stepper)로 변경하여 현재 단계/완료 단계를 직관적으로 표시 (원형 단계 + 진행 바)
+
+### 유튜브 → GIF(4단계)
+- 입력: 유튜브 링크, 시작 시각(예: 00:05 또는 00:00:05)
+- 동작: 시작 시각부터 5초 구간을 720p로 추출하여 GIF 변환, 생성된 블로그 글 상단에 자동 삽입
+- 의존성: moviepy, imageio-ffmpeg, FFmpeg(시스템 설치 필요)
 
 ## 🔐 보안 기능
 

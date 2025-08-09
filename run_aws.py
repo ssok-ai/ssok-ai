@@ -18,8 +18,8 @@ def main():
     # AWS RDS 환경변수 설정
     os.environ.update({
         'FLASK_APP': 'app.py',
-        'FLASK_ENV': 'development',
-        'FLASK_DEBUG': 'True',
+        'FLASK_ENV': 'production',
+        'FLASK_DEBUG': 'False',
         'DB_HOST': 'alzalai.ct8eam2egaqr.ap-northeast-2.rds.amazonaws.com',
         'DB_PORT': '3306',
         'DB_NAME': 'alzal_blog',
@@ -58,8 +58,15 @@ def main():
     except Exception as e:
         print(f"⚠️ Gemini API 설정 실패: {e}")
 
-    # Flask 애플리케이션 생성 및 실행
-    app = create_app('development')
+    # Flask 애플리케이션 생성 및 실행 (리로더 비활성화를 위해 운영설정 사용)
+    app = create_app('production')
+
+    # 템플릿 자동 리로드 비활성화
+    try:
+        app.config['TEMPLATES_AUTO_RELOAD'] = False
+        app.jinja_env.auto_reload = False
+    except Exception:
+        pass
     
     # AI 생성기에 앱 인스턴스 설정
     set_app_instance(app)
@@ -68,7 +75,8 @@ def main():
         app.run(
             host='0.0.0.0',
             port=5000,
-            debug=True,
+            debug=False,
+            use_reloader=False,
             threaded=True
         )
     except KeyboardInterrupt:
