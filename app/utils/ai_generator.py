@@ -1101,11 +1101,17 @@ IMPORTANT REQUIREMENTS:
             str: 생성된 GIF의 정적 URL (실패 시 빈 문자열)
         """
         try:
-            # ffmpeg 경로 설정 (imageio-ffmpeg 제공 바이너리 사용)
+            # ffmpeg 경로 설정 (시스템 ffmpeg 우선, 없으면 imageio-ffmpeg)
             try:
                 import imageio_ffmpeg
+                import shutil
                 ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
-                print(f"FFmpeg 경로: {ffmpeg_exe} (exists={os.path.exists(ffmpeg_exe)})")
+                system_ffmpeg = shutil.which('ffmpeg')
+                if system_ffmpeg and os.path.exists(system_ffmpeg):
+                    ffmpeg_exe = system_ffmpeg
+                    print(f"FFmpeg(시스템) 경로: {ffmpeg_exe} (exists=True)")
+                else:
+                    print(f"FFmpeg(imageio) 경로: {ffmpeg_exe} (exists={os.path.exists(ffmpeg_exe)})")
                 try:
                     from moviepy.config import change_settings
                     change_settings({"FFMPEG_BINARY": ffmpeg_exe})
@@ -1130,7 +1136,7 @@ IMPORTANT REQUIREMENTS:
                     pass
             if not video_url:
                 print("720p 영상 URL을 찾지 못했습니다")
-                return ''
+                # yt-dlp로도 시도 가능하므로 여기서 바로 return하지 않음
 
             start_seconds = self._parse_hhmmss_to_seconds(start_at)
             print(f"시작 시각 파싱 결과: {start_seconds}s", flush=True)
@@ -1147,7 +1153,110 @@ IMPORTANT REQUIREMENTS:
             os.makedirs(save_dir, exist_ok=True)
             gif_path = os.path.join(save_dir, filename)
 
-            # 0) 원격 입력에서 직접 5초 컷 시도 (전체 파일 다운로드 없이)
+            # A) yt-dlp 경로: 720p 이하 영상+오디오를 로컬로 병합 다운로드 후 트림/팔레트 GIF 생성
+            try:
+                print("yt-dlp 경로 시도", flush=True)
+                import yt_dlp  # type: ignore
+                import tempfile
+                ydl_tmp_dir = tempfile.mkdtemp(prefix='ytgif_')
+                youtube_watch_url = f"https://www.youtube.com/watch?v={video_id}"
+                ydl_opts = {
+                    'format': 'bv*[height<=720]+ba/b[height<=720]',
+                    'outtmpl': os.path.join(ydl_tmp_dir, '%(id)s.%(ext)s'),
+                    'merge_output_format': 'mp4',
+                    'quiet': True,
+                    'noprogress': True,
+                    'retries': 2,
+                }
+                dl_local_path = ''
+                with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                    info = ydl.extract_info(youtube_watch_url, download=True)
+                    candidate = ydl.prepare_filename(info)
+                    # mp4로 병합되었는지 확인, 아니면 확장자 대체 탐색
+                    base, ext = os.path.splitext(candidate)
+                    for ext_try in ['.mp4', '.mkv', '.webm']:
+                        p = base + ext_try
+                        if os.path.exists(p) and os.path.getsize(p) > 0:
+                            dl_local_path = p
+                            break
+                if dl_local_path:
+                    print(f"yt-dlp 다운로드 완료: {dl_local_path} (size={os.path.getsize(dl_local_path)} bytes)")
+                    # ffmpeg 트림+팔레트로 GIF 생성
+                    import subprocess
+                    trimmed_mp4 = dl_local_path.replace(ext if 'ext' in locals() else '.mp4', '_trim.mp4')
+                    palette_png = dl_local_path.replace(ext if 'ext' in locals() else '.mp4', '_palette.png')
+
+                    def run_cmd_local(args, label):
+                        t0 = time.time()
+                        try:
+                            p = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True)
+                            elapsed = time.time() - t0
+                            err_tail = (p.stderr.decode(errors='ignore')[-240:] if p.stderr else '').strip()
+                            print(f"ffmpeg(local) {label} OK in {elapsed:.2f}s | stderr_tail=\n{err_tail}")
+                            return True
+                        except Exception as sub_err:
+                            elapsed = time.time() - t0
+                            err_tail = ''
+                            try:
+                                err_tail = sub_err.stderr.decode(errors='ignore')[-240:].strip()  # type: ignore
+                            except Exception:
+                                pass
+                            print(f"ffmpeg(local) {label} FAIL in {elapsed:.2f}s -> {repr(sub_err)} | stderr_tail=\n{err_tail}")
+                            return False
+
+                    ok_trim = run_cmd_local([
+                        ffmpeg_exe, '-y', '-ss', str(start_seconds), '-i', dl_local_path, '-t', '5',
+                        '-an', '-vf', 'fps=12,scale=-2:480:flags=lanczos', '-pix_fmt', 'yuv420p',
+                        trimmed_mp4
+                    ], label='trim_local')
+
+                    if ok_trim and os.path.exists(trimmed_mp4) and os.path.getsize(trimmed_mp4) > 0:
+                        ok_pal = run_cmd_local([
+                            ffmpeg_exe, '-y', '-i', trimmed_mp4, '-vf', 'fps=12,scale=-2:480:flags=lanczos,palettegen', palette_png
+                        ], label='palettegen_local')
+                        if ok_pal and os.path.exists(palette_png) and os.path.getsize(palette_png) > 0:
+                            try:
+                                os.makedirs(os.path.dirname(gif_path), exist_ok=True)
+                            except Exception as mkd_err:
+                                print(f"GIF 저장 디렉토리 생성 실패: {mkd_err}")
+                                ok_pal = False
+                            if ok_pal:
+                                ok_use = run_cmd_local([
+                                    ffmpeg_exe, '-y', '-i', trimmed_mp4, '-i', palette_png,
+                                    '-lavfi', 'fps=12,scale=-2:480:flags=lanczos[x];[x][1:v]paletteuse=new=1',
+                                    '-gifflags', '+transdiff', gif_path
+                                ], label='paletteuse_local')
+                                if ok_use and os.path.exists(gif_path) and os.path.getsize(gif_path) > 0:
+                                    print(f"GIF 저장 완료(yt-dlp 경로): {gif_path} (size={os.path.getsize(gif_path)} bytes)")
+                                    # 정리
+                                    try:
+                                        if os.path.exists(trimmed_mp4):
+                                            os.unlink(trimmed_mp4)
+                                        if os.path.exists(palette_png):
+                                            os.unlink(palette_png)
+                                    except Exception:
+                                        pass
+                                    total_elapsed = time.time() - overall_t0
+                                    print(f"GIF 전체 소요시간(yt-dlp 경로): {total_elapsed:.2f}s")
+                                    return f"/static/generated_images/{filename}"
+
+                # 정리: 원본 다운로드 파일 제거
+                try:
+                    for f in os.listdir(ydl_tmp_dir):
+                        fp = os.path.join(ydl_tmp_dir, f)
+                        try:
+                            os.unlink(fp)
+                        except Exception:
+                            pass
+                    os.rmdir(ydl_tmp_dir)
+                except Exception:
+                    pass
+            except ImportError:
+                print("yt-dlp 미설치: pip install yt-dlp 로 설치 가능")
+            except Exception as yerr:
+                print(f"yt-dlp 경로 실패: {repr(yerr)}")
+
+            # B) 원격 입력에서 직접 5초 컷 시도 (전체 파일 다운로드 없이)
             try:
                 import subprocess
                 trimmed_mp4_remote = os.path.join(save_dir, f"gif_{task_id[:8]}_{timestamp}_trim.mp4")
@@ -1615,13 +1724,13 @@ IMPORTANT REQUIREMENTS:
 
     def _get_medical_disclaimer(self):
         """
-        의료법 준수 문구
+        의료법 가이드라인 기반 안내 문구 (2025)
         Returns:
-            str: 의료법 준수 문구 HTML
+            str: 안내 문구 HTML
         """
         return """
 <div style="background: #f3f4f6; padding: 1rem; border-radius: 8px; font-size: 0.875rem; color: #6b7280; margin-top: 2rem;">
-    <strong>※ 의료법 준수 안내:</strong> 본 글은 일반적인 정보 제공 목적으로 작성되었으며, 개인의 상태에 따라 적용 방법이 다를 수 있습니다. 정확한 진단과 치료를 위해서는 반드시 전문의와 상담하시기 바랍니다.
+    <strong>※ 법적 안내:</strong> 본 서비스의 AI는 2025년 의료법 가이드라인 및 공개 자료를 기반으로 학습·튜닝되어 콘텐츠를 생성합니다. 다만 법령 개정, 기관별 해석 및 심의 기준에 따라 결과물의 적합성은 달라질 수 있어 100% 적합성을 보장하지 않습니다. 의료광고 사전심의 대상인 경우 관련 절차를 준수하시고, 최종 게재 전 내부 검토 및 전문가 자문을 권장합니다. 본 글은 일반적인 정보 제공 목적이며, 개인의 상태에 따라 적용 방법이 다를 수 있습니다. 정확한 진단과 치료는 반드시 전문의와 상담하시기 바랍니다.
 </div>"""
 
 # 전역 인스턴스
