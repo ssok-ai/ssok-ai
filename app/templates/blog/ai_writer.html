@@ -704,10 +704,15 @@
                                             <span class="text-gray-400">:</span>
                                             <input type="number" min="0" max="59" value="5" class="form-input w-16 text-center gif-s" placeholder="초">
                                         </div>
-                                        <button type="button" id="addGifStartBtn" class="ml-2 px-3 py-2 bg-gray-100 text-gray-700 rounded hover:bg-gray-200" title="시각 추가">
-                                            <i class="fas fa-plus"></i>
-                                        </button>
+                                         <button type="button" class="ml-2 px-3 py-2 text-red-600 hover:text-red-700 remove-gif-start" title="삭제">
+                                             <i class="fas fa-minus"></i>
+                                         </button>
                                     </div>
+                                </div>
+                                <div class="mt-2">
+                                    <button type="button" id="addGifStartBtn" class="w-full flex justify-center px-3 py-2 bg-gray-100 text-gray-700 rounded hover:bg-gray-200" title="시각 추가">
+                                        <i class="fas fa-plus"></i>
+                                    </button>
                                 </div>
                                 <p class="text-xs text-gray-500 mt-1">엔터키로 추가 가능. 여러 개 입력하면 순서대로 여러 GIF를 생성합니다.</p>
                             </div>

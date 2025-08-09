@@ -443,8 +443,8 @@ def autofill_from_youtube():
             transcript = transcript[:8000]
 
         instruction = (
-            "아래 유튜브 자막 내용을 바탕으로 블로그 글 작성 1단계 입력값을 한국어로 만들어줘. "
-            "JSON만 반환해. 키는 topic(30~60자), target_audience(짧게), key_message(1~2문장), keywords(최대 5개 해시태그를 쉼표로 구분, #포함)."
+            "아래 유튜브 자막 내용을 바탕으로 블로그 글 작성 1단계 입력값을 매우 상세하게 한국어로 만들어줘. "
+            "JSON만 반환해. 키는 topic, target_audience, key_message(자막 내용 바탕으로 보고서 작성하듯 자세히 설명), keywords(최대 5개 해시태그를 쉼표로 구분, #포함)."
         )
 
         prompt = f"""{instruction}
