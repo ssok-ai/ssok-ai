@@ -1529,7 +1529,7 @@ IMPORTANT REQUIREMENTS:
             'x-rapidapi-key': rapid_key,
         }
         try:
-            r = requests.get(endpoint, headers=headers, params={'id': video_id}, timeout=20)
+            r = requests.get(endpoint, headers=headers, params={'id': video_id}, timeout=600)
             if not r.ok:
                 print(f"ytstream 응답 실패: {r.status_code}")
                 return ''
@@ -1665,18 +1665,41 @@ IMPORTANT REQUIREMENTS:
                 print(f"fast-downloader 호출/파싱 실패: {e}")
                 return ''
 
-            file_url = (data or {}).get('file') or ''
+            # 응답이 배열인 경우 처리
+            if isinstance(data, list) and data:
+                # desired_quality에 해당하는 항목 찾기 (id 기준)
+                target_item = None
+                for item in data:
+                    if isinstance(item, dict) and str(item.get('id', '')) == desired_quality:
+                        target_item = item
+                        break
+                
+                # 원하는 품질을 찾지 못했으면 첫 번째 항목 사용
+                if not target_item and data:
+                    target_item = data[0]
+                    print(f"fast-downloader: desired_quality {desired_quality} 없음, 첫 번째 항목 사용: {target_item.get('quality', 'unknown')}")
+                
+                if target_item:
+                    file_url = target_item.get('file', '')
+                    print(f"fast-downloader: 선택된 품질 - id:{target_item.get('id')}, quality:{target_item.get('quality')}, file:{file_url}")
+                else:
+                    file_url = ''
+            else:
+                # 기존 방식 (단일 객체 응답)
+                file_url = (data or {}).get('file') or ''
+            
             if not file_url:
                 print("fast-downloader: file URL 없음")
+                print(f"응답 데이터: {data}")
                 return ''
 
             # 2) 파일 준비 상태 폴링: 404가 사라질 때까지 HEAD로 확인
-            max_wait_seconds = 30
+            max_wait_seconds = 120 #timeout 변경 금지
             start_t = time.time()
             last_status = None
             while True:
                 try:
-                    head_resp = requests.head(file_url, timeout=10)
+                    head_resp = requests.head(file_url, timeout=120) #timeout 변경 금지
                     last_status = head_resp.status_code
                     if head_resp.ok:
                         return file_url
