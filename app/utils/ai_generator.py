@@ -1183,9 +1183,20 @@ IMPORTANT REQUIREMENTS:
                         return False
 
                 print("원격 입력으로 5초 컷 시도(ffmpeg)", flush=True)
+                # 일부 환경(AWS 등)에서 googlevideo 403 방지를 위해 헤더 강화
+                common_header_lines = (
+                    "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36\r\n"
+                    "Accept: */*\r\n"
+                    "Accept-Language: en-US,en;q=0.9,ko;q=0.8\r\n"
+                    "Referer: https://www.youtube.com/\r\n"
+                    "Origin: https://www.youtube.com\r\n"
+                    "Connection: keep-alive\r\n"
+                )
                 ok_trim = run_cmd_remote([
                     ffmpeg_exe, '-y',
                     '-user_agent', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+                    '-headers', common_header_lines,
                     '-ss', str(start_seconds), '-i', video_url, '-t', '5',
                     '-an', '-vf', 'fps=12,scale=-2:480:flags=lanczos', '-pix_fmt', 'yuv420p',
                     trimmed_mp4_remote
@@ -1242,11 +1253,20 @@ IMPORTANT REQUIREMENTS:
                 try:
                     dl_t0 = time.time()
                     total_bytes = 0
-                    with requests.get(video_url, stream=True, timeout=60, headers={
-                        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
-                                      'AppleWebKit/537.36 (KHTML, like Gecko) '
-                                      'Chrome/120.0.0.0 Safari/537.36'
-                    }) as resp:
+                    with requests.get(
+                        video_url,
+                        stream=True,
+                        timeout=60,
+                        headers={
+                            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+                            'Accept': '*/*',
+                            'Accept-Language': 'en-US,en;q=0.9,ko;q=0.8',
+                            'Referer': 'https://www.youtube.com/',
+                            'Origin': 'https://www.youtube.com',
+                            'Connection': 'keep-alive',
+                            'Range': 'bytes=0-',
+                        }
+                    ) as resp:
                         resp.raise_for_status()
                         try:
                             cl = resp.headers.get('Content-Length')
@@ -1480,7 +1500,8 @@ IMPORTANT REQUIREMENTS:
             return ''
 
         # 후보 리스트 수집
-        candidates = []
+        candidates_720 = []
+        # 720p 정확 매칭
         def push_if_720(obj):
             if not isinstance(obj, dict):
                 return
@@ -1490,7 +1511,7 @@ IMPORTANT REQUIREMENTS:
             if not url:
                 return
             if '720p' in q or h == 720 or ('=720' in q):
-                candidates.append(url)
+                candidates_720.append(url)
 
         # 흔한 필드 구조 탐색
         for key in ['adaptiveFormats', 'formats', 'streamingData', 'videos', 'data', 'links']:
@@ -1507,7 +1528,7 @@ IMPORTANT REQUIREMENTS:
                             push_if_720(item)
 
         # 최후: 전체 dict를 DFS하며 qualityLabel == 720p 탐색
-        if not candidates:
+        if not candidates_720:
             stack = [data]
             while stack:
                 cur = stack.pop()
@@ -1519,7 +1540,56 @@ IMPORTANT REQUIREMENTS:
                     for v in cur:
                         stack.append(v)
 
-        return candidates[0] if candidates else ''
+        if candidates_720:
+            return candidates_720[0]
+
+        # 720 불가 시 ≤720 중 최상 화질(480/360 등) 폴백
+        def extract_height(obj):
+            if not isinstance(obj, dict):
+                return None
+            h = obj.get('height')
+            if isinstance(h, int):
+                return h
+            ql = obj.get('qualityLabel') or obj.get('quality') or ''
+            m = re.search(r'(\d{3,4})p', str(ql))
+            if m:
+                try:
+                    return int(m.group(1))
+                except Exception:
+                    return None
+            return None
+
+        fallback = []  # (height, url)
+
+        def push_if_le_720(obj):
+            url = None
+            if isinstance(obj, dict):
+                url = obj.get('url') or obj.get('signedUrl') or obj.get('download_url')
+            if not url:
+                return
+            h = extract_height(obj)
+            if h is not None and h <= 720:
+                fallback.append((h, url))
+
+        stack = [data]
+        while stack:
+            cur = stack.pop()
+            if isinstance(cur, dict):
+                push_if_le_720(cur)
+                for v in cur.values():
+                    stack.append(v)
+            elif isinstance(cur, list):
+                for v in cur:
+                    stack.append(v)
+
+        if fallback:
+            # 높이 기준 내림차순으로 최상 화질 선택
+            fallback.sort(key=lambda x: x[0], reverse=True)
+            chosen_h, chosen_url = fallback[0]
+            print(f"ytstream 720p 미탐지, {chosen_h}p로 폴백", flush=True)
+            return chosen_url
+
+        return ''
 
     def _generate_image_filename(self, task_id, image_index):
         """
