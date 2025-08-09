@@ -1524,6 +1524,21 @@ IMPORTANT REQUIREMENTS:
             'x-rapidapi-host': 'ytstream-download-youtube-videos.p.rapidapi.com',
             'x-rapidapi-key': rapid_key,
         }
+        # EC2 퍼블릭 IP를 전달하여 IP 바운드 링크 발급 이슈 완화 (RapidAPI 일부 제공자 호환)
+        try:
+            public_ip = None
+            try:
+                public_ip = requests.get('https://api.ipify.org', timeout=2).text.strip()
+            except Exception:
+                try:
+                    public_ip = requests.get('http://checkip.amazonaws.com', timeout=2).text.strip()
+                except Exception:
+                    public_ip = None
+            if public_ip and re.match(r"^\d+\.\d+\.\d+\.\d+$", public_ip):
+                headers['X-Forwarded-For'] = public_ip
+                headers['X-RapidAPI-Forwarded-For'] = public_ip
+        except Exception:
+            pass
         try:
             r = requests.get(endpoint, headers=headers, params={'id': video_id}, timeout=20)
             if not r.ok:
@@ -1533,6 +1548,18 @@ IMPORTANT REQUIREMENTS:
         except Exception as e:
             print(f"ytstream 호출/파싱 실패: {e}")
             return ''
+
+        # 링크가 짧으면 만료 가능성이 높으니 가능한 다른 후보도 고려하도록 로그 남김
+        try:
+            url_preview = ''
+            for k in ['url', 'signedUrl', 'download_url']:
+                if isinstance(data, dict) and k in data and isinstance(data[k], str):
+                    url_preview = data[k][:120]
+                    break
+            if url_preview:
+                print(f"ytstream preview: {url_preview}...")
+        except Exception:
+            pass
 
         # 후보 리스트 수집
         candidates_720 = []
