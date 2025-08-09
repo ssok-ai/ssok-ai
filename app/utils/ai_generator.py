@@ -1126,9 +1126,13 @@ IMPORTANT REQUIREMENTS:
                 print("YouTube ID 추출 실패")
                 return ''
 
-            print("ytstream 720p URL 조회 시작", flush=True)
-            video_url = self._fetch_youtube_720p_url(video_id)
-            print(f"ytstream 720p URL 조회 결과: {'OK' if video_url else 'FAIL'}", flush=True)
+            print("RapidAPI(fast-downloader) 영상 URL 조회 시작", flush=True)
+            video_url = self._fetch_youtube_fastdown_url(video_id)
+            print(f"fast-downloader URL 조회 결과: {'OK' if video_url else 'FAIL'}", flush=True)
+            if not video_url:
+                print("fast-downloader 실패, ytstream로 폴백 시도", flush=True)
+                video_url = self._fetch_youtube_720p_url(video_id)
+                print(f"ytstream URL 폴백 결과: {'OK' if video_url else 'FAIL'}", flush=True)
             if video_url:
                 try:
                     print(f"video_url: {video_url[:120]}...", flush=True)
@@ -1257,34 +1261,66 @@ IMPORTANT REQUIREMENTS:
                     return ''
                 import tempfile
 
-                # 원격 파일 다운로드 (필수) - requests.Session + stream=True + timeout=15s, 1MB 청크
+                # 원격 파일 다운로드 (필수)
                 with tempfile.NamedTemporaryFile(delete=False, suffix='.mp4') as tmp:
                     tmp_path = tmp.name
                 print(f"임시 파일 생성: {tmp_path}", flush=True)
                 try:
                     dl_t0 = time.time()
                     total_bytes = 0
-                    session = requests.Session()
-                    session.headers.update({
-                        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
-                    })
-                    print("HTTP 다운로드 시작(Session, stream=True, timeout=15s)", flush=True)
-                    with session.get(video_url, stream=True, timeout=15) as resp:
-                        resp.raise_for_status()
+                    def http_download_with_headers(hdrs, label):
+                        nonlocal total_bytes
+                        print(f"HTTP 다운로드 시도({label})", flush=True)
+                        with requests.get(
+                            video_url,
+                            stream=True,
+                            timeout=60,
+                            headers=hdrs
+                        ) as resp:
+                            resp.raise_for_status()
+                            try:
+                                cl = resp.headers.get('Content-Length')
+                                print(f"다운로드 응답 수신: status={resp.status_code}, content-length={cl}", flush=True)
+                            except Exception:
+                                pass
+                            with open(tmp_path, 'wb') as f:
+                                for chunk in resp.iter_content(chunk_size=1024 * 1024):
+                                    if chunk:
+                                        f.write(chunk)
+                                        total_bytes += len(chunk)
+
+                    # 1차: 강화 헤더
+                    headers_full = {
+                        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+                        'Accept': '*/*',
+                        'Accept-Language': 'en-US,en;q=0.9,ko;q=0.8',
+                        'Referer': 'https://www.youtube.com/',
+                        'Origin': 'https://www.youtube.com',
+                        'Connection': 'keep-alive',
+                        'Range': 'bytes=0-',
+                    }
+                    try:
+                        http_download_with_headers(headers_full, 'full-headers')
+                    except Exception as e1:
+                        print(f"HTTP 다운로드 실패(full-headers): {e1}")
+                        # 2차: UA만
                         try:
-                            cl = resp.headers.get('Content-Length')
-                            print(f"다운로드 응답 수신: status={resp.status_code}, content-length={cl}", flush=True)
-                        except Exception:
-                            pass
-                        with open(tmp_path, 'wb') as f:
-                            for chunk in resp.iter_content(chunk_size=1024 * 1024):
-                                if chunk:
-                                    f.write(chunk)
-                                    total_bytes += len(chunk)
+                            headers_min = {
+                                'User-Agent': headers_full['User-Agent']
+                            }
+                            http_download_with_headers(headers_min, 'ua-only')
+                        except Exception as e2:
+                            print(f"HTTP 다운로드 실패(ua-only): {e2}")
+                            # 3차: 헤더 없음
+                            try:
+                                http_download_with_headers({}, 'no-headers')
+                            except Exception as e3:
+                                print(f"HTTP 다운로드 실패(no-headers): {e3}")
+                                raise e3
                     dl_elapsed = time.time() - dl_t0
                     print(f"다운로드 완료 바이트: {total_bytes} bytes, 소요 {dl_elapsed:.2f}s", flush=True)
                 except Exception as dl_err:
-                    print(f"영상 다운로드 실패(Session): {dl_err}")
+                    print(f"영상 다운로드 실패: {dl_err}")
                     # 다운로드 실패 시 바로 중단 (원격 URL 직접 열기 시도하지 않음)
                     try:
                         if tmp_path and os.path.exists(tmp_path):
@@ -1593,6 +1629,75 @@ IMPORTANT REQUIREMENTS:
             return chosen_url
 
         return ''
+
+    def _fetch_youtube_fastdown_url(self, video_id: str, desired_quality: str = '135') -> str:
+        """
+        RapidAPI youtube-video-fast-downloader-24-7 엔드포인트로 영상 URL을 조회.
+        API 응답이 "파일 준비 중"일 수 있어 404가 없어질 때까지 짧은 폴링을 수행.
+
+        Args:
+            video_id: 유튜브 영상 ID (11자)
+            desired_quality: Fast downloader의 quality 파라미터 (예: '135' = mp4 480p 변형)
+        Returns:
+            str: 다운로드 가능한 파일 URL (실패 시 빈 문자열)
+        """
+        try:
+            rapid_key = os.environ.get('RAPIDAPI_KEY_VIDEO_DOWN', '1c78df7b15mshcc3e1c9e3cffe65p19cfa4jsn847362321ed3')
+            if not rapid_key:
+                print("RAPIDAPI_KEY_VIDEO_DOWN 미설정")
+                return ''
+
+            base = 'https://youtube-video-fast-downloader-24-7.p.rapidapi.com'
+            endpoint = f"{base}/download_video/{video_id}"
+            headers = {
+                'x-rapidapi-key': rapid_key,
+                'x-rapidapi-host': 'youtube-video-fast-downloader-24-7.p.rapidapi.com',
+            }
+
+            # 1) 메타 조회 (파일 URL 받기)
+            try:
+                r = requests.get(endpoint, headers=headers, params={'quality': desired_quality}, timeout=20)
+                if not r.ok:
+                    print(f"fast-downloader 응답 실패: {r.status_code}")
+                    return ''
+                data = r.json()
+            except Exception as e:
+                print(f"fast-downloader 호출/파싱 실패: {e}")
+                return ''
+
+            file_url = (data or {}).get('file') or ''
+            if not file_url:
+                print("fast-downloader: file URL 없음")
+                return ''
+
+            # 2) 파일 준비 상태 폴링: 404가 사라질 때까지 HEAD로 확인
+            max_wait_seconds = 30
+            start_t = time.time()
+            last_status = None
+            while True:
+                try:
+                    head_resp = requests.head(file_url, timeout=10)
+                    last_status = head_resp.status_code
+                    if head_resp.ok:
+                        return file_url
+                    if head_resp.status_code != 404:
+                        # 404 외의 상태라면 바로 반환 시도 (일부 CDN은 HEAD 차단)
+                        print(f"fast-downloader HEAD 비정상 상태: {head_resp.status_code}, URL 사용 시도")
+                        return file_url
+                except Exception as _:
+                    # 네트워크 오류는 잠시 대기 후 재시도
+                    pass
+
+                if time.time() - start_t > max_wait_seconds:
+                    print(f"fast-downloader 파일 준비 대기 타임아웃({max_wait_seconds}s), 마지막 상태={last_status}")
+                    # 그래도 URL을 반환하여 ffmpeg가 직접 접근 시도하도록 함
+                    return file_url
+
+                time.sleep(2)
+
+        except Exception as e:
+            print(f"fast-downloader URL 조회 실패: {e}")
+            return ''
 
     def _generate_image_filename(self, task_id, image_index):
         """
