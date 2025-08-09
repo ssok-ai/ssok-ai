@@ -1136,7 +1136,7 @@ IMPORTANT REQUIREMENTS:
                     pass
             if not video_url:
                 print("720p 영상 URL을 찾지 못했습니다")
-                # yt-dlp로도 시도 가능하므로 여기서 바로 return하지 않음
+                # 현재는 RapidAPI URL이 없으면 이후 단계에서 실패함 (yt-dlp 미사용 정책)
 
             start_seconds = self._parse_hhmmss_to_seconds(start_at)
             print(f"시작 시각 파싱 결과: {start_seconds}s", flush=True)
@@ -1153,111 +1153,14 @@ IMPORTANT REQUIREMENTS:
             os.makedirs(save_dir, exist_ok=True)
             gif_path = os.path.join(save_dir, filename)
 
-            # A) yt-dlp 경로: 720p 이하 영상+오디오를 로컬로 병합 다운로드 후 트림/팔레트 GIF 생성
-            try:
-                print("yt-dlp 경로 시도", flush=True)
-                import yt_dlp  # type: ignore
-                import tempfile
-                ydl_tmp_dir = tempfile.mkdtemp(prefix='ytgif_')
-                youtube_watch_url = f"https://www.youtube.com/watch?v={video_id}"
-                ydl_opts = {
-                    'format': 'bv*[height<=720]+ba/b[height<=720]',
-                    'outtmpl': os.path.join(ydl_tmp_dir, '%(id)s.%(ext)s'),
-                    'merge_output_format': 'mp4',
-                    'quiet': True,
-                    'noprogress': True,
-                    'retries': 2,
-                }
-                dl_local_path = ''
-                with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-                    info = ydl.extract_info(youtube_watch_url, download=True)
-                    candidate = ydl.prepare_filename(info)
-                    # mp4로 병합되었는지 확인, 아니면 확장자 대체 탐색
-                    base, ext = os.path.splitext(candidate)
-                    for ext_try in ['.mp4', '.mkv', '.webm']:
-                        p = base + ext_try
-                        if os.path.exists(p) and os.path.getsize(p) > 0:
-                            dl_local_path = p
-                            break
-                if dl_local_path:
-                    print(f"yt-dlp 다운로드 완료: {dl_local_path} (size={os.path.getsize(dl_local_path)} bytes)")
-                    # ffmpeg 트림+팔레트로 GIF 생성
-                    import subprocess
-                    trimmed_mp4 = dl_local_path.replace(ext if 'ext' in locals() else '.mp4', '_trim.mp4')
-                    palette_png = dl_local_path.replace(ext if 'ext' in locals() else '.mp4', '_palette.png')
-
-                    def run_cmd_local(args, label):
-                        t0 = time.time()
-                        try:
-                            p = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True)
-                            elapsed = time.time() - t0
-                            err_tail = (p.stderr.decode(errors='ignore')[-240:] if p.stderr else '').strip()
-                            print(f"ffmpeg(local) {label} OK in {elapsed:.2f}s | stderr_tail=\n{err_tail}")
-                            return True
-                        except Exception as sub_err:
-                            elapsed = time.time() - t0
-                            err_tail = ''
-                            try:
-                                err_tail = sub_err.stderr.decode(errors='ignore')[-240:].strip()  # type: ignore
-                            except Exception:
-                                pass
-                            print(f"ffmpeg(local) {label} FAIL in {elapsed:.2f}s -> {repr(sub_err)} | stderr_tail=\n{err_tail}")
-                            return False
-
-                    ok_trim = run_cmd_local([
-                        ffmpeg_exe, '-y', '-ss', str(start_seconds), '-i', dl_local_path, '-t', '5',
-                        '-an', '-vf', 'fps=12,scale=-2:480:flags=lanczos', '-pix_fmt', 'yuv420p',
-                        trimmed_mp4
-                    ], label='trim_local')
-
-                    if ok_trim and os.path.exists(trimmed_mp4) and os.path.getsize(trimmed_mp4) > 0:
-                        ok_pal = run_cmd_local([
-                            ffmpeg_exe, '-y', '-i', trimmed_mp4, '-vf', 'fps=12,scale=-2:480:flags=lanczos,palettegen', palette_png
-                        ], label='palettegen_local')
-                        if ok_pal and os.path.exists(palette_png) and os.path.getsize(palette_png) > 0:
-                            try:
-                                os.makedirs(os.path.dirname(gif_path), exist_ok=True)
-                            except Exception as mkd_err:
-                                print(f"GIF 저장 디렉토리 생성 실패: {mkd_err}")
-                                ok_pal = False
-                            if ok_pal:
-                                ok_use = run_cmd_local([
-                                    ffmpeg_exe, '-y', '-i', trimmed_mp4, '-i', palette_png,
-                                    '-lavfi', 'fps=12,scale=-2:480:flags=lanczos[x];[x][1:v]paletteuse=new=1',
-                                    '-gifflags', '+transdiff', gif_path
-                                ], label='paletteuse_local')
-                                if ok_use and os.path.exists(gif_path) and os.path.getsize(gif_path) > 0:
-                                    print(f"GIF 저장 완료(yt-dlp 경로): {gif_path} (size={os.path.getsize(gif_path)} bytes)")
-                                    # 정리
-                                    try:
-                                        if os.path.exists(trimmed_mp4):
-                                            os.unlink(trimmed_mp4)
-                                        if os.path.exists(palette_png):
-                                            os.unlink(palette_png)
-                                    except Exception:
-                                        pass
-                                    total_elapsed = time.time() - overall_t0
-                                    print(f"GIF 전체 소요시간(yt-dlp 경로): {total_elapsed:.2f}s")
-                                    return f"/static/generated_images/{filename}"
-
-                # 정리: 원본 다운로드 파일 제거
-                try:
-                    for f in os.listdir(ydl_tmp_dir):
-                        fp = os.path.join(ydl_tmp_dir, f)
-                        try:
-                            os.unlink(fp)
-                        except Exception:
-                            pass
-                    os.rmdir(ydl_tmp_dir)
-                except Exception:
-                    pass
-            except ImportError:
-                print("yt-dlp 미설치: pip install yt-dlp 로 설치 가능")
-            except Exception as yerr:
-                print(f"yt-dlp 경로 실패: {repr(yerr)}")
+            # A) yt-dlp 경로 제거됨: 정책상 yt-dlp 미사용
+            print("yt-dlp 경로 비활성화됨(정책)", flush=True)
 
             # B) 원격 입력에서 직접 5초 컷 시도 (전체 파일 다운로드 없이)
             try:
+                if not video_url:
+                    print("remote 컷 스킵: video_url 없음", flush=True)
+                    raise Exception("skip_remote_cut_no_url")
                 import subprocess
                 trimmed_mp4_remote = os.path.join(save_dir, f"gif_{task_id[:8]}_{timestamp}_trim.mp4")
                 palette_png_remote = os.path.join(save_dir, f"gif_{task_id[:8]}_{timestamp}_palette.png")
@@ -1327,6 +1230,9 @@ IMPORTANT REQUIREMENTS:
             # 원격 URL을 임시 MP4로 저장 후 처리 (ffmpeg 필요) - 다운로드 성공시에만 진행
             tmp_path = None
             try:
+                if not video_url:
+                    print("다운로드 스킵: video_url 없음", flush=True)
+                    return ''
                 import tempfile
 
                 # 원격 파일 다운로드 (필수)
