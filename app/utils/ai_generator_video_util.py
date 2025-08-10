@@ -6,8 +6,8 @@ import base64
 import logging
 from typing import Optional, Tuple
 
-from moviepy.editor import VideoFileClip
-from moviepy.editor import ImageClip
+from moviepy import VideoFileClip
+from moviepy import ImageClip
 
 try:
     # google-genai >= 0.6.0
