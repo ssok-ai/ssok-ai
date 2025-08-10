@@ -13,6 +13,7 @@ from google.genai import types as genai_types
 import html
 from werkzeug.utils import secure_filename
 from app.utils.ai_generator_video_util import generate_gif_from_image_with_veo
+import time
 
 # Blueprint 생성
 bp = Blueprint('ai_writer', __name__, url_prefix='/blog/ai-writer')
@@ -502,7 +503,7 @@ def gif_from_image(content_id):
         if not image_url:
             return jsonify({'success': False, 'error': 'image_url이 필요합니다.'}), 400
 
-        # 영상 생성 후 GIF 변환 및 경로 반환
+        # 영상 생성 후 GIF 변환 및 경로 반환 (시간이 오래 걸리는 작업)
         print(f"[gif-from-image] calling util: url={image_url} prompt?={bool(custom_prompt)}")
         gif_web_path = generate_gif_from_image_with_veo(
             image_url,
@@ -515,39 +516,89 @@ def gif_from_image(content_id):
         )
         print(f"[gif-from-image] generated gif: {gif_web_path}")
 
-        # DB에 images 배열로 추가
-        current_images = content.images or []
-        print(f"[gif-from-image] BEFORE - current images count: {len(current_images)}")
-        print(f"[gif-from-image] BEFORE - current images: {current_images}")
-        current_images.append(gif_web_path)
-        content.images = current_images
-        print(f"[gif-from-image] AFTER - new images count: {len(current_images)}")
-        print(f"[gif-from-image] AFTER - new images: {current_images}")
-        
-        # SQLAlchemy에서 JSON 필드 변경을 감지하도록 명시적으로 표시
+        # GIF 생성 완료 후 DB에서 최신 상태를 다시 읽어와서 병합 저장
         from sqlalchemy.orm.attributes import flag_modified
-        flag_modified(content, 'images')
-
-        # 크레딧 차감 (0.5 크레딧)
-        user.credits = (user.credits or 0) - 0.5
-        tx = CreditTransaction(
-            user_id=user.id,
-            amount=-0.5,
-            reason='usage',
-            details={'feature': 'gif_generation', 'content_id': content.id, 'image_url': image_url}
-        )
-        db.session.add(tx)
+        import uuid
+        request_id = str(uuid.uuid4())[:8]
+        print(f"[gif-from-image][{request_id}] Starting DB update for gif: {gif_web_path}")
         
-        db.session.commit()
-        print(f"[gif-from-image] DB committed, final content.images: {content.images}")
-        print(f"[gif-from-image] Credit deducted: 0.5, user remaining credits: {user.credits}")
+        max_retries = 10
+        remaining_credits = None
+        last_err = None
+        
+        for attempt in range(max_retries):
+            try:
+                print(f"[gif-from-image][{request_id}] Attempt {attempt + 1}/{max_retries}")
+                
+                # 새로운 트랜잭션 시작
+                db.session.begin()
+                
+                # 행 잠금으로 최신 콘텐츠 재조회
+                locked_content = (
+                    AIGeneratedContent.query.filter_by(
+                        id=content_id,
+                        user_id=current_user.id
+                    ).with_for_update().first_or_404()
+                )
+                
+                print(f"[gif-from-image][{request_id}] BEFORE merge - current images: {locked_content.images}")
+                
+                # 최신 images 상태에서 병합 (중복 방지)
+                current_images = locked_content.images or []
+                if gif_web_path not in current_images:
+                    current_images = list(current_images)  # 새로운 리스트 생성
+                    current_images.append(gif_web_path)
+                    locked_content.images = current_images
+                    flag_modified(locked_content, 'images')
+                    print(f"[gif-from-image][{request_id}] Added gif to images, new count: {len(current_images)}")
+                else:
+                    print(f"[gif-from-image][{request_id}] GIF already exists in images, skipping")
+
+                # 사용자 크레딧도 같은 트랜잭션에서 잠금 후 차감
+                locked_user = User.query.filter_by(id=current_user.id).with_for_update().first()
+                locked_user.credits = (locked_user.credits or 0) - 0.5
+                tx = CreditTransaction(
+                    user_id=locked_user.id,
+                    amount=-0.5,
+                    reason='usage',
+                    details={'feature': 'gif_generation', 'content_id': locked_content.id, 'image_url': image_url, 'request_id': request_id}
+                )
+                db.session.add(tx)
+
+                # 강제로 flush해서 DB에 반영
+                db.session.flush()
+                
+                # 다시 한번 확인
+                print(f"[gif-from-image][{request_id}] AFTER flush - images: {locked_content.images}")
+                
+                db.session.commit()
+                print(f"[gif-from-image][{request_id}] SUCCESS - DB committed, final images count: {len(locked_content.images)}")
+                print(f"[gif-from-image][{request_id}] Credit deducted: 0.5, user remaining credits: {locked_user.credits}")
+                
+                content = locked_content  # 응답용 최신 객체
+                remaining_credits = locked_user.credits
+                last_err = None
+                break
+                
+            except Exception as _e:
+                print(f"[gif-from-image][{request_id}] FAILED attempt {attempt + 1}: {_e}")
+                db.session.rollback()
+                last_err = _e
+                # 재시도 전 대기 시간 증가
+                wait_time = 0.2 * (attempt + 1)
+                print(f"[gif-from-image][{request_id}] Retrying in {wait_time}s...")
+                time.sleep(wait_time)
+
+        if last_err:
+            print(f"[gif-from-image][{request_id}] FINAL FAILURE after {max_retries} attempts: {last_err}")
+            raise last_err
 
         return jsonify({
             'success': True,
             'gif_url': gif_web_path,
             'content': content.to_dict(),
             'credits_used': 0.5,
-            'remaining_credits': user.credits
+            'remaining_credits': remaining_credits
         })
     except Exception as e:
         db.session.rollback()

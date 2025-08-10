@@ -972,7 +972,6 @@ Based on the following image placeholders found in the blog content, generate de
 - All image prompts must be written in English
 - Focus on visual elements, objects, scenes, and compositions only
 - Avoid any textual overlays, signs, banners, or readable content in the images
-- If people appear in the images, they should be Korean/Asian individuals
 
 **Image Placeholders to convert:**
 {chr(10).join([f"{i+1}. {placeholder}" for i, placeholder in enumerate(placeholders)])}
