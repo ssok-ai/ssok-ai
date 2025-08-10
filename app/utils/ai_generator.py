@@ -7,14 +7,18 @@ from datetime import datetime
 from flask import current_app
 from app import db
 from app.models import AIGeneratedContent, AIWriterPrompt, User, CreditTransaction
+from openai import OpenAI, APIError, RateLimitError # OpenAI 추가
 import re
 import requests
-
+from io import BytesIO
 # ----------------------------
 # Progress tracking (in-memory)
 # ----------------------------
 # task_id -> { steps: [ {key, name, status} ], updated_at }
 generation_progress = {}
+
+# OpenAI API 클라이언트 초기화
+openai_client = OpenAI(api_key=os.environ.get('OPENAI_API_KEY'))
 
 DEFAULT_STEPS = [
     {"key": "request", "name": "요청 접수", "status": "pending"},
@@ -152,6 +156,10 @@ class AIContentGenerator:
         # Claude 클라이언트 초기화
         self.claude_client = None
         self._init_claude_client()
+        
+        # OpenAI 클라이언트 초기화
+        self.openai_client = None
+        self._init_openai_client()
     
     def _init_claude_client(self):
         """Claude API 클라이언트 초기화"""
@@ -188,6 +196,41 @@ class AIContentGenerator:
             print("❌ anthropic 패키지가 설치되지 않았습니다. pip install anthropic을 실행하세요.")
         except Exception as e:
             print(f"❌ Claude API 클라이언트 초기화 실패: {e}")
+    
+    def _init_openai_client(self):
+        """OpenAI API 클라이언트 초기화"""
+        try:
+            import os
+            
+            # 환경변수에서 직접 API 키 가져오기
+            api_key = os.environ.get('OPENAI_API_KEY')
+            
+            # Flask 앱 컨텍스트에서도 시도
+            if not api_key and self.app:
+                try:
+                    with self.app.app_context():
+                        api_key = current_app.config.get('OPENAI_API_KEY')
+                except:
+                    pass
+            
+            # current_app에서도 시도 (앱 컨텍스트가 있는 경우)
+            if not api_key:
+                try:
+                    from flask import current_app
+                    api_key = current_app.config.get('OPENAI_API_KEY')
+                except:
+                    pass
+            
+            if api_key:
+                self.openai_client = OpenAI(api_key=api_key)
+                print("✅ OpenAI API 클라이언트가 초기화되었습니다.")
+            else:
+                print("❌ OPENAI_API_KEY가 설정되지 않았습니다.")
+                
+        except ImportError:
+            print("❌ openai 패키지가 설치되지 않았습니다. pip install openai를 실행하세요.")
+        except Exception as e:
+            print(f"❌ OpenAI API 클라이언트 초기화 실패: {e}")
         
     def generate_content_async(self, content_id):
         """
@@ -695,23 +738,15 @@ class AIContentGenerator:
             if content_plan:
                 image_prompts_list = self._generate_image_prompts_from_content(content_plan, request_data)
             else:
-                # 기본 이미지 프롬프트 생성
-                img_prompt = f"""Create a professional blog header image for: {selected_title}
-                
-                Style: Clean, modern, professional
-                Target audience: {request_data.get('target_audience', 'general audience')}
-                Topic: {request_data.get('topic', '')}
-                Mood: Professional and engaging
-                
-                Requirements:
-                - High quality, suitable for blog header
-                - Professional appearance
-                - Web optimized
-                - Korean-friendly design if needed"""
-                image_prompts_list = [img_prompt]
+                # 기본 이미지 프롬프트 생성 (이 안에서 합성 여부 TRUE/FALSE를 결정하여 request_data에 저장)
+                image_prompts_list = self._generate_default_image_prompts(selected_title or (request_data.get('topic', '') or ''), request_data)
+
+            # 원장님 사진 업로드 경로 (프롬프트별 합성 여부는 각 프롬프트에서 개별 판정)
+            director_photo_path = (request_data or {}).get('director_photo_path') or ''
             
             images = []
             imagen_model_name = "imagen-3.0-generate-002"  # Imagen 모델명
+            gemini_image_gen_model_name = "gemini-2.0-flash-preview-image-generation"  # 텍스트+이미지 합성 지원 모델 
 
             # 이미지 프롬프트 리스트를 사용하여 이미지 생성 (동시 최대 10개)
             max_images = min(len(image_prompts_list), 10)
@@ -723,7 +758,125 @@ class AIContentGenerator:
                 try:
                     if not prompt_text or not isinstance(prompt_text, str):
                         return (idx, None)
-                    print(f"이미지 {idx+1}/{max_images}: Imagen API 사용")
+                    # 프롬프트별 합성 필요성(TRUE/FALSE) 판정
+                    use_composite_for_prompt = False
+                    if director_photo_path:
+                        try:
+                            print(f"🔍 이미지 {idx+1}: 원장님 사진 합성 필요성 판정 시작")
+                            print(f"📝 판정 대상 프롬프트: {str(prompt_text)}")
+                            
+                            from google.genai import types as _types
+                            classify_prompt = (
+                                "아래 프롬프트를 참고하여, 원장님 얼굴이 필요한지 판단해주세요. doctor등과 같은 단어가 있으면 true, 없으면 false를 반환해주세요."
+                                "한국어로 'true' 또는 'false'만 소문자로 반환하고, 다른 설명은 하지 마.\n\n"
+                                f"이미지 프롬프트: {str(prompt_text)}\n"
+                            )
+                            
+                            print(f"🤖 Gemini API로 합성 판정 요청 중...")
+                            cls_resp = call_gemini_with_retry(
+                                self.gemini_client,
+                                model="gemini-2.5-flash",
+                                contents=[_types.Content(role="user", parts=[_types.Part.from_text(text=classify_prompt)])],
+                                config=_types.GenerateContentConfig(temperature=0.1, response_mime_type="text/plain"),
+                            )
+                            
+                            cls_text = (getattr(cls_resp, 'text', None) or str(cls_resp) or '').strip().lower()
+                            print(f"📋 Gemini 판정 응답: '{cls_text}'")
+                            
+                            use_composite_for_prompt = ('true' in cls_text) and ('false' not in cls_text)
+                            print(f"✅ 최종 합성 판정 결과: {use_composite_for_prompt}")
+                            
+                        except Exception as _cse:
+                            print(f"❌ 프롬프트별 합성 판정 실패(idx={idx}): {_cse}")
+                            print(f"🔄 기본값으로 설정: 합성 사용 안함")
+                            use_composite_for_prompt = False
+
+                    # 합성 여부에 따른 분기(프롬프트별)
+                    if use_composite_for_prompt and director_photo_path:
+                        print(f"이미지 {idx+1}/{max_images}: OpenAI GPT-Image-1 API 사용 (원장님 사진 포함)")
+                        
+                        try:
+                            # 사용자 업로드 이미지를 로컬 파일로 로드
+                            local_path = director_photo_path
+                            if local_path.startswith('/'):
+                                local_path = os.path.join('app', local_path.lstrip('/'))
+                            if not os.path.isabs(local_path):
+                                local_path = os.path.abspath(local_path)
+                            print(f"📁 원장님 사진 로컬 경로 해석: {local_path} (exists={os.path.exists(local_path)})")
+                            if not os.path.exists(local_path):
+                                # 정적 경로 변형 대비 시도
+                                alt = os.path.join('app', 'static', 'generated_images', os.path.basename(local_path))
+                                local_path = alt if os.path.exists(alt) else local_path
+                                print(f"📁 대체 경로 시도: {local_path} (exists={os.path.exists(local_path)})")
+
+                            from PIL import Image as _PILImage
+                            loaded_user_image = _PILImage.open(local_path)
+                            
+                            # OpenAI images.edit API 호출 (webp 포맷, 최고 품질 설정)
+                            img_bytes = BytesIO()
+                            loaded_user_image.save(img_bytes, format='WEBP')
+                            img_bytes.seek(0)
+                            
+                            response = self.openai_client.images.edit(
+                                model="gpt-image-1",
+                                image=("image.webp", img_bytes, "image/webp"),  # (파일명, 파일객체, MIME타입)
+                                prompt=str(prompt_text),
+                                output_format="webp",  # webp 포맷으로 출력
+                                quality="high",  # 최고 품질 설정
+                                output_compression=90,  # 압축률 최소화 (최고 품질)
+                                input_fidelity="high"  # 입력 이미지 특징 최대 보존
+                            )
+                            
+                            # OpenAI 응답 처리
+                            img_part_data = None
+                            if response.data and len(response.data) > 0:
+                                image_data = response.data[0]
+                                if hasattr(image_data, 'b64_json') and image_data.b64_json:
+                                    # base64 이미지 데이터 디코딩
+                                    import base64
+                                    img_part_data = base64.b64decode(image_data.b64_json)
+                                    print(f"OpenAI 이미지 변환 성공: {len(img_part_data)} bytes")
+                                elif hasattr(image_data, 'url'):
+                                    # URL에서 이미지 다운로드
+                                    import requests
+                                    img_response = requests.get(image_data.url)
+                                    if img_response.status_code == 200:
+                                        img_part_data = img_response.content
+                                        print(f"OpenAI 이미지 다운로드 성공: {len(img_part_data)} bytes")
+                                        
+                        except Exception as e:
+                            print(f"OpenAI 이미지 생성 실패: {e}")
+                            img_part_data = None
+
+                        if img_part_data:
+                            try:
+                                print(f"🖼️ 합성 응답 이미지 바이트 길이: {len(img_part_data)}")
+                            except Exception:
+                                pass
+                            # 파일 저장
+                            current_task_id = task_id or str(uuid.uuid4())
+                            image_filename = self._generate_image_filename(current_task_id, idx+1)
+                            # 바이트를 파일로 저장 (JPEG 변환)
+                            try:
+                                from PIL import Image as _PIL, ImageFile as _ImageFile
+                                import io
+                                _ImageFile.LOAD_TRUNCATED_IMAGES = True
+                                img = _PIL.open(io.BytesIO(img_part_data))
+                                if img.mode in ('RGBA','LA','P'):
+                                    bg = _PIL.new('RGB', img.size, (255,255,255))
+                                    if img.mode == 'P':
+                                        img = img.convert('RGBA')
+                                    bg.paste(img, mask=img.split()[-1] if img.mode=='RGBA' else None)
+                                    img = bg
+                                path = self._save_image_to_file_bytes(img, image_filename)
+                                if path:
+                                    return (idx, f"/static/generated_images/{image_filename}")
+                            except Exception as _save_e:
+                                print(f"합성 이미지 저장 실패: {_save_e}")
+                        # 합성 실패 시 일반 Imagen으로 폴백
+                        print("합성 실패, Imagen 폴백 시도")
+                    else:
+                        print(f"이미지 {idx+1}/{max_images}: Imagen API 사용")
                     prompt_preview = str(prompt_text)[:100]
                     print(f"프롬프트: {prompt_preview}...")
 
@@ -733,7 +886,7 @@ class AIContentGenerator:
                         prompt=str(prompt_text),
                         config=types.GenerateImagesConfig(
                             number_of_images=1,
-                            aspect_ratio="16:9" if idx % 2 == 0 else "3:4",
+                            aspect_ratio="16:9",
                             person_generation="allow_adult"
                         )
                     )
@@ -809,6 +962,10 @@ class AIContentGenerator:
             # 플레이스홀더를 기반으로 이미지 프롬프트 생성
             prompt_for_image_generation = f"""
 Based on the following image placeholders found in the blog content, generate detailed image prompts for each placeholder.
+
+대표 원장 사진이 필요하다면, 해당 프롬프트에 원장님 사진을 포함해달라고 하는 프롬프트를 원문 프롬프트 뒤에 생성해주세요.
+원장님은 여자인지 남자인지 모르니까 성별에대한건 명시하지마세요.
+이미지에는 글자가 절대 들어가면 안됩니다.
 
 **CRITICAL REQUIREMENTS:**
 - Images must NOT contain any text, letters, words, or written content whatsoever
@@ -1085,7 +1242,7 @@ Based on this blog content about "{request_data.get('topic', '')}", generate 3-5
 
 **Blog Topic:** {request_data.get('topic', '')}
 **Target Audience:** {request_data.get('target_audience', '')}
-**Content:** {content_plan[:1000]}...
+**Content:** {content_plan}
 
 Generate comprehensive, detailed prompts in English that describe visual scenes, product presentations, lifestyle contexts, and atmospheric elements without any textual components.
 
@@ -2121,6 +2278,21 @@ IMPORTANT REQUIREMENTS:
                         
         except Exception as e:
             print(f"이미지 파일 저장 실패: {e}")
+            return None
+
+    def _save_image_to_file_bytes(self, pil_image_obj, filename):
+        """
+        PIL 이미지 객체를 JPEG로 저장
+        """
+        try:
+            save_dir = os.path.join("app", "static", "generated_images")
+            os.makedirs(save_dir, exist_ok=True)
+            file_path = os.path.join(save_dir, filename)
+            pil_image_obj.save(file_path, 'JPEG', quality=85, optimize=True)
+            print(f"합성 이미지 저장 완료: {file_path}")
+            return file_path
+        except Exception as e:
+            print(f"합성 이미지 파일 저장 실패: {e}")
             return None
 
     def _get_medical_disclaimer(self):

@@ -521,7 +521,7 @@
                         <i class="fas fa-lightbulb mr-2"></i>제목 후보
                     </button>
                     <button class="modal-tab" data-tab="images">
-                        <i class="fas fa-images mr-2"></i>이미지
+                        <i class="fas fa-images mr-2"></i>이미지.GIF
                     </button>
                     <button class="modal-tab" data-tab="info">
                         <i class="fas fa-info-circle mr-2"></i>정보
@@ -1091,6 +1091,9 @@ class AIWriterHistory {
                                 <button class="copy-image-url text-green-500 hover:text-green-700" data-url="${img}">
                                     <i class="fas fa-link"></i>
                                 </button>
+                                <button class="make-gif-from-image text-orange-500 hover:text-orange-700" data-url="${img}" title="이 이미지로 GIF 만들기">
+                                    <i class="fas fa-film"></i>
+                                </button>
                     </div>
                 </div>
                     </div>
@@ -1104,6 +1107,53 @@ class AIWriterHistory {
             
             imagesGrid.querySelectorAll('.copy-image-url').forEach(btn => {
                 btn.addEventListener('click', () => this.copyImageUrl(btn.dataset.url));
+            });
+
+            // 이미지 → GIF 생성 이벤트
+            imagesGrid.querySelectorAll('.make-gif-from-image').forEach(btn => {
+                btn.addEventListener('click', async () => {
+                    // 크레딧 소모 확인
+                    if (!confirm('GIF 생성에 0.5 크레딧이 소모됩니다. 계속하시겠습니까?')) {
+                        return;
+                    }
+
+                    const originalHtml = btn.innerHTML;
+                    btn.disabled = true;
+                    btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
+                    
+                    // 시작 안내
+                    this.showAlert('GIF 생성을 시작합니다...', 'info');
+                    
+                    try {
+                        const imageUrl = btn.dataset.url;
+                        const res = await fetch(`/blog/ai-writer/api/content/${this.currentContentId}/gif-from-image`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ image_url: imageUrl })
+                        });
+                        const result = await res.json();
+                        if (result.success) {
+                            const message = `GIF가 생성되어 이미지 목록에 추가되었습니다. (0.5 크레딧 사용, 잔여: ${result.remaining_credits})`;
+                            this.showAlert(message, 'success');
+                            // 최신 content로 UI 갱신
+                            this.showContentModal(result.content);
+                        } else {
+                            // 크레딧 부족이나 기타 오류 메시지 표시
+                            if (result.required_credits) {
+                                const errorMsg = `${result.error} (필요: ${result.required_credits}, 보유: ${result.current_credits})`;
+                                this.showAlert(errorMsg, 'error');
+                            } else {
+                                throw new Error(result.error || 'GIF 생성 실패');
+                            }
+                        }
+                    } catch (err) {
+                        console.error(err);
+                        this.showAlert('GIF 생성 중 오류가 발생했습니다.', 'error');
+                    } finally {
+                        btn.disabled = false;
+                        btn.innerHTML = originalHtml;
+                    }
+                });
             });
         } else {
             imagesGrid.innerHTML = '<p class="text-gray-500 text-center py-8">생성된 이미지가 없습니다.</p>';

@@ -11,6 +11,7 @@ class AIWriter {
         this.gifPlayer = null;
         this.gifPlayerReady = false;
         this.gifTimeUpdateTimer = null;
+        this.specialtyCatalog = this._buildSpecialtyCatalog();
         
         this.init();
     }
@@ -19,6 +20,200 @@ class AIWriter {
         this.bindEvents();
         this.loadRecentSessions();
         this.setupAutoSave();
+        this.initSpecialtySelect();
+        this._initDirectorPhoto();
+    }
+
+    // 0단계 전문분야: 카탈로그
+    _buildSpecialtyCatalog() {
+        return [
+            { group: '의학과', items: [
+                '내과','외과','정형외과','신경외과','흉부외과','성형외과','마취통증의학과','소아청소년과','산부인과','피부과','비뇨의학과','안과','이비인후과','정신건강의학과','재활의학과','가정의학과','응급의학과','진단검사의학과','병리과','방사선종양학과','핵의학과'
+            ]},
+            { group: '치과 분야', items: [
+                '치과보존과 (충치 치료)','치과교정과 (교정)','치과보철과 (틀니·크라운)','구강악안면외과 (사랑니, 턱 수술)','소아치과','치주과 (잇몸)','예방치과','구강내과','통합치의학과'
+            ]},
+            { group: '한방 분야', items: [
+                '한방내과','한방부인과','한방소아과','침구과','한방재활의학과','사상체질과','한방신경정신과','한방안·이비인후·피부과'
+            ]},
+            { group: '기타 특수분야', items: [
+                '검진센터 (건강검진 전문)','종양센터 (암 전문)','심뇌혈관센터','불임·난임센터','수면센터','의료미용센터 (미용성형, 피부시술)','통증클리닉','스포츠의학센터'
+            ]}
+        ];
+    }
+
+    // 0단계 전문분야: UI 초기화
+    initSpecialtySelect() {
+        const root = document.getElementById('specialtySelect');
+        const dropdown = document.getElementById('specialtyDropdown');
+        const list = document.getElementById('specialtyList');
+        const search = document.getElementById('specialtySearch');
+        const count = document.getElementById('specialtyCount');
+        const closeBtn = document.getElementById('specialtyCloseBtn');
+        const hidden = document.getElementById('specialtyValues');
+        const placeholder = document.getElementById('specialtyPlaceholder');
+        if (!root || !dropdown || !list || !search || !count || !closeBtn || !hidden) return;
+
+        const maxSelect = 3;
+        let selected = [];
+
+        const renderChips = () => {
+            root.innerHTML = '';
+            if (selected.length === 0) {
+                const span = document.createElement('span');
+                span.id = 'specialtyPlaceholder';
+                span.className = 'text-gray-400';
+                span.textContent = '전문분야를 검색해 선택하세요…';
+                root.appendChild(span);
+            } else {
+                selected.forEach((name) => {
+                    const chip = document.createElement('span');
+                    chip.className = 'specialty-chip';
+                    chip.title = name;
+                    chip.innerHTML = `${name}<button type="button" class="remove" aria-label="remove">×</button>`;
+                    chip.querySelector('.remove').addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        selected = selected.filter(v => v !== name);
+                        hidden.value = JSON.stringify(selected);
+                        updateCount();
+                        renderChips();
+                        renderList(search.value.trim());
+                    });
+                    root.appendChild(chip);
+                });
+            }
+        };
+
+        const updateCount = () => {
+            count.textContent = `${selected.length} / ${maxSelect} 선택`;
+        };
+
+        const renderList = (query = '') => {
+            const q = (query || '').toLowerCase();
+            list.innerHTML = '';
+            this.specialtyCatalog.forEach(({group, items}) => {
+                const matched = items.filter(it => it.toLowerCase().includes(q));
+                if (matched.length === 0) return;
+                const header = document.createElement('div');
+                header.className = 'specialty-group';
+                header.textContent = group;
+                list.appendChild(header);
+                matched.forEach(name => {
+                    const item = document.createElement('div');
+                    const isSelected = selected.includes(name);
+                    item.className = `specialty-item ${isSelected ? 'selected' : ''}`;
+                    item.setAttribute('role', 'option');
+                    item.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+                    item.innerHTML = `<span class="truncate">${name}</span>` + (isSelected ? '<i class="fas fa-check text-orange-500"></i>' : '<i class="fas fa-plus text-gray-300"></i>');
+                    item.addEventListener('click', () => {
+                        if (!isSelected && selected.length >= maxSelect) {
+                            this.showAlert(`최대 ${maxSelect}개까지 선택할 수 있습니다.`, 'error');
+                            return;
+                        }
+                        if (isSelected) {
+                            selected = selected.filter(v => v !== name);
+                        } else {
+                            selected = [...selected, name];
+                        }
+                        hidden.value = JSON.stringify(selected);
+                        updateCount();
+                        renderChips();
+                        renderList(search.value.trim());
+                    });
+                    list.appendChild(item);
+                });
+            });
+        };
+
+        const open = () => {
+            dropdown.classList.remove('hidden');
+            root.setAttribute('aria-expanded', 'true');
+            setTimeout(() => search.focus(), 0);
+            renderList('');
+            updateCount();
+        };
+        const close = () => {
+            dropdown.classList.add('hidden');
+            root.setAttribute('aria-expanded', 'false');
+        };
+
+        root.addEventListener('click', () => {
+            if (dropdown.classList.contains('hidden')) open(); else close();
+        });
+        closeBtn.addEventListener('click', close);
+        search.addEventListener('input', (e) => renderList(e.target.value));
+        document.addEventListener('click', (e) => {
+            if (!e.target.closest('#specialtyDropdown') && !e.target.closest('#specialtySelect')) close();
+        });
+        root.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                if (dropdown.classList.contains('hidden')) open(); else close();
+            }
+            if (e.key === 'Escape') close();
+        });
+
+        // 초기 렌더링
+        try {
+            selected = JSON.parse(hidden.value || '[]');
+            if (!Array.isArray(selected)) selected = [];
+        } catch (_) { selected = []; }
+        renderChips();
+        updateCount();
+    }
+
+    _getSelectedSpecialties() {
+        try {
+            const v = document.getElementById('specialtyValues')?.value || '[]';
+            const arr = JSON.parse(v);
+            return Array.isArray(arr) ? arr.slice(0, 3) : [];
+        } catch (_) { return []; }
+    }
+
+    _setSelectedSpecialties(arr) {
+        const hidden = document.getElementById('specialtyValues');
+        if (!hidden) return;
+        const normalized = Array.isArray(arr) ? arr.slice(0, 3) : [];
+        hidden.value = JSON.stringify(normalized);
+        // 칩 UI 수동 재렌더 (리스너 중복 방지)
+        const root = document.getElementById('specialtySelect');
+        if (!root) return;
+        const updateHidden = () => {
+            hidden.value = JSON.stringify(selected);
+            const count = document.getElementById('specialtyCount');
+            if (count) count.textContent = `${selected.length} / 3 선택`;
+        };
+        let selected = normalized.slice();
+        root.innerHTML = '';
+        if (selected.length === 0) {
+            const span = document.createElement('span');
+            span.id = 'specialtyPlaceholder';
+            span.className = 'text-gray-400';
+            span.textContent = '전문분야를 검색해 선택하세요…';
+            root.appendChild(span);
+        } else {
+            selected.forEach((name) => {
+                const chip = document.createElement('span');
+                chip.className = 'specialty-chip';
+                chip.title = name;
+                chip.innerHTML = `${name}<button type="button" class="remove" aria-label="remove">×</button>`;
+                chip.querySelector('.remove').addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    selected = selected.filter(v => v !== name);
+                    root.removeChild(chip);
+                    if (selected.length === 0) {
+                        const span = document.createElement('span');
+                        span.id = 'specialtyPlaceholder';
+                        span.className = 'text-gray-400';
+                        span.textContent = '전문분야를 검색해 선택하세요…';
+                        root.appendChild(span);
+                    }
+                    updateHidden();
+                });
+                root.appendChild(chip);
+            });
+            updateHidden();
+        }
     }
     
     bindEvents() {
@@ -196,11 +391,92 @@ class AIWriter {
             }
         });
     }
+
+    // 5단계: 원장님 사진 업로드 UI 초기화
+    _initDirectorPhoto() {
+        const fileInput = document.getElementById('directorPhotoInput');
+        const selectBtn = document.getElementById('selectDirectorPhotoBtn');
+        const uploadBtn = document.getElementById('uploadDirectorPhotoBtn');
+        const removeBtn = document.getElementById('removeDirectorPhotoBtn');
+        const previewWrap = document.getElementById('directorPhotoPreviewWrap');
+        const previewImg = document.getElementById('directorPhotoPreview');
+        const hiddenPath = document.getElementById('directorPhotoPath');
+
+        if (!fileInput || !selectBtn || !uploadBtn || !hiddenPath) return;
+
+        selectBtn.addEventListener('click', () => fileInput.click());
+
+        fileInput.addEventListener('change', () => {
+            const file = fileInput.files && fileInput.files[0];
+            if (!file) {
+                uploadBtn.disabled = true;
+                return;
+            }
+            // 간단 검증
+            const okTypes = ['image/jpeg', 'image/png', 'image/webp'];
+            if (!okTypes.includes(file.type)) {
+                this.showAlert('JPG, PNG, WEBP 형식만 업로드 가능합니다.', 'error');
+                fileInput.value = '';
+                uploadBtn.disabled = true;
+                return;
+            }
+            if (file.size > 10 * 1024 * 1024) {
+                this.showAlert('파일 용량이 10MB를 초과합니다.', 'error');
+                fileInput.value = '';
+                uploadBtn.disabled = true;
+                return;
+            }
+            // 미리보기
+            if (previewImg && previewWrap) {
+                const url = URL.createObjectURL(file);
+                previewImg.src = url;
+                previewWrap.classList.remove('hidden');
+            }
+            uploadBtn.disabled = false;
+        });
+
+        uploadBtn.addEventListener('click', async () => {
+            const file = fileInput.files && fileInput.files[0];
+            if (!file) return;
+            try {
+                uploadBtn.disabled = true;
+                const form = new FormData();
+                form.append('file', file);
+                const resp = await fetch('/blog/ai-writer/api/upload-director-photo', {
+                    method: 'POST',
+                    body: form
+                });
+                const result = await resp.json();
+                if (!result.success) throw new Error(result.error || '업로드 실패');
+                const { path } = result;
+                hiddenPath.value = path || '';
+                this.showAlert('원장님 사진이 업로드되었습니다.', 'success');
+                if (removeBtn) removeBtn.classList.remove('hidden');
+            } catch (e) {
+                console.error(e);
+                this.showAlert(e.message || '업로드 중 오류가 발생했습니다.', 'error');
+            } finally {
+                uploadBtn.disabled = false;
+            }
+        });
+
+        if (removeBtn) {
+            removeBtn.addEventListener('click', () => {
+                hiddenPath.value = '';
+                if (previewImg) previewImg.src = '';
+                if (previewWrap) previewWrap.classList.add('hidden');
+                if (fileInput) fileInput.value = '';
+                removeBtn.classList.add('hidden');
+            });
+        }
+    }
     
     // 폼 제출 처리
     async handleFormSubmit(e) {
         e.preventDefault();
-        
+        // 원장님 사진이 선택되었지만 업로드 버튼을 누르지 않아 경로가 없는 경우 자동 업로드
+        await this._ensureDirectorPhotoUploadedIfNeeded();
+
         const formData = this.collectFormData();
         
         // 기본 유효성 검사
@@ -244,12 +520,47 @@ class AIWriter {
             this.showLoading(false);
         }
     }
+
+    // 원장님 사진 자동 업로드 (경로 비어 있고 파일만 선택된 경우)
+    async _ensureDirectorPhotoUploadedIfNeeded() {
+        try {
+            const fileInput = document.getElementById('directorPhotoInput');
+            const hiddenPath = document.getElementById('directorPhotoPath');
+            if (!fileInput || !hiddenPath) return;
+            const file = fileInput.files && fileInput.files[0];
+            if (!file) return;
+            if ((hiddenPath.value || '').trim()) return;
+
+            const okTypes = ['image/jpeg', 'image/png', 'image/webp'];
+            if (!okTypes.includes(file.type)) return;
+            if (file.size > 10 * 1024 * 1024) return;
+
+            const form = new FormData();
+            form.append('file', file);
+            const resp = await fetch('/blog/ai-writer/api/upload-director-photo', { method: 'POST', body: form });
+            const result = await resp.json();
+            if (result && result.success && result.path) {
+                hiddenPath.value = result.path;
+                const previewWrap = document.getElementById('directorPhotoPreviewWrap');
+                const previewImg = document.getElementById('directorPhotoPreview');
+                const removeBtn = document.getElementById('removeDirectorPhotoBtn');
+                if (previewImg && previewWrap) {
+                    previewImg.src = result.path;
+                    previewWrap.classList.remove('hidden');
+                }
+                if (removeBtn) removeBtn.classList.remove('hidden');
+            }
+        } catch (err) {
+            console.warn('원장님 사진 자동 업로드 실패(무시):', err);
+        }
+    }
     
     // 폼 데이터 수집
     collectFormData() {
         return {
             // 0단계 데이터
             branding_info: document.getElementById('brandingInfo').value,
+            specialties: this._getSelectedSpecialties(),
             
             // 1단계 데이터
             topic: document.getElementById('topic').value,
@@ -268,7 +579,10 @@ class AIWriter {
 
             // 4단계 데이터 (유튜브 → GIF)
             youtube_url_for_gif: (document.getElementById('gifYoutubeUrl')?.value || '').trim(),
-            youtube_start_at_list: this._collectGifStartTimes()
+            youtube_start_at_list: this._collectGifStartTimes(),
+
+            // 5단계 데이터 (원장님 사진 경로)
+            director_photo_path: (document.getElementById('directorPhotoPath')?.value || '').trim()
         };
     }
     
@@ -278,7 +592,8 @@ class AIWriter {
         
         return {
             step0_data: {
-                branding_info: formData.branding_info
+                branding_info: formData.branding_info,
+                specialties: formData.specialties
             },
             step1_data: {
                 topic: formData.topic,
@@ -294,6 +609,10 @@ class AIWriter {
             step3_data: {
                 length: formData.length,
                 reference_style: formData.reference_style
+            },
+            // 5단계는 세션에 경로만 저장
+            step5_data: {
+                director_photo_path: formData.director_photo_path || ''
             }
         };
     }
@@ -506,6 +825,21 @@ class AIWriter {
         // 0단계 데이터
         if (session.step0_data) {
             this.setInputValue('brandingInfo', session.step0_data.branding_info);
+            this._setSelectedSpecialties(session.step0_data.specialties || []);
+            // 5단계 데이터가 step0_data._step5에 내장되어 저장됨
+            const embeddedStep5 = session.step0_data._step5;
+            if (embeddedStep5 && embeddedStep5.director_photo_path) {
+                const hiddenPath = document.getElementById('directorPhotoPath');
+                const previewWrap = document.getElementById('directorPhotoPreviewWrap');
+                const previewImg = document.getElementById('directorPhotoPreview');
+                const removeBtn = document.getElementById('removeDirectorPhotoBtn');
+                if (hiddenPath) hiddenPath.value = embeddedStep5.director_photo_path;
+                if (previewImg && previewWrap) {
+                    previewImg.src = embeddedStep5.director_photo_path;
+                    previewWrap.classList.remove('hidden');
+                }
+                if (removeBtn) removeBtn.classList.remove('hidden');
+            }
         }
         
         // 1단계 데이터
@@ -527,6 +861,20 @@ class AIWriter {
         if (session.step3_data) {
             this.setRadioValue('length', session.step3_data.length);
             this.setInputValue('referenceStyle', session.step3_data.reference_style);
+        }
+
+        // 이전 버전에서 step5_data로 저장했을 가능성도 호환
+        if (session.step5_data && session.step5_data.director_photo_path && !document.getElementById('directorPhotoPath').value) {
+            const hiddenPath = document.getElementById('directorPhotoPath');
+            const previewWrap = document.getElementById('directorPhotoPreviewWrap');
+            const previewImg = document.getElementById('directorPhotoPreview');
+            const removeBtn = document.getElementById('removeDirectorPhotoBtn');
+            if (hiddenPath) hiddenPath.value = session.step5_data.director_photo_path;
+            if (previewImg && previewWrap) {
+                previewImg.src = session.step5_data.director_photo_path;
+                previewWrap.classList.remove('hidden');
+            }
+            if (removeBtn) removeBtn.classList.remove('hidden');
         }
     }
     
@@ -796,6 +1144,9 @@ class AIWriter {
             // 마크다운이 렌더링된 HTML이 있으면 그것을 사용, 없으면 원본 텍스트 사용
             const displayHTML = contentHtml || content || '<p class="text-gray-500">생성된 본문이 없습니다.</p>';
             blogContent.innerHTML = displayHTML;
+
+            // 본문 이미지들에 GIF 생성 버튼 주입
+            this._injectGifButtonsIntoBlogContent();
         }
     }
     
@@ -803,6 +1154,299 @@ class AIWriter {
     displayImages(images) {
         // 이미지가 본문에 직접 삽입되므로 별도 처리하지 않음
         console.log(`이미지 ${images ? images.length : 0}개가 본문에 삽입되었습니다.`);
+    }
+
+    // 본문 이미지에 "GIF 생성" 버튼 주입
+    _injectGifButtonsIntoBlogContent() {
+        const blogContent = document.getElementById('blogContent');
+        if (!blogContent) return;
+
+        const images = blogContent.querySelectorAll('img');
+        images.forEach((img, idx) => {
+            // 중복 주입 방지
+            if (img.dataset.hasGifButton === '1') return;
+            img.dataset.hasGifButton = '1';
+
+            // 이미지를 relative 포지션으로 만들기 위한 컨테이너
+            if (!img.parentNode.classList.contains('relative')) {
+                const wrapper = document.createElement('div');
+                wrapper.className = 'relative inline-block';
+                img.parentNode.insertBefore(wrapper, img);
+                wrapper.appendChild(img);
+            }
+
+            // 버튼 컨테이너 생성
+            const buttonContainer = document.createElement('div');
+            buttonContainer.className = 'absolute top-2 right-2 flex space-x-1 z-10';
+
+            // GIF 생성 버튼
+            const gifBtn = document.createElement('button');
+            gifBtn.type = 'button';
+            gifBtn.className = 'bg-gradient-to-r from-orange-500 to-red-500 text-white px-2 py-1 rounded-lg shadow-lg hover:from-orange-600 hover:to-red-600 transform hover:scale-105 transition-all duration-200 backdrop-blur-sm border border-white/20';
+            gifBtn.innerHTML = '<i class="fas fa-film"></i>';
+            gifBtn.title = 'GIF 생성 (0.5 크레딧 소모)';
+            gifBtn.dataset.src = img.getAttribute('src') || '';
+            gifBtn.style.fontSize = '11px';
+            gifBtn.style.fontWeight = '600';
+
+            // 이미지 재생성 버튼
+            const regenBtn = document.createElement('button');
+            regenBtn.type = 'button';
+            regenBtn.className = 'bg-gradient-to-r from-blue-500 to-purple-500 text-white px-2 py-1 rounded-lg shadow-lg hover:from-blue-600 hover:to-purple-600 transform hover:scale-105 transition-all duration-200 backdrop-blur-sm border border-white/20';
+            regenBtn.innerHTML = '<i class="fas fa-sync-alt"></i>';
+            regenBtn.title = '이미지 재생성 (0.1 크레딧 소모)';
+            regenBtn.dataset.src = img.getAttribute('src') || '';
+            regenBtn.style.fontSize = '11px';
+            regenBtn.style.fontWeight = '600';
+
+            buttonContainer.appendChild(regenBtn);
+            buttonContainer.appendChild(gifBtn);
+
+            // 이미지 재생성 버튼 이벤트
+            regenBtn.addEventListener('click', async () => {
+                if (!this.currentContentId) {
+                    this.showAlert('아직 생성된 콘텐츠 ID가 없습니다. 먼저 콘텐츠를 생성하세요.', 'error');
+                    return;
+                }
+                const imageUrl = regenBtn.dataset.src;
+                if (!imageUrl) {
+                    this.showAlert('이미지 주소를 찾을 수 없습니다.', 'error');
+                    return;
+                }
+
+                if (!confirm('이미지 재생성에 0.1 크레딧이 소모됩니다. 계속하시겠습니까?')) {
+                    return;
+                }
+
+                const originalHtml = regenBtn.innerHTML;
+                regenBtn.disabled = true;
+                regenBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
+                try {
+                    const res = await fetch(`/blog/ai-writer/api/content/${this.currentContentId}/regenerate-image`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ image_url: imageUrl })
+                    });
+                    const result = await res.json();
+                    if (result.success) {
+                        const message = `이미지가 재생성되었습니다. (0.1 크레딧 사용, 잔여: ${result.remaining_credits})`;
+                        this.showAlert(message, 'success');
+                        // 기존 이미지를 새 이미지로 교체
+                        img.src = result.new_image_url;
+                        img.dataset.hasGifButton = '0'; // 버튼 재주입을 위해 리셋
+                        regenBtn.dataset.src = result.new_image_url;
+                        gifBtn.dataset.src = result.new_image_url;
+                        
+                        // 페이지 전체 이미지 업데이트 (본문 내 모든 이미지 동기화)
+                        this._updateImageInContent(result.original_image_url, result.new_image_url);
+                    } else {
+                        // 크레딧 부족이나 기타 오류 메시지 표시
+                        if (result.required_credits) {
+                            const errorMsg = `${result.error} (필요: ${result.required_credits}, 보유: ${result.current_credits})`;
+                            this.showAlert(errorMsg, 'error');
+                        } else {
+                            throw new Error(result.error || '이미지 재생성 실패');
+                        }
+                    }
+                } catch (err) {
+                    console.error(err);
+                    this.showAlert('이미지 재생성 중 오류가 발생했습니다.', 'error');
+                } finally {
+                    regenBtn.disabled = false;
+                    regenBtn.innerHTML = originalHtml;
+                }
+            });
+
+            // GIF 생성 버튼 이벤트
+            gifBtn.addEventListener('click', async () => {
+                if (!this.currentContentId) {
+                    this.showAlert('아직 생성된 콘텐츠 ID가 없습니다. 먼저 콘텐츠를 생성하세요.', 'error');
+                    return;
+                }
+                const imageUrl = gifBtn.dataset.src;
+                if (!imageUrl) {
+                    this.showAlert('이미지 주소를 찾을 수 없습니다.', 'error');
+                    return;
+                }
+
+                // 크레딧 소모 확인
+                if (!confirm('GIF 생성에 0.5 크레딧이 소모됩니다. 계속하시겠습니까?')) {
+                    return;
+                }
+
+                const originalHtml = gifBtn.innerHTML;
+                gifBtn.disabled = true;
+                gifBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
+                try {
+                    const res = await fetch(`/blog/ai-writer/api/content/${this.currentContentId}/gif-from-image`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ image_url: imageUrl })
+                    });
+                    const result = await res.json();
+                    if (result.success) {
+                        const message = `GIF가 생성되어 이미지 목록에 추가되었습니다. (0.5 크레딧 사용, 잔여: ${result.remaining_credits})`;
+                        this.showAlert(message, 'success');
+                        // 생성된 GIF를 해당 이미지 아래에 동적으로 삽입
+                        this._insertGifBelowImage(img, result.gif_url);
+                    } else {
+                        // 크레딧 부족이나 기타 오류 메시지 표시
+                        if (result.required_credits) {
+                            const errorMsg = `${result.error} (필요: ${result.required_credits}, 보유: ${result.current_credits})`;
+                            this.showAlert(errorMsg, 'error');
+                        } else {
+                            throw new Error(result.error || 'GIF 생성 실패');
+                        }
+                    }
+                } catch (err) {
+                    console.error(err);
+                    this.showAlert('GIF 생성 중 오류가 발생했습니다.', 'error');
+                } finally {
+                    gifBtn.disabled = false;
+                    gifBtn.innerHTML = originalHtml;
+                }
+            });
+
+            // 버튼 컨테이너를 이미지 컨테이너에 오버레이로 삽입
+            const wrapper = img.parentNode;
+            wrapper.appendChild(buttonContainer);
+            
+            // 호버 시 버튼 컨테이너 표시/숨김 효과
+            buttonContainer.style.opacity = '0.8'; // Initial state
+            buttonContainer.style.transform = 'scale(0.95)'; // Initial state
+            wrapper.addEventListener('mouseenter', () => {
+                buttonContainer.style.opacity = '1';
+                buttonContainer.style.transform = 'scale(1)';
+            });
+            
+            wrapper.addEventListener('mouseleave', () => {
+                if (!gifBtn.disabled && !regenBtn.disabled) {
+                    buttonContainer.style.opacity = '0.8';
+                    buttonContainer.style.transform = 'scale(0.95)';
+                }
+            });
+        });
+    }
+
+    // 페이지 내 모든 이미지 URL 업데이트 (이미지 재생성 후 동기화)
+    _updateImageInContent(oldUrl, newUrl) {
+        // 본문 내 모든 이미지 요소 찾아서 교체
+        const allImages = document.querySelectorAll('img');
+        allImages.forEach(img => {
+            if (img.src === oldUrl) {
+                img.src = newUrl;
+                // 버튼의 데이터셋도 업데이트
+                const wrapper = img.parentNode;
+                if (wrapper) {
+                    const buttons = wrapper.querySelectorAll('button[data-src]');
+                    buttons.forEach(btn => {
+                        if (btn.dataset.src === oldUrl) {
+                            btn.dataset.src = newUrl;
+                        }
+                    });
+                }
+            }
+        });
+    }
+
+    // 생성된 GIF를 이미지 아래에 동적으로 삽입
+    _insertGifBelowImage(originalImg, gifUrl) {
+        // 중복 삽입 방지
+        const existingGif = originalImg.parentNode.querySelector(`[data-gif-for="${originalImg.src}"]`);
+        if (existingGif) {
+            existingGif.remove();
+        }
+
+        // GIF 컨테이너 생성
+        const gifContainer = document.createElement('div');
+        gifContainer.className = 'gif-preview-container mt-3 p-3 bg-gray-50 rounded-lg border border-gray-200';
+        gifContainer.setAttribute('data-gif-for', originalImg.src);
+        
+        // GIF 이미지 생성
+        const gifImg = document.createElement('img');
+        gifImg.src = gifUrl;
+        gifImg.alt = '생성된 GIF';
+        gifImg.className = 'max-w-full h-auto rounded border shadow-sm';
+        gifImg.style.maxHeight = '300px';
+
+        // 라벨과 버튼들
+        const header = document.createElement('div');
+        header.className = 'flex items-center justify-between mb-2';
+        header.innerHTML = `
+            <span class="text-sm font-medium text-gray-700">
+                <i class="fas fa-film text-orange-500 mr-1"></i>
+                생성된 GIF
+            </span>
+            <div class="flex space-x-2">
+                <button class="copy-gif-url text-xs text-blue-600 hover:text-blue-800" data-gif-url="${gifUrl}" title="GIF URL 복사">
+                    <i class="fas fa-link"></i>
+                </button>
+                <button class="download-gif text-xs text-green-600 hover:text-green-800" data-gif-url="${gifUrl}" title="GIF 다운로드">
+                    <i class="fas fa-download"></i>
+                </button>
+                <button class="remove-gif text-xs text-red-600 hover:text-red-800" title="GIF 제거">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+        `;
+
+        gifContainer.appendChild(header);
+        gifContainer.appendChild(gifImg);
+
+        // 이벤트 리스너 추가
+        gifContainer.querySelector('.copy-gif-url').addEventListener('click', () => {
+            // https://ssokai.kr/ 를 앞에 붙여서 전체 URL 생성
+            const fullUrl = gifUrl.startsWith('http') ? gifUrl : `https://ssokai.kr${gifUrl}`;
+            navigator.clipboard.writeText(fullUrl).then(() => {
+                this.showAlert('GIF URL이 복사되었습니다.', 'success');
+            }).catch(() => {
+                this.showAlert('URL 복사에 실패했습니다.', 'error');
+            });
+        });
+
+        gifContainer.querySelector('.download-gif').addEventListener('click', () => {
+            const a = document.createElement('a');
+            a.href = gifUrl;
+            a.download = `gif_${Date.now()}.gif`;
+            a.target = '_blank';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            this.showAlert('GIF 다운로드가 시작되었습니다.', 'success');
+        });
+
+        gifContainer.querySelector('.remove-gif').addEventListener('click', () => {
+            if (confirm('이 GIF를 제거하시겠습니까?')) {
+                gifContainer.remove();
+                this.showAlert('GIF가 제거되었습니다.', 'success');
+            }
+        });
+
+        // 원본 이미지 다음에 GIF 컨테이너 삽입
+        const insertTarget = originalImg.parentNode;
+        
+        // GIF 생성 버튼 다음에 삽입
+        let insertAfter = originalImg;
+        while (insertAfter.nextSibling && 
+               (insertAfter.nextSibling.textContent?.includes('GIF 생성') || 
+                insertAfter.nextSibling.classList?.contains('inline-flex'))) {
+            insertAfter = insertAfter.nextSibling;
+        }
+        
+        if (insertAfter.nextSibling) {
+            insertTarget.insertBefore(gifContainer, insertAfter.nextSibling);
+        } else {
+            insertTarget.appendChild(gifContainer);
+        }
+
+        // 부드러운 등장 애니메이션
+        gifContainer.style.opacity = '0';
+        gifContainer.style.transform = 'translateY(-10px)';
+        setTimeout(() => {
+            gifContainer.style.transition = 'all 0.3s ease';
+            gifContainer.style.opacity = '1';
+            gifContainer.style.transform = 'translateY(0)';
+        }, 10);
     }
     
     // 제목 선택

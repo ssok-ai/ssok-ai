@@ -1,7 +1,7 @@
 from flask import Blueprint, render_template, request, jsonify, session, abort
 from flask_login import login_required, current_user
 from app import db
-from app.models import AIWriterSession, AIGeneratedContent, AIWriterPrompt, User
+from app.models import AIWriterSession, AIGeneratedContent, AIWriterPrompt, User, CreditTransaction
 from app.utils.ai_generator import ai_generator
 import json
 from datetime import datetime
@@ -11,6 +11,8 @@ import requests
 from google import genai as google_genai
 from google.genai import types as genai_types
 import html
+from werkzeug.utils import secure_filename
+from app.utils.ai_generator_video_util import generate_gif_from_image_with_veo
 
 # Blueprint 생성
 bp = Blueprint('ai_writer', __name__, url_prefix='/blog/ai-writer')
@@ -40,10 +42,15 @@ def create_session():
     try:
         data = request.get_json()
         
+        # step5_data는 모델에 없으므로 step0_data._step5에 내장 저장
+        step0_data = data.get('step0_data') or {}
+        if 'step5_data' in data:
+            step0_data['_step5'] = data['step5_data']
+
         session_obj = AIWriterSession(
             user_id=current_user.id,
             name=data.get('name', f"템플릿 {datetime.now().strftime('%Y-%m-%d %H:%M')}"),
-            step0_data=data.get('step0_data'),
+            step0_data=step0_data,
             step1_data=data.get('step1_data'),
             step2_data=data.get('step2_data'),
             step3_data=data.get('step3_data'),
@@ -101,6 +108,11 @@ def update_session(session_id):
             session_obj.step2_data = data['step2_data']
         if 'step3_data' in data:
             session_obj.step3_data = data['step3_data']
+        # 5단계 데이터(원장 사진 경로)는 step5_data 키로 저장 시, step0_data에 내장 저장
+        if 'step5_data' in data:
+            base = session_obj.step0_data or {}
+            base['_step5'] = data['step5_data']
+            session_obj.step0_data = base
         if 'is_completed' in data:
             session_obj.is_completed = data['is_completed']
         
@@ -369,6 +381,180 @@ def regenerate_content(content_id):
         }), 500
 
 
+@bp.route('/api/content/<int:content_id>/regenerate-image', methods=['POST'])
+@login_required
+def regenerate_image(content_id):
+    """단일 이미지를 재생성하고 images 배열에서 교체"""
+    try:
+        print(f"[regenerate-image] content_id={content_id} user_id={current_user.id}")
+        content = AIGeneratedContent.query.filter_by(
+            id=content_id,
+            user_id=current_user.id
+        ).first_or_404()
+
+        data = request.get_json(silent=True) or {}
+        print(f"[regenerate-image] request data keys={list(data.keys())}")
+        original_image_url = (data.get('image_url') or '').strip()
+        custom_prompt = (data.get('prompt') or '').strip() or None
+
+        # 크레딧 확인 (0.1 크레딧 필요)
+        user = User.query.get(current_user.id)
+        if not user or (user.credits or 0) < 0.1:
+            return jsonify({
+                'success': False,
+                'error': '이미지 재생성에는 0.1 크레딧이 필요합니다. 크레딧을 충전하세요.',
+                'required_credits': 0.1,
+                'current_credits': user.credits if user else 0
+            }), 400
+
+        if not original_image_url:
+            return jsonify({'success': False, 'error': 'image_url이 필요합니다.'}), 400
+
+        # 기존 이미지가 images 배열에 있는지 확인
+        current_images = content.images or []
+        try:
+            image_index = current_images.index(original_image_url)
+        except ValueError:
+            return jsonify({'success': False, 'error': '해당 이미지를 찾을 수 없습니다.'}), 400
+
+        # AI 이미지 재생성 (ai_generator 사용)
+        print(f"[regenerate-image] regenerating image at index {image_index}")
+        from app.utils.ai_generator import ai_generator
+        
+        # 기존 요청 데이터에서 이미지 프롬프트 추출 또는 기본 프롬프트 사용
+        request_data = content.request_data or {}
+        image_prompt = custom_prompt or "Create a high-quality, professional image for a blog post"
+        
+        # 단일 이미지 생성
+        new_images = ai_generator._generate_images([image_prompt], task_id=f"regen_{content_id}_{image_index}")
+        
+        if not new_images:
+            return jsonify({'success': False, 'error': '이미지 재생성에 실패했습니다.'}), 500
+
+        new_image_url = new_images[0]
+        print(f"[regenerate-image] new image generated: {new_image_url}")
+
+        # images 배열에서 기존 이미지를 새 이미지로 교체
+        current_images[image_index] = new_image_url
+        content.images = current_images
+        
+        # SQLAlchemy에서 JSON 필드 변경을 감지하도록 명시적으로 표시
+        from sqlalchemy.orm.attributes import flag_modified
+        flag_modified(content, 'images')
+
+        # 크레딧 차감 (0.1 크레딧)
+        user.credits = (user.credits or 0) - 0.1
+        tx = CreditTransaction(
+            user_id=user.id,
+            amount=-0.1,
+            reason='usage',
+            details={'feature': 'image_regeneration', 'content_id': content.id, 'image_url': original_image_url}
+        )
+        db.session.add(tx)
+        
+        db.session.commit()
+        print(f"[regenerate-image] DB committed, image replaced at index {image_index}")
+        print(f"[regenerate-image] Credit deducted: 0.1, user remaining credits: {user.credits}")
+
+        return jsonify({
+            'success': True,
+            'original_image_url': original_image_url,
+            'new_image_url': new_image_url,
+            'content': content.to_dict(),
+            'credits_used': 0.1,
+            'remaining_credits': user.credits
+        })
+    except Exception as e:
+        db.session.rollback()
+        print(f"[regenerate-image] error: {repr(e)}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@bp.route('/api/content/<int:content_id>/gif-from-image', methods=['POST'])
+@login_required
+def gif_from_image(content_id):
+    """단일 이미지로부터 Veo3 영상을 생성해 GIF 변환 후 images 배열에 추가"""
+    try:
+        print(f"[gif-from-image] content_id={content_id} user_id={current_user.id}")
+        content = AIGeneratedContent.query.filter_by(
+            id=content_id,
+            user_id=current_user.id
+        ).first_or_404()
+
+        data = request.get_json(silent=True) or {}
+        print(f"[gif-from-image] request data keys={list(data.keys())}")
+        image_url = (data.get('image_url') or '').strip()
+        custom_prompt = (data.get('prompt') or '').strip() or None
+        negative_prompt = (data.get('negative_prompt') or '').strip() or None
+        aspect_ratio = (data.get('aspect_ratio') or '').strip() or None
+        person_generation = (data.get('person_generation') or '').strip() or None
+
+        # 크레딧 확인 (0.5 크레딧 필요)
+        user = User.query.get(current_user.id)
+        if not user or (user.credits or 0) < 0.5:
+            return jsonify({
+                'success': False,
+                'error': 'GIF 생성에는 0.5 크레딧이 필요합니다. 크레딧을 충전하세요.',
+                'required_credits': 0.5,
+                'current_credits': user.credits if user else 0
+            }), 400
+
+        if not image_url:
+            return jsonify({'success': False, 'error': 'image_url이 필요합니다.'}), 400
+
+        # 영상 생성 후 GIF 변환 및 경로 반환
+        print(f"[gif-from-image] calling util: url={image_url} prompt?={bool(custom_prompt)}")
+        gif_web_path = generate_gif_from_image_with_veo(
+            image_url,
+            prompt=custom_prompt,
+            negative_prompt=negative_prompt,
+            aspect_ratio=aspect_ratio,
+            # person_generation은 image-to-video에서 허용되지 않으므로 제외
+            duration_seconds=data.get('duration_seconds'),
+            number_of_videos=data.get('number_of_videos'),
+        )
+        print(f"[gif-from-image] generated gif: {gif_web_path}")
+
+        # DB에 images 배열로 추가
+        current_images = content.images or []
+        print(f"[gif-from-image] BEFORE - current images count: {len(current_images)}")
+        print(f"[gif-from-image] BEFORE - current images: {current_images}")
+        current_images.append(gif_web_path)
+        content.images = current_images
+        print(f"[gif-from-image] AFTER - new images count: {len(current_images)}")
+        print(f"[gif-from-image] AFTER - new images: {current_images}")
+        
+        # SQLAlchemy에서 JSON 필드 변경을 감지하도록 명시적으로 표시
+        from sqlalchemy.orm.attributes import flag_modified
+        flag_modified(content, 'images')
+
+        # 크레딧 차감 (0.5 크레딧)
+        user.credits = (user.credits or 0) - 0.5
+        tx = CreditTransaction(
+            user_id=user.id,
+            amount=-0.5,
+            reason='usage',
+            details={'feature': 'gif_generation', 'content_id': content.id, 'image_url': image_url}
+        )
+        db.session.add(tx)
+        
+        db.session.commit()
+        print(f"[gif-from-image] DB committed, final content.images: {content.images}")
+        print(f"[gif-from-image] Credit deducted: 0.5, user remaining credits: {user.credits}")
+
+        return jsonify({
+            'success': True,
+            'gif_url': gif_web_path,
+            'content': content.to_dict(),
+            'credits_used': 0.5,
+            'remaining_credits': user.credits
+        })
+    except Exception as e:
+        db.session.rollback()
+        print(f"[gif-from-image] error: {repr(e)}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
 
 @bp.route('/history')
 @login_required
@@ -517,5 +703,47 @@ def _extract_json(text: str):
     except Exception:
         pass
     return None
+
+
+# -------------------------
+# 파일 업로드: 원장님 사진
+# -------------------------
+
+ALLOWED_IMAGE_EXT = {'png', 'jpg', 'jpeg', 'webp'}
+
+def _allowed_image(filename: str) -> bool:
+    return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_IMAGE_EXT
+
+@bp.route('/api/upload-director-photo', methods=['POST'])
+@login_required
+def upload_director_photo():
+    try:
+        if 'file' not in request.files:
+            return jsonify({'success': False, 'error': '파일이 없습니다.'}), 400
+        f = request.files['file']
+        if f.filename == '':
+            return jsonify({'success': False, 'error': '파일명이 비어 있습니다.'}), 400
+        if not _allowed_image(f.filename):
+            return jsonify({'success': False, 'error': '허용되지 않는 파일 형식입니다.'}), 400
+
+        filename = secure_filename(f.filename)
+        # 사용자별/날짜별 디렉토리 구분
+        save_dir = os.path.join('app', 'static', 'generated_images', 'director_photos', str(current_user.id))
+        os.makedirs(save_dir, exist_ok=True)
+        timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
+        name, ext = os.path.splitext(filename)
+        final_name = f"director_{timestamp}{ext.lower()}"
+        abs_path = os.path.join(save_dir, final_name)
+        f.save(abs_path)
+
+        # 정적 경로 반환 (슬래시 정규화)
+        normalized = abs_path.replace('\\', '/')
+        normalized = normalized.lstrip('/')
+        if normalized.startswith('app/'):
+            normalized = normalized[len('app/'):]
+        web_path = '/' + normalized  # '/static/...' 형태
+        return jsonify({'success': True, 'path': web_path})
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
 
  

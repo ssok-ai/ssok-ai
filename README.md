@@ -12,6 +12,8 @@
 - **블로그 기능**: 게시글 작성, 카테고리, 태그, 댓글 시스템
 - **AI 작성기**: Gemini API를 활용한 자동 블로그 글 생성 (마크다운 지원)
 - **AI 히스토리 뷰어**: 고도화된 콘텐츠 상세보기 및 관리 기능 (마크다운 렌더링)
+- **이미지별 GIF 생성**: 생성된 이미지를 개별적으로 Google Veo API를 통해 GIF로 변환 (0.5 크레딧 소모)
+- **이미지 재생성**: 생성된 이미지를 개별적으로 재생성하여 교체
 - **유튜브 링크 자동 입력(1단계)**: `/blog/ai-writer`에서 유튜브 URL을 넣으면 1단계(주제/타겟/핵심메시지/키워드)를 자동 채움
 - **유튜브 → GIF(4단계 선택)**: 유튜브 링크와 시작 시각(예: 00:05 또는 00:00:05)을 선택하면 해당 5초 구간을 720p로 변환해 GIF 생성 후 본문 맨 위에 자동 삽입. 시작 시각을 여러 개 선택할 수 있으며, 입력한 순서대로 여러 개의 GIF가 생성·삽입됩니다.
   - 숫자 선택기(HH:MM:SS)로 쉽게 시간 입력 가능
@@ -19,9 +21,11 @@
 - **유튜브 → GIF 병렬 처리**: 본문/이미지 생성과 동시에 별도 스레드에서 GIF를 추출해 완료 즉시 본문 상단에 삽입되므로 전체 생성 시간이 단축됩니다.
 - **GIF URL 보관**: 생성된 GIF의 정적 URL도 `AIGeneratedContent.images` 배열에 정적 이미지들과 함께 병합 저장되어, 히스토리/관리 화면에서 함께 조회할 수 있습니다.
 - **이미지 생성 병렬 처리(최대 10개)**: 이미지 프롬프트를 기반으로 최대 10개의 이미지를 동시 요청으로 생성하여 속도를 크게 개선합니다.
+- **전문분야 선택(0단계)**: 스크롤 없이 사용할 수 있는 검색형 멀티 셀렉트(최대 3개). 의학과/치과/한방/특수분야를 빠르게 검색·선택하여 템플릿 저장 및 생성 요청에 함께 포함됩니다.
 - **정기결제 시스템**: 포트원 V2 + 토스페이먼츠 정기결제 (빌링키 기반 구독, 플랜 업그레이드 지원)
 - **크래딧 시스템**: 회원별 크래딧 잔액/거래내역 관리, 회원가입 기본 크래딧 지급, 관리자 크래딧 지급 기능
-  - 블로그 AI 생성/재생성 시 1 크래딧 차감, 네비게이션/AI 작성기 화면에서 실시간 잔여 크래딧 표시
+  - 블로그 AI 생성/재생성 시 1 크래딧 차감, GIF 생성 시 0.5 크래딧 차감, 이미지 재생성 시 0.1 크래딧 차감
+  - 네비게이션/AI 작성기 화면에서 실시간 잔여 크래딧 표시
 - **검색 기능**: 전체 텍스트 검색 지원
 - **관리자 기능**: 컨텐츠 관리 및 사용자 관리
 - **SEO 최적화**: 검색 엔진 최적화를 위한 메타 태그
@@ -302,6 +306,39 @@ alzal_blog/
 ├── requirements.txt        # Python 의존성
 └── README.md              # 프로젝트 문서
 ```
+
+## 🆕 업데이트: AI Writer – 원장님 사진 업로드/합성
+
+- `app/templates/blog/ai_writer.html`
+  - 5단계 UI 추가: 원장님 사진 1장 업로드(선택), 미리보기/삭제/업로드 버튼 및 `director_photo_path` 히든 필드 포함
+- `app/static/js/ai_writer.js`
+  - 5단계 초기화(`_initDirectorPhoto`) 및 업로드 처리, 세션 저장/불러오기 연동(`step5_data`에 경로 저장)
+  - 생성 요청 바디에 `director_photo_path` 포함되도록 `collectFormData` 수정
+- `app/blog/ai_writer.py`
+  - `POST /blog/ai-writer/api/upload-director-photo` 라우트 추가 (이미지 저장 경로: `app/static/generated_images/director_photos/<user_id>/`)
+  - 세션 업데이트 시 `step5_data`를 `step0_data._step5`에 내장 저장(모델 변경 없이 호환)
+- `app/utils/ai_generator.py`
+  - 이미지 생성 시 `director_photo_path`가 있으면, AI 판정으로 합성 필요 여부(TRUE/FALSE)를 구해 TRUE일 경우 합성 모델 경로 사용
+  - 합성 응답 이미지 바이트 저장 유틸 `_save_image_to_file_bytes` 추가
+
+주의: 템플릿 저장 시 사진 경로도 함께 복원됩니다. 서버는 정적 디렉토리에 업로드 이미지를 보관합니다.
+
+## 🆕 업데이트: 이미지 → Veo3 영상 → GIF 생성(히스토리 UI)
+
+- `app/utils/ai_generator_video_util.py`
+  - `generate_gif_from_image_with_veo(image_url_or_path, prompt=None)` 추가
+  - Google `google-genai`의 `generate_videos`(Veo 3 Preview)를 사용해 입력 이미지를 기반으로 짧은 영상 생성 후 MP4→GIF로 변환해 `/static/generated_images/*.gif` 저장, 웹 경로 반환
+- `app/blog/ai_writer.py`
+  - `POST /blog/ai-writer/api/content/<content_id>/gif-from-image` 라우트 추가
+  - 본문/이미지 탭의 단일 이미지 URL을 받아 GIF 생성 후 `AIGeneratedContent.images` 배열에 append하고 JSON 반환
+- `app/templates/blog/ai_writer_history.html`
+  - 이미지 카드에 "필름" 아이콘 버튼 추가(툴팁: 이 이미지로 GIF 만들기)
+  - 클릭 시 위 API 호출 → 성공 시 모달 내 콘텐츠 갱신, GIF가 이미지 목록에 즉시 추가되어 표시
+
+주의사항:
+- 환경변수 `GEMINI_API_KEY` 필요
+- `requirements.txt`에 이미 `google-genai`, `moviepy`, `imageio-ffmpeg` 포함
+- Windows 환경에서 FFmpeg는 `imageio-ffmpeg` 내장 바이너리 사용 혹은 시스템 PATH 등록 권장
 
 ## 🎨 디자인 특징
 
