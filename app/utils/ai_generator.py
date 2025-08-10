@@ -1879,7 +1879,7 @@ IMPORTANT REQUIREMENTS:
                 print(f"VideoFileClip 로드 시도: {src} (exists={os.path.exists(src)})", flush=True)
                 # moviepy는 일부 환경에서 import 시 외부 도구 확인 중 오류를 낼 수 있어, 필요한 시점 직전에 import
                 try:
-                    from moviepy.editor import VideoFileClip
+                    from moviepy import VideoFileClip
                     print("moviepy import 성공", flush=True)
                 except Exception as imp_err:
                     print(f"moviepy import 실패: {repr(imp_err)}")
