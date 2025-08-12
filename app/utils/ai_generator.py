@@ -966,6 +966,7 @@ Based on the following image placeholders found in the blog content, generate de
 대표 원장 사진이 필요하다면, 해당 프롬프트에 원장님 사진을 포함해달라고 하는 프롬프트를 원문 프롬프트 뒤에 생성해주세요.
 원장님은 여자인지 남자인지 모르니까 성별에대한건 명시하지마세요.
 이미지에는 글자가 절대 들어가면 안됩니다.
+만약 원장님 사진이 들어간다면 더 멋있고 예쁘게 해주세요.
 
 **CRITICAL REQUIREMENTS:**
 - Images must NOT contain any text, letters, words, or written content whatsoever
