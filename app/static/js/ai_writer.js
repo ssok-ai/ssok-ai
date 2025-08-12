@@ -1574,73 +1574,7 @@ class AIWriter {
             gifBtn.style.fontSize = '11px';
             gifBtn.style.fontWeight = '600';
 
-            // 이미지 재생성 버튼
-            const regenBtn = document.createElement('button');
-            regenBtn.type = 'button';
-            regenBtn.className = 'bg-gradient-to-r from-blue-500 to-purple-500 text-white px-2 py-1 rounded-lg shadow-lg hover:from-blue-600 hover:to-purple-600 transform hover:scale-105 transition-all duration-200 backdrop-blur-sm border border-white/20';
-            regenBtn.innerHTML = '<i class="fas fa-sync-alt mr-1"></i>재생성';
-            regenBtn.title = '이미지 재생성 (0.1 크레딧 소모)';
-            regenBtn.dataset.src = img.getAttribute('src') || '';
-            regenBtn.style.fontSize = '11px';
-            regenBtn.style.fontWeight = '600';
-
-            buttonContainer.appendChild(regenBtn);
             buttonContainer.appendChild(gifBtn);
-
-            // 이미지 재생성 버튼 이벤트
-            regenBtn.addEventListener('click', async () => {
-                if (!this.currentContentId) {
-                    this.showAlert('아직 생성된 콘텐츠 ID가 없습니다. 먼저 콘텐츠를 생성하세요.', 'error');
-                    return;
-                }
-                const imageUrl = regenBtn.dataset.src;
-                if (!imageUrl) {
-                    this.showAlert('이미지 주소를 찾을 수 없습니다.', 'error');
-                    return;
-                }
-
-                if (!confirm('이미지 재생성에 0.1 크레딧이 소모됩니다. 계속하시겠습니까?')) {
-                    return;
-                }
-
-                const originalHtml = regenBtn.innerHTML;
-                regenBtn.disabled = true;
-                regenBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
-                try {
-                    const res = await fetch(`/blog/ai-writer/api/content/${this.currentContentId}/regenerate-image`, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ image_url: imageUrl })
-                    });
-                    const result = await res.json();
-                    if (result.success) {
-                        const message = `이미지가 재생성되었습니다. (0.1 크레딧 사용, 잔여: ${result.remaining_credits})`;
-                        this.showAlert(message, 'success');
-                        // 기존 이미지를 새 이미지로 교체
-                        img.src = result.new_image_url;
-                        img.dataset.hasGifButton = '0'; // 버튼 재주입을 위해 리셋
-                        regenBtn.dataset.src = result.new_image_url;
-                        gifBtn.dataset.src = result.new_image_url;
-                        
-                        // 페이지 전체 이미지 업데이트 (본문 내 모든 이미지 동기화)
-                        this._updateImageInContent(result.original_image_url, result.new_image_url);
-                    } else {
-                        // 크레딧 부족이나 기타 오류 메시지 표시
-                        if (result.required_credits) {
-                            const errorMsg = `${result.error} (필요: ${result.required_credits}, 보유: ${result.current_credits})`;
-                            this.showAlert(errorMsg, 'error');
-                        } else {
-                            throw new Error(result.error || '이미지 재생성 실패');
-                        }
-                    }
-                } catch (err) {
-                    console.error(err);
-                    this.showAlert('이미지 재생성 중 오류가 발생했습니다.', 'error');
-                } finally {
-                    regenBtn.disabled = false;
-                    regenBtn.innerHTML = originalHtml;
-                }
-            });
 
             // GIF 생성 버튼 이벤트
             gifBtn.addEventListener('click', async () => {
@@ -1713,26 +1647,7 @@ class AIWriter {
         });
     }
 
-    // 페이지 내 모든 이미지 URL 업데이트 (이미지 재생성 후 동기화)
-    _updateImageInContent(oldUrl, newUrl) {
-        // 본문 내 모든 이미지 요소 찾아서 교체
-        const allImages = document.querySelectorAll('img');
-        allImages.forEach(img => {
-            if (img.src === oldUrl) {
-                img.src = newUrl;
-                // 버튼의 데이터셋도 업데이트
-                const wrapper = img.parentNode;
-                if (wrapper) {
-                    const buttons = wrapper.querySelectorAll('button[data-src]');
-                    buttons.forEach(btn => {
-                        if (btn.dataset.src === oldUrl) {
-                            btn.dataset.src = newUrl;
-                        }
-                    });
-                }
-            }
-        });
-    }
+
 
     // 생성된 GIF를 이미지 아래에 동적으로 삽입
     _insertGifBelowImage(originalImg, gifUrl) {
