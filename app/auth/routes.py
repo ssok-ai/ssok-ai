@@ -4,6 +4,8 @@ from app.auth import bp
 from app.models import User, SystemSetting, CreditTransaction
 from app import db
 from werkzeug.security import generate_password_hash, check_password_hash
+from werkzeug.utils import secure_filename
+import os
 
 @bp.route('/login', methods=['GET', 'POST'])
 def login():
@@ -20,6 +22,14 @@ def login():
         user = User.query.filter_by(username=username, is_active=True).first()
         
         if user and check_password_hash(user.password_hash, password):
+            # 승인 여부 확인
+            if user.approval_status != 'approved':
+                if user.approval_status == 'pending':
+                    flash('아직 승인 대기 중입니다. 관리자 승인 후 이용 가능합니다.', 'warning')
+                else:
+                    flash('승인이 거부된 계정입니다. 문의해주세요.', 'error')
+                return render_template('auth/login.html')
+            
             # Flask-Login으로 사용자 로그인
             login_user(user, remember=remember)
             
@@ -49,6 +59,8 @@ def register():
         password = request.form.get('password')
         password_confirm = request.form.get('password_confirm') or request.form.get('confirm_password')
         full_name = request.form.get('full_name')
+        invite_code = request.form.get('invite_code', '').strip()
+        business_card = request.files.get('business_card')
         
         # 입력 값 검증
         if not all([username, email, password, password_confirm]):
@@ -61,6 +73,33 @@ def register():
         
         if len(password) < 6:
             flash('비밀번호는 최소 6자 이상이어야 합니다.', 'error')
+            return render_template('auth/register.html')
+        
+        # 초대코드 검증
+        valid_invite_code = "SSOKAI_SUCCESS_JOIN_1205987"
+        approval_status = 'pending'
+        business_card_path = None
+        
+        if invite_code:
+            if invite_code == valid_invite_code:
+                approval_status = 'approved'
+            else:
+                flash('잘못된 초대코드입니다.', 'error')
+                return render_template('auth/register.html')
+        elif business_card:
+            # 명함 업로드 처리
+            if business_card.filename and business_card.filename.lower().endswith(('.png', '.jpg', '.jpeg')):
+                filename = secure_filename(f"{username}_{business_card.filename}")
+                upload_dir = os.path.join('app', 'static', 'business_cards')
+                os.makedirs(upload_dir, exist_ok=True)
+                business_card_path = os.path.join(upload_dir, filename)
+                business_card.save(business_card_path)
+                business_card_path = f'/static/business_cards/{filename}'
+            else:
+                flash('명함은 PNG, JPG 파일만 업로드 가능합니다.', 'error')
+                return render_template('auth/register.html')
+        else:
+            flash('초대코드를 입력하거나 명함을 업로드해주세요.', 'error')
             return render_template('auth/register.html')
         
         # 중복 확인
@@ -78,32 +117,39 @@ def register():
                 username=username,
                 email=email,
                 password_hash=generate_password_hash(password),
-                full_name=full_name or username
+                full_name=full_name or username,
+                approval_status=approval_status,
+                business_card_path=business_card_path
             )
             
             db.session.add(user)
             db.session.flush()  # user.id 확보
 
-            # 회원가입 기본 크래딧 지급
-            try:
-                setting = SystemSetting.query.filter_by(key='default_signup_credits').first()
-                default_credits = int(setting.value) if setting else 5
-            except Exception:
-                default_credits = 5
+            # 승인된 사용자에게만 기본 크래딧 지급
+            if approval_status == 'approved':
+                try:
+                    setting = SystemSetting.query.filter_by(key='default_signup_credits').first()
+                    default_credits = int(setting.value) if setting else 5
+                except Exception:
+                    default_credits = 5
 
-            if default_credits > 0:
-                user.credits = (user.credits or 0) + default_credits
-                tx = CreditTransaction(
-                    user_id=user.id,
-                    amount=default_credits,
-                    reason='signup_bonus',
-                    details={'source': 'registration'}
-                )
-                db.session.add(tx)
+                if default_credits > 0:
+                    user.credits = (user.credits or 0) + default_credits
+                    tx = CreditTransaction(
+                        user_id=user.id,
+                        amount=default_credits,
+                        reason='signup_bonus',
+                        details={'source': 'registration'}
+                    )
+                    db.session.add(tx)
 
             db.session.commit()
             
-            flash('회원가입이 완료되었습니다. 로그인해주세요.', 'success')
+            if approval_status == 'approved':
+                flash('회원가입이 완료되었습니다. 로그인해주세요.', 'success')
+            else:
+                flash('회원가입이 완료되었습니다. 관리자 승인 후 이용 가능합니다.', 'info')
+            
             return redirect(url_for('auth.login'))
             
         except Exception as e:

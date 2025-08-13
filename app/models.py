@@ -16,6 +16,9 @@ class User(UserMixin, db.Model):
     is_admin = db.Column(db.Boolean, default=False, nullable=False)
     # 크래딧 잔액
     credits = db.Column(db.Integer, default=0, nullable=False)
+    # 승인 관련 필드
+    approval_status = db.Column(db.String(20), default='pending', nullable=False, index=True)  # pending, approved, rejected
+    business_card_path = db.Column(db.String(255), nullable=True)  # 명함 이미지 경로
     created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
     
@@ -43,6 +46,8 @@ class User(UserMixin, db.Model):
             'bio': self.bio,
             'is_active': self.is_active,
             'credits': self.credits,
+            'approval_status': self.approval_status,
+            'business_card_path': self.business_card_path,
             'created_at': self.created_at.isoformat(),
             'updated_at': self.updated_at.isoformat()
         }

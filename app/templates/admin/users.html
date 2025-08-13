@@ -57,9 +57,9 @@
                     <th class="text-left">사용자</th>
                     <th class="text-left">이메일</th>
                     <th class="text-left">권한</th>
+                    <th class="text-left">승인 상태</th>
                     <th class="text-left">상태</th>
                     <th class="text-left">가입일</th>
-                    <th class="text-left">최근 활동</th>
                     <th class="text-left">액션</th>
                 </tr>
             </thead>
@@ -93,28 +93,46 @@
                         {% endif %}
                     </td>
                     <td>
+                        {% if user.approval_status == 'approved' %}
+                            <span class="inline-block px-2 py-1 bg-green-100 text-green-800 rounded-full text-xs font-medium">
+                                <i class="fas fa-check mr-1"></i>승인됨
+                            </span>
+                        {% elif user.approval_status == 'pending' %}
+                            <span class="inline-block px-2 py-1 bg-yellow-100 text-yellow-800 rounded-full text-xs font-medium">
+                                <i class="fas fa-clock mr-1"></i>대기중
+                            </span>
+                        {% else %}
+                            <span class="inline-block px-2 py-1 bg-red-100 text-red-800 rounded-full text-xs font-medium">
+                                <i class="fas fa-times mr-1"></i>거부됨
+                            </span>
+                        {% endif %}
+                    </td>
+                    <td>
                         <span class="inline-block px-2 py-1 rounded-full text-xs font-medium
                             {% if user.is_active %}bg-green-100 text-green-800{% else %}bg-red-100 text-red-800{% endif %}">
                             {% if user.is_active %}활성{% else %}비활성{% endif %}
                         </span>
                     </td>
                     <td class="text-gray-600">{{ user.created_at.strftime('%Y-%m-%d') }}</td>
-                    <td class="text-gray-600">
-                        {% if user.ai_contents %}
-                            {{ user.ai_contents[-1].created_at.strftime('%Y-%m-%d') }}
-                        {% else %}
-                            -
-                        {% endif %}
-                    </td>
                     <td>
-                        <div class="flex items-center space-x-2">
-                            <button class="px-3 py-1 text-xs bg-blue-500 text-white rounded hover:bg-blue-600 transition-colors"
+                        <div class="flex items-center space-x-1">
+                            <button class="px-2 py-1 text-xs bg-blue-500 text-white rounded hover:bg-blue-600 transition-colors"
                                     onclick="viewUserDetail({{ user.id }})">
                                 상세
                             </button>
-                            <button class="px-3 py-1 text-xs {% if user.is_active %}bg-red-500 hover:bg-red-600{% else %}bg-green-500 hover:bg-green-600{% endif %} text-white rounded transition-colors"
+                            {% if user.approval_status == 'pending' %}
+                                <button class="px-2 py-1 text-xs bg-green-500 text-white rounded hover:bg-green-600 transition-colors"
+                                        onclick="approveUser({{ user.id }})">
+                                    승인
+                                </button>
+                                <button class="px-2 py-1 text-xs bg-red-500 text-white rounded hover:bg-red-600 transition-colors"
+                                        onclick="rejectUser({{ user.id }})">
+                                    거부
+                                </button>
+                            {% endif %}
+                            <button class="px-2 py-1 text-xs {% if user.is_active %}bg-gray-500 hover:bg-gray-600{% else %}bg-green-500 hover:bg-green-600{% endif %} text-white rounded transition-colors"
                                     onclick="toggleUserStatus({{ user.id }})">
-                                {% if user.is_active %}비활성화{% else %}활성화{% endif %}
+                                {% if user.is_active %}비활성{% else %}활성{% endif %}
                             </button>
                         </div>
                     </td>
@@ -291,6 +309,27 @@ function viewUserDetail(userId) {
                                     <dt class="text-sm font-medium text-gray-500">소개</dt>
                                     <dd class="text-gray-900">${user.bio || '소개글이 없습니다.'}</dd>
                                 </div>
+                                <div>
+                                    <dt class="text-sm font-medium text-gray-500">승인 상태</dt>
+                                    <dd class="text-gray-900">
+                                        <span class="inline-block px-2 py-1 rounded-full text-xs font-medium
+                                            ${user.approval_status === 'approved' ? 'bg-green-100 text-green-800' : 
+                                              user.approval_status === 'pending' ? 'bg-yellow-100 text-yellow-800' : 
+                                              'bg-red-100 text-red-800'}">
+                                            ${user.approval_status === 'approved' ? '승인됨' : 
+                                              user.approval_status === 'pending' ? '대기중' : '거부됨'}
+                                        </span>
+                                    </dd>
+                                </div>
+                                ${user.business_card_path ? `
+                                <div>
+                                    <dt class="text-sm font-medium text-gray-500">업로드된 명함</dt>
+                                    <dd class="text-gray-900">
+                                        <img src="${user.business_card_path}" alt="명함" class="max-w-xs h-auto border rounded cursor-pointer" 
+                                             onclick="window.open('${user.business_card_path}', '_blank')">
+                                    </dd>
+                                </div>
+                                ` : ''}
                             </dl>
                         </div>
                         
@@ -325,6 +364,22 @@ function viewUserDetail(userId) {
                             `).join('')}
                         </div>
                     </div>
+                    
+                    ${user.approval_status === 'pending' ? `
+                    <div class="mt-6 pt-6 border-t border-gray-200">
+                        <h4 class="text-lg font-semibold text-gray-900 mb-3">승인 관리</h4>
+                        <div class="flex space-x-3">
+                            <button class="px-4 py-2 bg-green-500 text-white rounded hover:bg-green-600 transition-colors"
+                                    onclick="approveUser(${user.id})">
+                                <i class="fas fa-check mr-1"></i>승인
+                            </button>
+                            <button class="px-4 py-2 bg-red-500 text-white rounded hover:bg-red-600 transition-colors"
+                                    onclick="rejectUser(${user.id})">
+                                <i class="fas fa-times mr-1"></i>거부
+                            </button>
+                        </div>
+                    </div>
+                    ` : ''}
                 `;
                 
                 document.getElementById('userDetailModal').classList.remove('hidden');
@@ -374,6 +429,56 @@ function bulkAction(action) {
                 location.reload();
             } else {
                 alert('작업에 실패했습니다: ' + data.message);
+            }
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            alert('오류가 발생했습니다.');
+        });
+    }
+}
+
+// 사용자 승인
+function approveUser(userId) {
+    if (confirm('사용자를 승인하시겠습니까?')) {
+        fetch(`/admin/api/users/${userId}/approve`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            }
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                alert(data.message);
+                location.reload();
+            } else {
+                alert('승인에 실패했습니다: ' + data.message);
+            }
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            alert('오류가 발생했습니다.');
+        });
+    }
+}
+
+// 사용자 승인 거부
+function rejectUser(userId) {
+    if (confirm('사용자 승인을 거부하시겠습니까?')) {
+        fetch(`/admin/api/users/${userId}/reject`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            }
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                alert(data.message);
+                location.reload();
+            } else {
+                alert('거부에 실패했습니다: ' + data.message);
             }
         })
         .catch(error => {

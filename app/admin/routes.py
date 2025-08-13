@@ -229,6 +229,76 @@ def toggle_user_status(user_id):
             'error': str(e)
         }), 400
 
+@bp.route('/api/users/<int:user_id>/approve', methods=['POST'])
+@login_required
+@admin_required
+def approve_user(user_id):
+    """사용자 승인"""
+    try:
+        user = User.query.get_or_404(user_id)
+        
+        if user.approval_status == 'approved':
+            return jsonify({
+                'success': False,
+                'message': '이미 승인된 사용자입니다.'
+            }), 400
+        
+        user.approval_status = 'approved'
+        
+        # 승인 시 기본 크래딧 지급
+        try:
+            setting = SystemSetting.query.filter_by(key='default_signup_credits').first()
+            default_credits = int(setting.value) if setting else 5
+        except Exception:
+            default_credits = 5
+        
+        if default_credits > 0:
+            user.credits = (user.credits or 0) + default_credits
+            tx = CreditTransaction(
+                user_id=user.id,
+                amount=default_credits,
+                reason='approval_bonus',
+                details={'approved_by_admin': current_user.username},
+                admin_id=current_user.id
+            )
+            db.session.add(tx)
+        
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'approval_status': user.approval_status,
+            'message': f'{user.username}님이 승인되었습니다.'
+        })
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({
+            'success': False,
+            'error': str(e)
+        }), 400
+
+@bp.route('/api/users/<int:user_id>/reject', methods=['POST'])
+@login_required
+@admin_required
+def reject_user(user_id):
+    """사용자 승인 거부"""
+    try:
+        user = User.query.get_or_404(user_id)
+        user.approval_status = 'rejected'
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'approval_status': user.approval_status,
+            'message': f'{user.username}님의 승인이 거부되었습니다.'
+        })
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({
+            'success': False,
+            'error': str(e)
+        }), 400
+
 @bp.route('/api/contents/<int:content_id>/delete', methods=['DELETE'])
 @login_required
 @admin_required
@@ -268,6 +338,8 @@ def get_user_detail(user_id):
                 'bio': user.bio,
                 'is_admin': user.is_admin,
                 'is_active': user.is_active,
+                'approval_status': user.approval_status,
+                'business_card_path': user.business_card_path,
                 'created_at': user.created_at.strftime('%Y년 %m월 %d일'),
                 'ai_sessions_count': len(user.ai_sessions),
                 'ai_contents_count': len(user.ai_contents),
