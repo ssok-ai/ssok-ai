@@ -32,6 +32,13 @@
   - 네비게이션/AI 작성기 화면에서 실시간 잔여 크래딧 표시
 - **검색 기능**: 전체 텍스트 검색 지원
 - **관리자 기능**: 컨텐츠 관리 및 사용자 관리, 병원 원장 승인 관리 (명함 확인 및 승인/거부)
+  - **고도화된 결제/구독 관리자 대시보드**: Chart.js 기반 인터랙티브 차트와 고급 통계 분석
+    - 주요 지표: MRR/ARR, 고객 생애 가치(CLV), 이탈률, ARPU, 전환율
+    - 구독 상태별 분포 도넛 차트, 플랜별 매출 비중 파이 차트
+    - 월별 성장 트렌드 라인 차트 (신규/취소/순증가, 매출 토글 가능)
+    - 코호트 분석 차트 (월별 신규 가입자 및 유지율 추이)
+    - 실시간 업데이트 및 5분마다 자동 새로고침
+    - 플랜별 상세 현황 테이블 (활성화율, 매출 비중, 평균 금액 등)
 - **SEO 최적화**: 검색 엔진 최적화를 위한 메타 태그
 
 ## 🛠 기술 스택
@@ -44,7 +51,7 @@
 - **Payment**: 포트원 V2 + 토스페이먼츠
 - **Credits**: 사용자 크래딧(잔액/거래내역) + 전역 설정(가입 기본 크래딧)
 - **Markdown**: Python-Markdown 3.5.1, Bleach, Pygments
-- **Frontend**: TailwindCSS 4, Font Awesome 6, 포트원 V2 SDK
+- **Frontend**: TailwindCSS 4, Font Awesome 6, 포트원 V2 SDK, Chart.js 4.4.0
 - **Font**: Pretendard Variable
 - **Template Engine**: Jinja2
 
@@ -282,6 +289,12 @@ alzal_blog/
 │   │   ├── __init__.py
 │   │   ├── routes.py
 │   │   └── ai_writer.py    # AI 작성기 라우트
+│   │   # 블로그 CRUD 라우트
+│   │   # - GET /blog/               : 목록 (페이지네이션)
+│   │   # - GET /blog/post/<slug>    : 상세
+│   │   # - GET/POST /blog/post/new  : 새 글 작성 (관리자만)
+│   │   # - GET/POST /blog/post/<id>/edit : 수정 (작성자/관리자)
+│   │   # - POST /blog/post/<id>/delete   : 삭제 (작성자/관리자)
 │   ├── payments/            # 결제 블루프린트
 │   │   ├── __init__.py
 │   │   └── routes.py       # 포트원 V2 정기결제 라우트 (구독, 업그레이드, 웹훅)
@@ -294,6 +307,11 @@ alzal_blog/
 │   │       └── ai_writer.js # AI 작성기 프론트엔드
 │   └── templates/           # Jinja2 템플릿
 │       ├── base.html
+│       ├── admin/
+│       │   ├── base.html                    # 관리자 레이아웃/네비게이션
+│       │   ├── payments_dashboard.html      # 결제/구독 대시보드 (통계/차트/분포)
+│       │   ├── payments_subscriptions.html  # 구독 관리 (검색/필터/취소/활성화)
+│       │   └── payments_billing_profiles.html # 결제수단(빌링 프로파일) 관리
 │       ├── main/
 │       │   └── pricing.html # 요금제 페이지 (포트원 V2 정기결제, 구독 상태 표시, 업그레이드 기능 포함)
 │       ├── auth/
@@ -302,7 +320,13 @@ alzal_blog/
 │       └── blog/
 │           ├── index.html
 │           ├── ai_writer.html      # AI 작성기 메인
-│           └── ai_writer_history.html # AI 작성 히스토리 (고도화된 뷰어)
+│           ├── ai_writer_history.html # AI 작성 히스토리 (고도화된 뷰어)
+│           # 블로그 CRUD 템플릿 (작성/수정/삭제는 관리자 전용, 에디터: Summernote)
+│           ├── post_detail.html
+│           ├── post_form.html
+│           ├── category_posts.html
+│           ├── tag_posts.html
+│           └── archive.html
 ├── migrations/              # 데이터베이스 마이그레이션
 ├── config.py               # 설정 파일
 ├── app.py                  # 애플리케이션 엔트리 포인트

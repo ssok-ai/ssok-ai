@@ -2,56 +2,84 @@
 
 {% block title %}크래딧 관리 - 관리자{% endblock %}
 
+{% block page_title %}크래딧 관리{% endblock %}
+{% block page_description %}사용자 크래딧을 관리하고 지급하세요{% endblock %}
+
 {% block admin_content %}
 <div class="grid grid-cols-1 xl:grid-cols-3 gap-6">
   <!-- 기본 크래딧 설정 -->
-  <div class="xl:col-span-1 bg-white rounded-lg shadow p-6">
-    <h2 class="text-xl font-bold text-gray-900 mb-4">회원가입 기본 크래딧</h2>
-    <form method="post" action="{{ url_for('admin.update_credit_settings') }}" class="space-y-4">
-      <div>
-        <label class="block text-sm font-medium text-gray-700 mb-1">기본 지급 크래딧</label>
-        <input type="number" min="0" name="default_signup_credits" value="{{ default_signup_credits }}" class="form-input w-full" required>
+  <div class="xl:col-span-1">
+    <div class="card">
+      <div class="p-6">
+        <h2 class="text-lg font-semibold text-gray-900 mb-4">회원가입 기본 크래딧</h2>
+        <form method="post" action="{{ url_for('admin.update_credit_settings') }}" class="space-y-4">
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-2">기본 지급 크래딧</label>
+            <input type="number" min="0" name="default_signup_credits" value="{{ default_signup_credits }}" 
+                   class="w-full px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-gray-900 focus:border-transparent" required>
+          </div>
+          <button type="submit" class="btn btn-primary w-full">
+            <i class="fas fa-save"></i>
+            <span>저장</span>
+          </button>
+        </form>
       </div>
-      <button class="px-4 py-2 bg-purple-600 text-white rounded-md hover:bg-purple-700">저장</button>
-    </form>
+    </div>
   </div>
 
   <!-- 사용자별 크래딧 지급 -->
-  <div class="xl:col-span-2 bg-white rounded-lg shadow p-6">
-    <div class="flex items-center justify-between mb-4">
-      <h2 class="text-xl font-bold text-gray-900">사용자별 크래딧 지급</h2>
-      <div class="text-sm text-gray-500">클릭 한 번으로 즉시 지급</div>
-    </div>
+  <div class="xl:col-span-2">
+    <div class="card">
+      <div class="p-6">
+        <div class="flex items-center justify-between mb-6">
+          <h2 class="text-lg font-semibold text-gray-900">사용자별 크래딧 지급</h2>
+          <span class="text-sm text-gray-500">클릭 한 번으로 즉시 지급</span>
+        </div>
 
-    <div class="overflow-x-auto">
-      <table class="w-full">
-        <thead>
-          <tr>
-            <th class="text-left p-2 bg-gray-50">사용자</th>
-            <th class="text-left p-2 bg-gray-50">이메일</th>
-            <th class="text-left p-2 bg-gray-50">보유 크래딧</th>
-            <th class="text-left p-2 bg-gray-50">지급</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for user in users %}
-          <tr class="border-b">
-            <td class="p-2">
-              <div class="font-medium">{{ user.full_name or user.username }}</div>
-              <div class="text-sm text-gray-500">@{{ user.username }}</div>
-            </td>
-            <td class="p-2">{{ user.email }}</td>
-            <td class="p-2"><span id="credits-{{ user.id }}" class="font-semibold">{{ user.credits or 0 }}</span></td>
-            <td class="p-2">
-              <div class="flex items-center space-x-2">
-                <input type="number" min="1" value="5" id="grant-amount-{{ user.id }}" class="form-input w-24">
-                <button class="px-3 py-1 bg-blue-600 text-white rounded hover:bg-blue-700" onclick="grantCredits({{ user.id }})">지급</button>
-              </div>
-            </td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
+        <div class="overflow-x-auto">
+          <table class="table w-full">
+            <thead>
+              <tr>
+                <th>사용자</th>
+                <th>이메일</th>
+                <th>보유 크래딧</th>
+                <th>지급</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for user in users %}
+              <tr>
+                <td>
+                  <div class="flex items-center">
+                    <div class="w-8 h-8 bg-black rounded-full flex items-center justify-center mr-3">
+                      <span class="text-white text-xs font-medium">{{ user.username[0].upper() }}</span>
+                    </div>
+                    <div>
+                      <div class="font-medium text-gray-900">{{ user.full_name or user.username }}</div>
+                      <div class="text-sm text-gray-500">@{{ user.username }}</div>
+                    </div>
+                  </div>
+                </td>
+                <td class="text-gray-900">{{ user.email }}</td>
+                <td>
+                  <span id="credits-{{ user.id }}" class="font-semibold text-gray-900">{{ user.credits or 0 }}</span>
+                  <span class="text-sm text-gray-500 ml-1">크래딧</span>
+                </td>
+                <td>
+                  <div class="flex items-center space-x-2">
+                    <input type="number" min="1" value="5" id="grant-amount-{{ user.id }}" 
+                           class="w-20 px-2 py-1 text-sm border border-gray-200 rounded focus:outline-none focus:ring-2 focus:ring-gray-900 focus:border-transparent">
+                    <button class="btn btn-primary text-sm px-3 py-1" onclick="grantCredits({{ user.id }})">
+                      <span>지급</span>
+                    </button>
+                  </div>
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
     </div>
   </div>
 </div>

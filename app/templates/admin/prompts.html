@@ -2,25 +2,48 @@
 
 {% block title %}프롬프트 관리 - Alzal Blog{% endblock %}
 
+{% block page_title %}프롬프트 관리{% endblock %}
+{% block page_description %}AI 생성에 사용되는 프롬프트를 관리하세요{% endblock %}
+
 {% block admin_content %}
-<div class="flex justify-between items-center mb-6">
-    <h2 class="text-2xl font-bold text-gray-900">AI 프롬프트 관리</h2>
-    <div class="text-sm text-gray-600">
-        총 {{ prompts|length }}개의 프롬프트
+<!-- 헤더 정보 -->
+<div class="card mb-6">
+    <div class="p-6">
+        <div class="flex items-center justify-between">
+            <div>
+                <div class="flex items-center space-x-4">
+                    <div class="text-3xl font-bold text-gray-900">{{ prompts|length }}</div>
+                    <div class="text-gray-600">등록된 프롬프트</div>
+                </div>
+            </div>
+            <div class="flex items-center space-x-2">
+                <span class="status-badge status-completed">
+                    {{ prompts|selectattr('is_active')|list|length }} 활성
+                </span>
+                <span class="status-badge status-inactive">
+                    {{ prompts|rejectattr('is_active')|list|length }} 비활성
+                </span>
+            </div>
+        </div>
     </div>
 </div>
 
-<div class="admin-table">
+<!-- 프롬프트 목록 -->
+<div class="card">
+    <div class="p-6 border-b border-gray-100">
+        <h2 class="text-lg font-semibold text-gray-900">프롬프트 목록</h2>
+    </div>
+    
     <div class="overflow-x-auto">
-        <table class="w-full">
+        <table class="table w-full">
             <thead>
                 <tr>
-                    <th class="text-left">이름</th>
-                    <th class="text-left">타입</th>
-                    <th class="text-left">상태</th>
-                    <th class="text-left">생성일</th>
-                    <th class="text-left">수정일</th>
-                    <th class="text-left">액션</th>
+                    <th>이름</th>
+                    <th>타입</th>
+                    <th>상태</th>
+                    <th>생성일</th>
+                    <th>수정일</th>
+                    <th>액션</th>
                 </tr>
             </thead>
             <tbody>
@@ -30,7 +53,7 @@
                         <div class="font-medium text-gray-900">{{ prompt.name }}</div>
                     </td>
                     <td>
-                        <span class="px-2 py-1 bg-blue-100 text-blue-800 rounded-full text-xs font-medium">
+                        <span class="status-badge status-completed">
                             {% if prompt.type == 'title' %}제목
                             {% elif prompt.type == 'content' %}본문
                             {% elif prompt.type == 'image' %}이미지
@@ -43,29 +66,21 @@
                             {% if prompt.is_active %}활성{% else %}비활성{% endif %}
                         </span>
                     </td>
+                    <td class="text-gray-600">{{ prompt.created_at.strftime('%Y-%m-%d') }}</td>
+                    <td class="text-gray-600">{{ prompt.updated_at.strftime('%Y-%m-%d') }}</td>
                     <td>
-                        <div class="text-sm text-gray-600">
-                            {{ prompt.created_at.strftime('%Y-%m-%d') }}
-                        </div>
-                    </td>
-                    <td>
-                        <div class="text-sm text-gray-600">
-                            {{ prompt.updated_at.strftime('%Y-%m-%d') }}
-                        </div>
-                    </td>
-                    <td>
-                        <div class="flex space-x-2">
-                            <a href="{{ url_for('admin.edit_prompt', prompt_id=prompt.id) }}" 
-                               class="px-3 py-1 bg-blue-500 text-white text-xs rounded hover:bg-blue-600 transition-colors">
-                                <i class="fas fa-edit mr-1"></i>수정
-                            </a>
-                        </div>
+                        <a href="{{ url_for('admin.edit_prompt', prompt_id=prompt.id) }}" class="btn btn-secondary text-sm px-3 py-1">
+                            <i class="fas fa-edit"></i>
+                            <span>수정</span>
+                        </a>
                     </td>
                 </tr>
                 {% else %}
                 <tr>
-                    <td colspan="6" class="text-center text-gray-500 py-8">
-                        등록된 프롬프트가 없습니다.
+                    <td colspan="6" class="text-center text-gray-500 py-12">
+                        <i class="fas fa-magic text-4xl text-gray-300 mb-4"></i>
+                        <p>등록된 프롬프트가 없습니다.</p>
+                        <p class="text-sm mt-1">AI 생성을 위한 프롬프트를 추가해보세요.</p>
                     </td>
                 </tr>
                 {% endfor %}
@@ -74,16 +89,22 @@
     </div>
 </div>
 
-<div class="mt-6 p-4 bg-yellow-50 border-l-4 border-yellow-400">
-    <div class="flex">
-        <div class="flex-shrink-0">
-            <i class="fas fa-exclamation-triangle text-yellow-400"></i>
-        </div>
-        <div class="ml-3">
-            <p class="text-sm text-yellow-700">
-                <strong>주의:</strong> 프롬프트를 수정하면 기존 AI 생성 결과에 영향을 줄 수 있습니다. 
-                신중하게 수정해주세요.
-            </p>
+<!-- 주의사항 -->
+<div class="card mt-6">
+    <div class="p-6">
+        <div class="flex items-start space-x-3">
+            <div class="flex-shrink-0">
+                <div class="w-8 h-8 bg-yellow-100 rounded-full flex items-center justify-center">
+                    <i class="fas fa-exclamation-triangle text-yellow-600"></i>
+                </div>
+            </div>
+            <div>
+                <h3 class="text-sm font-medium text-gray-900 mb-1">프롬프트 수정 시 주의사항</h3>
+                <p class="text-sm text-gray-600">
+                    프롬프트를 수정하면 향후 AI 생성 결과에 영향을 줄 수 있습니다. 
+                    기존 사용자들이 예상하는 결과와 다를 수 있으니 신중하게 수정해주세요.
+                </p>
+            </div>
         </div>
     </div>
 </div>

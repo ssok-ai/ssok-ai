@@ -1,0 +1,236 @@
+{% extends "base.html" %}
+
+{% block title %}{% if mode == 'edit' %}게시글 수정{% else %}새 게시글 작성{% endif %} - 쏙AI{% endblock %}
+
+{% block content %}
+<section class="py-12">
+    <div class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
+        <h1 class="text-3xl font-bold text-gray-900 mb-8">{% if mode == 'edit' %}게시글 수정{% else %}새 게시글 작성{% endif %}</h1>
+
+        <form method="post" enctype="multipart/form-data" class="space-y-6" onsubmit="syncEditorToTextarea()">
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-2">제목</label>
+                <input id="titleInput" type="text" name="title" value="{{ post.title if post else '' }}" required
+                       class="w-full px-4 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-orange-500 focus:border-orange-500" oninput="updateSlugPreview()">
+                <p class="mt-1 text-xs text-gray-500">슬러그: <span id="slugPreview" class="font-mono">(자동 생성)</span></p>
+            </div>
+
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-2">요약</label>
+                <textarea id="excerptInput" name="excerpt" rows="2" class="w-full px-4 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-orange-500 focus:border-orange-500" oninput="updateExcerptCount()">{{ post.excerpt if post else '' }}</textarea>
+                <p class="mt-1 text-xs text-gray-500"><span id="excerptCount">0</span>자</p>
+            </div>
+
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-2">대표 이미지</label>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div>
+                        <input type="file" name="featured_image_file" accept="image/*" class="block w-full text-sm text-gray-700 cursor-pointer file:mr-4 file:rounded-md file:border-0 file:bg-orange-50 file:text-orange-700 hover:file:bg-orange-100" onchange="previewImage(event)">
+                        <p class="mt-1 text-xs text-gray-500">PNG/JPG/JPEG/GIF/WEBP 허용</p>
+                    </div>
+                    <div>
+                        <input type="text" name="featured_image" value="{{ post.featured_image if post else '' }}"
+                               class="w-full px-4 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-orange-500 focus:border-orange-500" placeholder="또는 이미지 URL 입력">
+                    </div>
+                </div>
+                <div class="mt-3">
+                    <img id="imagePreview" src="{{ post.featured_image if post and post.featured_image else '' }}" alt="미리보기" class="max-h-48 rounded-md border {% if not post or not post.featured_image %}hidden{% endif %}">
+                </div>
+            </div>
+
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-2">카테고리</label>
+                <select name="category_id" class="w-full px-4 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-orange-500 focus:border-orange-500">
+                    <option value="">선택 안 함</option>
+                    {% for c in categories %}
+                    <option value="{{ c.id }}" {% if post and post.category_id == c.id %}selected{% endif %}>{{ c.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-2">태그</label>
+                <div id="tagChips" class="flex flex-wrap gap-2 mb-2"></div>
+                <input id="tagInput" type="text" placeholder="태그 입력 후 Enter" class="w-full px-4 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-orange-500 focus:border-orange-500">
+                <input type="hidden" name="tags" id="tagsHidden" value="{% if post and post.tags %}{{ post.tags | map(attribute='name') | join(',') }}{% endif %}">
+            </div>
+
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-2">본문</label>
+                <textarea id="editorContent" name="content">{{ post.content if post else '' }}</textarea>
+            </div>
+
+            <div class="flex items-center justify-between">
+                <label class="inline-flex items-center">
+                    <input type="checkbox" name="is_published" class="mr-2" {% if post and post.is_published %}checked{% endif %}>
+                    <span class="text-sm text-gray-700">발행</span>
+                </label>
+
+                <div class="space-x-2">
+                    <a href="{{ url_for('blog.index') }}" class="px-4 py-2 border border-gray-300 text-gray-700 rounded-md hover:bg-gray-50">취소</a>
+                    <button type="submit" class="px-4 py-2 bg-orange-500 text-white rounded-md hover:bg-orange-600">
+                        {% if mode == 'edit' %}수정 저장{% else %}작성{% endif %}
+                    </button>
+                </div>
+            </div>
+        </form>
+
+        {% if mode == 'edit' and post %}
+        <form method="post" action="{{ url_for('blog.delete_post', post_id=post.id) }}" class="mt-6" onsubmit="return confirm('정말 삭제하시겠습니까?');">
+            <button type="submit" class="px-4 py-2 border border-red-300 text-red-600 rounded-md hover:bg-red-50">삭제</button>
+        </form>
+        {% endif %}
+    </div>
+    </section>
+{% endblock %}
+
+{% block scripts %}
+<link href="https://cdnjs.cloudflare.com/ajax/libs/summernote/0.8.20/summernote-lite.min.css" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/summernote/0.8.20/summernote-lite.min.js"></script>
+<script>
+    // Summernote 초기화
+    $(function() {
+        $('#editorContent').summernote({
+            placeholder: '본문을 입력하세요...'
+            , height: 540
+            , minHeight: 320
+            , toolbar: [
+                ['style', ['style']],
+                ['font', ['bold', 'italic', 'underline', 'clear']],
+                ['color', ['color']],
+                ['para', ['ul', 'ol', 'paragraph']],
+                ['insert', ['link', 'picture', 'video', 'table']],
+                ['view', ['fullscreen', 'codeview', 'help']]
+            ]
+            , callbacks: {
+                onImageUpload: function(files) {
+                    if (!files || !files.length) return;
+                    (async function(){
+                        for (const f of files) {
+                            await uploadEditorImage(f);
+                        }
+                    })();
+                }
+            }
+        });
+
+        // 초기 카운트/슬러그/태그 렌더
+        updateExcerptCount();
+        updateSlugPreview();
+        renderTags();
+    });
+
+    // 제출 시 에디터 내용을 textarea에 동기화 (안전 처리)
+    function syncEditorToTextarea() {
+        try {
+            const html = $('#editorContent').summernote('code');
+            document.getElementById('editorContent').value = html;
+        } catch (e) {}
+    }
+
+    // 에디터 이미지 업로드 → 서버 저장 → 본문에 삽입
+    async function uploadEditorImage(file) {
+        const formData = new FormData();
+        formData.append('file', file);
+        try {
+            const res = await fetch('/blog/post/upload-image', {
+                method: 'POST',
+                body: formData
+            });
+            const data = await res.json();
+            if (!res.ok || !data.success || !data.url) {
+                alert(data.message || '이미지 업로드 실패');
+                return;
+            }
+            $('#editorContent').summernote('insertImage', data.url, function($image) {
+                $image.attr('alt', 'uploaded');
+            });
+        } catch (err) {
+            console.error(err);
+            alert('이미지 업로드 중 오류가 발생했습니다.');
+        }
+    }
+
+    // 슬러그 미리보기
+    function slugify(text) {
+        return (text || '')
+            .toString()
+            .trim()
+            .toLowerCase()
+            .replace(/[^a-z0-9\s-]/g, '-')
+            .replace(/[\s_-]+/g, '-')
+            .replace(/^-+|-+$/g, '') || 'post';
+    }
+    function updateSlugPreview() {
+        const title = document.getElementById('titleInput')?.value || '';
+        const slug = slugify(title);
+        const el = document.getElementById('slugPreview');
+        if (el) el.innerText = slug || '(자동 생성)';
+    }
+
+    // 요약 글자수
+    function updateExcerptCount() {
+        const v = document.getElementById('excerptInput')?.value || '';
+        const el = document.getElementById('excerptCount');
+        if (el) el.innerText = v.length;
+    }
+
+    // 태그 칩 UI
+    function renderTags() {
+        const hidden = document.getElementById('tagsHidden');
+        const container = document.getElementById('tagChips');
+        if (!hidden || !container) return;
+        container.innerHTML = '';
+        const tags = (hidden.value || '').split(',').map(t => t.trim()).filter(Boolean);
+        tags.forEach((tag, idx) => {
+            const el = document.createElement('span');
+            el.className = 'inline-flex items-center gap-2 px-3 py-1 bg-orange-50 text-orange-700 rounded-full text-sm';
+            el.innerHTML = `${tag}<button type="button" class="ml-1" aria-label="remove" onclick="removeTag(${idx})"><i class="fas fa-times"></i></button>`;
+            container.appendChild(el);
+        });
+    }
+    function addTag(tag) {
+        const hidden = document.getElementById('tagsHidden');
+        if (!hidden) return;
+        const tags = (hidden.value ? hidden.value.split(',') : []).map(t => t.trim()).filter(Boolean);
+        if (tag && !tags.includes(tag)) {
+            tags.push(tag);
+            hidden.value = tags.join(',');
+            renderTags();
+        }
+    }
+    function removeTag(index) {
+        const hidden = document.getElementById('tagsHidden');
+        if (!hidden) return;
+        const tags = (hidden.value ? hidden.value.split(',') : []).map(t => t.trim()).filter(Boolean);
+        tags.splice(index, 1);
+        hidden.value = tags.join(',');
+        renderTags();
+    }
+    document.getElementById('tagInput')?.addEventListener('keydown', function(e) {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            const t = this.value.trim();
+            if (t) addTag(t);
+            this.value = '';
+        }
+    });
+
+    // 이미지 미리보기
+    function previewImage(e) {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function(evt) {
+            const img = document.getElementById('imagePreview');
+            if (!img) return;
+            img.src = evt.target.result;
+            img.classList.remove('hidden');
+        };
+        reader.readAsDataURL(file);
+    }
+</script>
+{% endblock %}
+
+

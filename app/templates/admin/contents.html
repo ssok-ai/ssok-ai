@@ -2,75 +2,89 @@
 
 {% block title %}콘텐츠 관리 - 관리자{% endblock %}
 
-{% block admin_content %}
-<div class="flex justify-between items-center mb-6">
-    <h2 class="text-2xl font-bold text-gray-900">AI 생성 콘텐츠 관리</h2>
-    <div class="flex items-center space-x-3">
-        <span class="text-sm text-gray-600">전체 {{ contents|length }}개</span>
-        <button class="px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors"
-                onclick="exportContents()">
-            <i class="fas fa-download mr-2"></i>내보내기
-        </button>
-    </div>
-</div>
+{% block page_title %}콘텐츠 관리{% endblock %}
+{% block page_description %}AI로 생성된 콘텐츠를 관리하고 모니터링하세요{% endblock %}
 
-<!-- 필터 및 검색 -->
-<div class="bg-white rounded-lg shadow-md p-4 mb-6">
-    <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <div>
-            <label for="statusFilter" class="block text-sm font-medium text-gray-700 mb-1">상태</label>
-            <select id="statusFilter" class="form-input w-full">
-                <option value="">전체</option>
-                <option value="pending">대기중</option>
-                <option value="generating">생성중</option>
-                <option value="completed">완료</option>
-                <option value="failed">실패</option>
-            </select>
-        </div>
-        <div>
-            <label for="userFilter" class="block text-sm font-medium text-gray-700 mb-1">사용자</label>
-            <select id="userFilter" class="form-input w-full">
-                <option value="">전체</option>
-                {% for user in users %}
-                <option value="{{ user.id }}">{{ user.username }}</option>
-                {% endfor %}
-            </select>
-        </div>
-        <div>
-            <label for="searchQuery" class="block text-sm font-medium text-gray-700 mb-1">검색</label>
-            <input type="text" id="searchQuery" placeholder="제목 또는 주제 검색" class="form-input w-full">
-        </div>
-        <div class="flex items-end">
-            <button id="applyFilterBtn" class="w-full px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition-colors">
-                <i class="fas fa-filter mr-2"></i>필터 적용
+{% block admin_content %}
+<!-- 헤더 및 액션 버튼 -->
+<div class="card mb-6">
+    <div class="p-6">
+        <div class="flex justify-between items-center">
+            <div>
+                <div class="flex items-center space-x-4">
+                    <div class="text-3xl font-bold text-gray-900">{{ contents|length }}</div>
+                    <div class="text-gray-600">생성된 콘텐츠</div>
+                </div>
+            </div>
+            <button class="btn btn-primary" onclick="exportContents()">
+                <i class="fas fa-download"></i>
+                <span>내보내기</span>
             </button>
         </div>
     </div>
 </div>
 
+<!-- 필터 및 검색 -->
+<div class="card mb-6">
+    <div class="p-6">
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+            <div>
+                <label for="statusFilter" class="block text-sm font-medium text-gray-700 mb-2">상태</label>
+                <select id="statusFilter" class="w-full px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-gray-900 focus:border-transparent">
+                    <option value="">전체</option>
+                    <option value="pending">대기중</option>
+                    <option value="generating">생성중</option>
+                    <option value="completed">완료</option>
+                    <option value="failed">실패</option>
+                </select>
+            </div>
+            <div>
+                <label for="userFilter" class="block text-sm font-medium text-gray-700 mb-2">사용자</label>
+                <select id="userFilter" class="w-full px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-gray-900 focus:border-transparent">
+                    <option value="">전체</option>
+                    {% for user in users %}
+                    <option value="{{ user.id }}">{{ user.username }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label for="searchQuery" class="block text-sm font-medium text-gray-700 mb-2">검색</label>
+                <input type="text" id="searchQuery" placeholder="제목 또는 주제 검색" 
+                       class="w-full px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-gray-900 focus:border-transparent">
+            </div>
+            <div class="flex items-end">
+                <button id="applyFilterBtn" class="btn btn-secondary w-full">
+                    <i class="fas fa-filter"></i>
+                    <span>필터 적용</span>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- 콘텐츠 목록 테이블 -->
-<div class="admin-table">
+<div class="card">
     <div class="overflow-x-auto">
-        <table class="w-full">
+        <table class="table w-full">
             <thead>
                 <tr>
-                    <th class="text-left">
-                        <input type="checkbox" id="selectAll" class="form-checkbox">
+                    <th>
+                        <input type="checkbox" id="selectAll" class="w-4 h-4 text-gray-900 border-gray-300 rounded focus:ring-gray-900">
                     </th>
-                    <th class="text-left">제목</th>
-                    <th class="text-left">사용자</th>
-                    <th class="text-left">주제</th>
-                    <th class="text-left">상태</th>
-                    <th class="text-left">생성일</th>
-                    <th class="text-left">소요시간</th>
-                    <th class="text-left">액션</th>
+                    <th>제목</th>
+                    <th>사용자</th>
+                    <th>주제</th>
+                    <th>상태</th>
+                    <th>생성일</th>
+                    <th>소요시간</th>
+                    <th>액션</th>
                 </tr>
             </thead>
             <tbody id="contentListBody">
                 {% for content in contents %}
                 <tr class="content-row" data-content-id="{{ content.id }}">
                     <td>
-                        <input type="checkbox" class="form-checkbox content-checkbox" value="{{ content.id }}">
+                        <input type="checkbox" class="w-4 h-4 text-gray-900 border-gray-300 rounded focus:ring-gray-900 content-checkbox" value="{{ content.id }}">
                     </td>
                     <td>
                         <div class="max-w-xs">
@@ -86,8 +100,8 @@
                     </td>
                     <td>
                         <div class="flex items-center">
-                            <div class="w-8 h-8 bg-gradient-to-r from-blue-500 to-purple-600 rounded-full flex items-center justify-center mr-2">
-                                <span class="text-white text-xs font-bold">{{ content.user.username[0].upper() }}</span>
+                            <div class="w-8 h-8 bg-black rounded-full flex items-center justify-center mr-2">
+                                <span class="text-white text-xs font-medium">{{ content.user.username[0].upper() }}</span>
                             </div>
                             <span class="text-gray-900">{{ content.user.username }}</span>
                         </div>
@@ -95,28 +109,24 @@
                     <td>
                         <div class="max-w-xs">
                             {% if content.request_data and content.request_data.topic %}
-                            <span class="text-gray-900">{{ content.request_data.topic }}</span>
+                            <span class="text-gray-900 truncate">{{ content.request_data.topic }}</span>
                             {% else %}
                             <span class="text-gray-500">-</span>
                             {% endif %}
                         </div>
                     </td>
                     <td>
-                        <span class="inline-block px-2 py-1 rounded-full text-xs font-medium
-                            {% if content.status == 'completed' %}bg-green-100 text-green-800
-                            {% elif content.status == 'failed' %}bg-red-100 text-red-800
-                            {% elif content.status == 'generating' %}bg-blue-100 text-blue-800
-                            {% else %}bg-yellow-100 text-yellow-800{% endif %}">
+                        <span class="status-badge status-{{ content.status }}">
                             {% if content.status == 'completed' %}완료
                             {% elif content.status == 'failed' %}실패
                             {% elif content.status == 'generating' %}생성중
                             {% else %}대기중{% endif %}
                         </span>
                     </td>
-                    <td class="text-gray-600">{{ content.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
+                    <td class="text-gray-600">{{ content.created_at.strftime('%m/%d %H:%M') }}</td>
                     <td class="text-gray-600">
-                        {% if content.status == 'completed' and content.created_at and content.updated_at %}
-                            {% set duration = (content.updated_at - content.created_at).total_seconds() %}
+                        {% if content.status == 'completed' and content.created_at and content.completed_at %}
+                            {% set duration = (content.completed_at - content.created_at).total_seconds() %}
                             {% if duration < 60 %}
                                 {{ "%.0f"|format(duration) }}초
                             {% else %}
@@ -128,18 +138,15 @@
                     </td>
                     <td>
                         <div class="flex items-center space-x-2">
-                            <button class="px-3 py-1 text-xs bg-blue-500 text-white rounded hover:bg-blue-600 transition-colors"
-                                    onclick="viewContentDetail({{ content.id }})">
+                            <button class="btn btn-secondary text-xs px-2 py-1" onclick="viewContentDetail({{ content.id }})">
                                 상세
                             </button>
                             {% if content.status == 'completed' %}
-                            <button class="px-3 py-1 text-xs bg-green-500 text-white rounded hover:bg-green-600 transition-colors"
-                                    onclick="downloadContent({{ content.id }})">
+                            <button class="btn btn-success text-xs px-2 py-1" onclick="downloadContent({{ content.id }})">
                                 다운로드
                             </button>
                             {% endif %}
-                            <button class="px-3 py-1 text-xs bg-red-500 text-white rounded hover:bg-red-600 transition-colors"
-                                    onclick="deleteContent({{ content.id }})">
+                            <button class="btn btn-danger text-xs px-2 py-1" onclick="deleteContent({{ content.id }})">
                                 삭제
                             </button>
                         </div>
@@ -151,34 +158,37 @@
     </div>
     
     <!-- 일괄 작업 -->
-    <div id="bulkActions" class="hidden p-4 border-t border-gray-200 bg-gray-50">
+    <div id="bulkActions" class="hidden p-6 border-t border-gray-100 bg-gray-50">
         <div class="flex items-center justify-between">
-            <span id="selectedCount" class="text-sm text-gray-600"></span>
+            <span id="selectedCount" class="text-sm font-medium text-gray-700"></span>
             <div class="flex space-x-3">
-                <button class="px-4 py-2 bg-red-500 text-white rounded hover:bg-red-600 transition-colors"
-                        onclick="bulkDeleteContents()">
-                    <i class="fas fa-trash mr-1"></i>일괄 삭제
+                <button class="btn btn-danger" onclick="bulkDeleteContents()">
+                    <i class="fas fa-trash"></i>
+                    <span>일괄 삭제</span>
                 </button>
             </div>
         </div>
     </div>
     
     <!-- 페이지네이션 -->
-    <div class="p-4 border-t border-gray-200 flex justify-center items-center space-x-4">
-        <button class="px-3 py-2 bg-gray-200 text-gray-600 rounded hover:bg-gray-300 transition-colors">
-            <i class="fas fa-chevron-left mr-1"></i>이전
+    <div class="p-6 border-t border-gray-100 flex justify-center items-center space-x-4">
+        <button class="btn btn-secondary">
+            <i class="fas fa-chevron-left"></i>
+            <span>이전</span>
         </button>
-        <span class="text-sm text-gray-600">1 / 1</span>
-        <button class="px-3 py-2 bg-gray-200 text-gray-600 rounded hover:bg-gray-300 transition-colors">
-            다음<i class="fas fa-chevron-right ml-1"></i>
+        <span class="text-sm font-medium text-gray-700">1 / 1</span>
+        <button class="btn btn-secondary">
+            <span>다음</span>
+            <i class="fas fa-chevron-right"></i>
         </button>
     </div>
 </div>
 
 <!-- 콘텐츠 상세 모달 -->
-<div id="contentDetailModal" class="fixed inset-0 bg-gray-800 bg-opacity-75 flex items-center justify-center z-50 hidden">
-    <div class="bg-white rounded-lg shadow-xl w-11/12 max-w-4xl max-h-[90vh] overflow-y-auto p-6 relative">
-        <button class="absolute top-4 right-4 text-gray-500 hover:text-gray-700 text-2xl" onclick="closeContentDetailModal()">
+<div id="contentDetailModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 hidden">
+    <div class="card w-11/12 max-w-4xl max-h-[90vh] overflow-y-auto relative">
+        <div class="p-6">
+            <button class="absolute top-4 right-4 text-gray-400 hover:text-gray-600 text-xl" onclick="closeContentDetailModal()">
             <i class="fas fa-times"></i>
         </button>
         <div id="contentDetailContent">
@@ -295,11 +305,11 @@ function viewContentDetail(contentId) {
                                     </div>
                                 </div>
                                 
-                                ${content.content ? `
+                                ${(content.content_html && content.content_html.length > 0) ? `
                                 <div>
                                     <h4 class="text-lg font-semibold text-gray-900 mb-3">생성된 콘텐츠</h4>
                                     <div class="bg-gray-50 p-4 rounded-lg max-h-64 overflow-y-auto">
-                                        <div class="prose prose-sm">${content.content}</div>
+                                        <div class="prose prose-sm">${content.content_html}</div>
                                     </div>
                                 </div>
                                 ` : ''}

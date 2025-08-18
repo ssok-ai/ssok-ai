@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+
+{% block title %}카테고리: {{ category.name }} - 쏙AI{% endblock %}
+
+{% block content %}
+<section class="py-12">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <h1 class="text-3xl font-bold text-gray-900 mb-6">카테고리: {{ category.name }}</h1>
+
+        {% if posts.items %}
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+            {% for post in posts.items %}
+            <article class="bg-white rounded-lg shadow-md overflow-hidden card-hover">
+                <div class="p-6">
+                    <h3 class="text-lg font-semibold text-gray-900 mb-2 line-clamp-2">
+                        <a href="{{ url_for('blog.post_detail', slug=post.slug) }}" class="hover:text-orange-600 transition-colors duration-200">
+                            {{ post.title }}
+                        </a>
+                    </h3>
+                    <p class="text-gray-600 text-sm mb-4 line-clamp-3">{{ post.excerpt or '' }}</p>
+                    <div class="flex items-center justify-between text-xs text-gray-500">
+                        <span>{{ post.published_at.strftime('%Y-%m-%d') if post.published_at else post.created_at.strftime('%Y-%m-%d') }}</span>
+                        <span><i class="fas fa-eye mr-1"></i>{{ post.view_count }}</span>
+                    </div>
+                </div>
+            </article>
+            {% endfor %}
+        </div>
+
+        {% if posts.pages > 1 %}
+        <div class="mt-12 flex justify-center">
+            <nav class="relative z-0 inline-flex rounded-md shadow-sm -space-x-px">
+                {% if posts.has_prev %}
+                <a href="{{ url_for('blog.category_posts', slug=category.slug, page=posts.prev_num) }}" class="relative inline-flex items-center px-2 py-2 rounded-l-md border border-gray-300 bg-white text-sm font-medium text-gray-500 hover:bg-gray-50">
+                    <i class="fas fa-chevron-left"></i>
+                </a>
+                {% endif %}
+                {% for page_num in posts.iter_pages() %}
+                    {% if page_num %}
+                        {% if page_num != posts.page %}
+                        <a href="{{ url_for('blog.category_posts', slug=category.slug, page=page_num) }}" class="relative inline-flex items-center px-4 py-2 border border-gray-300 bg-white text-sm font-medium text-gray-700 hover:bg-gray-50">{{ page_num }}</a>
+                        {% else %}
+                        <span class="relative inline-flex items-center px-4 py-2 border border-orange-500 bg-orange-50 text-sm font-medium text-orange-600">{{ page_num }}</span>
+                        {% endif %}
+                    {% else %}
+                    <span class="relative inline-flex items-center px-4 py-2 border border-gray-300 bg-white text-sm font-medium text-gray-700">...</span>
+                    {% endif %}
+                {% endfor %}
+                {% if posts.has_next %}
+                <a href="{{ url_for('blog.category_posts', slug=category.slug, page=posts.next_num) }}" class="relative inline-flex items-center px-2 py-2 rounded-r-md border border-gray-300 bg-white text-sm font-medium text-gray-500 hover:bg-gray-50">
+                    <i class="fas fa-chevron-right"></i>
+                </a>
+                {% endif %}
+            </nav>
+        </div>
+        {% endif %}
+        {% else %}
+        <div class="text-center py-12 text-gray-600">이 카테고리에 글이 없습니다.</div>
+        {% endif %}
+    </div>
+</section>
+{% endblock %}
+
+

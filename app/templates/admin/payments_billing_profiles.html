@@ -1,0 +1,109 @@
+{% extends "admin/base.html" %}
+
+{% block title %}결제수단 관리 - 관리자{% endblock %}
+
+{% block page_title %}결제수단 관리{% endblock %}
+{% block page_description %}사용자들의 결제수단과 빌링 프로파일을 관리하세요{% endblock %}
+
+{% block admin_content %}
+<div class="space-y-6">
+    <!-- 헤더 정보 -->
+    <div class="card">
+        <div class="p-6">
+            <div class="flex items-center justify-between">
+                <div>
+                    <div class="flex items-center space-x-4">
+                        <div class="text-3xl font-bold text-gray-900">{{ profiles|length }}</div>
+                        <div class="text-gray-600">등록된 결제수단</div>
+                    </div>
+                </div>
+                <div class="flex items-center space-x-2">
+                    <span class="status-badge status-active">
+                        {{ profiles|selectattr('status', 'equalto', 'active')|list|length }} 활성
+                    </span>
+                    <span class="status-badge status-inactive">
+                        {{ profiles|rejectattr('status', 'equalto', 'active')|list|length }} 비활성
+                    </span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 결제수단 목록 -->
+    <div class="card">
+        <div class="p-6 border-b border-gray-100">
+            <h2 class="text-lg font-semibold text-gray-900">빌링 프로파일 목록</h2>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="table w-full">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>사용자</th>
+                        <th>채널 키</th>
+                        <th>고객 ID</th>
+                        <th>상태</th>
+                        <th>생성일</th>
+                        <th>관리</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for p in profiles %}
+                    <tr>
+                        <td class="text-gray-500">#{{ p.id }}</td>
+                        <td>
+                            <div class="flex items-center">
+                                <div class="w-8 h-8 bg-black rounded-full flex items-center justify-center mr-3">
+                                    <span class="text-white text-xs font-medium">{{ p.user.username[0].upper() if p.user else '?' }}</span>
+                                </div>
+                                <div>
+                                    <div class="font-medium text-gray-900">{{ p.user.username if p.user else '-' }}</div>
+                                    <div class="text-sm text-gray-500">{{ p.user.email if p.user else '' }}</div>
+                                </div>
+                            </div>
+                        </td>
+                        <td>
+                            <code class="px-2 py-1 bg-gray-100 rounded text-sm truncate max-w-[200px] block">{{ p.channel_key }}</code>
+                        </td>
+                        <td>
+                            <code class="px-2 py-1 bg-blue-50 text-blue-700 rounded text-sm">{{ p.customer_id }}</code>
+                        </td>
+                        <td>
+                            <span class="status-badge {% if p.status=='active' %}status-active{% else %}status-inactive{% endif %}">{{ p.status }}</span>
+                        </td>
+                        <td class="text-gray-600">{{ p.created_at.strftime('%m/%d %H:%M') if p.created_at else '-' }}</td>
+                        <td>
+                            <button class="btn btn-secondary text-sm px-3 py-1" onclick="toggleProfile({{ p.id }})">
+                                {% if p.status == 'active' %}비활성화{% else %}활성화{% endif %}
+                            </button>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="7" class="text-center text-gray-500 py-12">
+                            <i class="fas fa-credit-card text-4xl text-gray-300 mb-4"></i>
+                            <p>등록된 결제수단이 없습니다.</p>
+                            <p class="text-sm mt-1">사용자가 구독을 시작하면 여기에 표시됩니다.</p>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script>
+async function toggleProfile(id) {
+    const res = await fetch(`{{ url_for('admin.api_toggle_billing_profile', profile_id=0) }}`.replace('0',''+id), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include'
+    });
+    const data = await res.json();
+    if (data.success) location.reload(); else alert(data.message || '실패');
+}
+</script>
+{% endblock %}
+
+

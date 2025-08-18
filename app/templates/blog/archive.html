@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+
+{% block title %}아카이브 - 쏙AI{% endblock %}
+
+{% block content %}
+<section class="py-12">
+    <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+        <h1 class="text-3xl font-bold text-gray-900 mb-8">아카이브</h1>
+
+        {% if archive_data %}
+        <div class="space-y-4">
+            {% set current_year = None %}
+            {% for row in archive_data %}
+                {% if current_year != row.year %}
+                    {% set current_year = row.year %}
+                    <h2 class="text-2xl font-semibold text-gray-900 mt-8">{{ current_year }}년</h2>
+                {% endif %}
+                <div class="flex items-center justify-between p-4 bg-white rounded-lg border">
+                    <div class="text-gray-800">{{ row.month }}월</div>
+                    <div class="text-gray-500">{{ row.post_count }}개 글</div>
+                </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="text-center py-12 text-gray-600">게시글이 없습니다.</div>
+        {% endif %}
+    </div>
+</section>
+{% endblock %}
+
+

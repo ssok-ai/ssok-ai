@@ -9,12 +9,18 @@ from app.models import (
     AIGeneratedContent,
     SystemSetting,
     CreditTransaction,
+    Category,
+    Subscription,
+    BillingProfile,
 )
 from app import db
+from app.utils.markdown_helper import safe_markdown
 import json
 import zipfile
 import io
 from datetime import datetime
+from sqlalchemy import func, case, distinct
+import re
 
 def admin_required(f):
     """관리자 권한 확인 데코레이터"""
@@ -32,13 +38,20 @@ def admin_required(f):
 def index():
     """관리자 대시보드"""
     # 통계 데이터 수집
+    from datetime import datetime, timedelta
+    current_date = datetime.now()
+    month_start = current_date.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    
     stats = {
         'total_users': User.query.count(),
         'active_users': User.query.filter_by(is_active=True).count(),
         'total_contents': AIGeneratedContent.query.count(),
         'completed_contents': AIGeneratedContent.query.filter_by(status='completed').count(),
         'total_sessions': AIWriterSession.query.count(),
-        'total_prompts': AIWriterPrompt.query.count()
+        'total_prompts': AIWriterPrompt.query.count(),
+        'monthly_visits': AIGeneratedContent.query.filter(
+            AIGeneratedContent.created_at >= month_start
+        ).count()
     }
     
     # 최근 생성된 콘텐츠
@@ -55,6 +68,91 @@ def index():
                          stats=stats,
                          recent_contents=recent_contents,
                          recent_users=recent_users)
+
+
+@bp.route('/categories', methods=['GET', 'POST'])
+@login_required
+@admin_required
+def categories():
+    """카테고리 목록/생성"""
+    if request.method == 'POST':
+        name = (request.form.get('name') or '').strip()
+        slug = (request.form.get('slug') or '').strip()
+        description = (request.form.get('description') or '').strip() or None
+        is_active = request.form.get('is_active') == 'on'
+
+        if not name:
+            flash('이름은 필수입니다.', 'error')
+        else:
+            # 슬러그가 비어 있으면 이름 기반 생성
+            if not slug:
+                slug = re.sub(r'\s+', '-', name.strip().lower())
+            # 유니크 보장
+            if Category.query.filter_by(slug=slug).first():
+                flash('이미 존재하는 슬러그입니다.', 'error')
+            else:
+                try:
+                    cat = Category(name=name, slug=slug, description=description, is_active=is_active)
+                    db.session.add(cat)
+                    db.session.commit()
+                    flash('카테고리가 생성되었습니다.', 'success')
+                    return redirect(url_for('admin.categories'))
+                except Exception as e:
+                    db.session.rollback()
+                    flash(f'생성 실패: {str(e)}', 'error')
+
+    cats = Category.query.order_by(Category.created_at.desc()).all()
+    return render_template('admin/categories.html', categories=cats)
+
+
+@bp.route('/categories/<int:category_id>/edit', methods=['GET', 'POST'])
+@login_required
+@admin_required
+def edit_category(category_id):
+    cat = Category.query.get_or_404(category_id)
+    if request.method == 'POST':
+        name = (request.form.get('name') or '').strip()
+        slug = (request.form.get('slug') or '').strip()
+        description = (request.form.get('description') or '').strip() or None
+        is_active = request.form.get('is_active') == 'on'
+
+        if not name:
+            flash('이름은 필수입니다.', 'error')
+        else:
+            # 슬러그 유일성 체크
+            if not slug:
+                slug = re.sub(r'\s+', '-', name.strip().lower())
+            exists = Category.query.filter(Category.slug == slug, Category.id != cat.id).first()
+            if exists:
+                flash('이미 존재하는 슬러그입니다.', 'error')
+            else:
+                try:
+                    cat.name = name
+                    cat.slug = slug
+                    cat.description = description
+                    cat.is_active = is_active
+                    db.session.commit()
+                    flash('카테고리가 수정되었습니다.', 'success')
+                    return redirect(url_for('admin.categories'))
+                except Exception as e:
+                    db.session.rollback()
+                    flash(f'수정 실패: {str(e)}', 'error')
+    return render_template('admin/edit_category.html', category=cat)
+
+
+@bp.route('/categories/<int:category_id>/delete', methods=['POST'])
+@login_required
+@admin_required
+def delete_category(category_id):
+    cat = Category.query.get_or_404(category_id)
+    try:
+        db.session.delete(cat)
+        db.session.commit()
+        flash('카테고리가 삭제되었습니다.', 'success')
+    except Exception as e:
+        db.session.rollback()
+        flash(f'삭제 실패: {str(e)}', 'error')
+    return redirect(url_for('admin.categories'))
 
 
 def _get_int_setting(key: str, default_value: int) -> int:
@@ -369,8 +467,8 @@ def get_content_detail(content_id):
         
         # 소요시간 계산
         generation_time = None
-        if content.status == 'completed' and content.created_at and content.updated_at:
-            duration = (content.updated_at - content.created_at).total_seconds()
+        if content.status == 'completed' and content.created_at and content.completed_at:
+            duration = (content.completed_at - content.created_at).total_seconds()
             if duration < 60:
                 generation_time = f"{duration:.0f}초"
             else:
@@ -383,6 +481,7 @@ def get_content_detail(content_id):
                 'selected_title': content.selected_title,
                 'titles': content.titles or [],
                 'content': content.content,
+                'content_html': str(safe_markdown(content.content)) if content.content else '',
                 'images': content.images or [],
                 'status': content.status,
                 'created_at': content.created_at.strftime('%Y-%m-%d %H:%M'),
@@ -561,7 +660,7 @@ def export_contents():
                 'images': content.images or [],
                 'status': content.status,
                 'created_at': content.created_at.strftime('%Y-%m-%d %H:%M:%S'),
-                'updated_at': content.updated_at.strftime('%Y-%m-%d %H:%M:%S') if content.updated_at else None,
+                'completed_at': content.completed_at.strftime('%Y-%m-%d %H:%M:%S') if content.completed_at else None,
                 'user': {
                     'id': content.user.id,
                     'username': content.user.username,
@@ -586,3 +685,541 @@ def export_contents():
     except Exception as e:
         flash(f'내보내기 실패: {str(e)}', 'error')
         return redirect(url_for('admin.contents')) 
+
+
+# =============================
+# 결제/구독 관리자 대시보드
+# =============================
+
+@bp.route('/payments')
+@login_required
+@admin_required
+def payments_dashboard():
+    """결제/구독 관리자 대시보드 화면"""
+    # 핵심 카드용 요약 통계
+    total_subscriptions = Subscription.query.count()
+    active_subscriptions = Subscription.query.filter_by(status='active').count()
+    from datetime import timedelta
+    cancelled_last_7d = Subscription.query.filter(
+        Subscription.status == 'cancelled',
+        Subscription.updated_at >= datetime.utcnow() - timedelta(days=7)
+    ).count()
+
+    # MRR/ARR (단순합산: 활성 구독의 월 금액 합계)
+    mrr = db.session.query(func.coalesce(func.sum(Subscription.amount), 0)).filter(
+        Subscription.status == 'active'
+    ).scalar() or 0
+    arr = mrr * 12
+
+    # 최근 7일 신규 구독
+    try:
+        from datetime import timedelta
+        new_7d = Subscription.query.filter(
+            Subscription.created_at >= datetime.utcnow() - timedelta(days=7)
+        ).count()
+    except Exception:
+        new_7d = 0
+
+    # 플랜별 분포
+    plan_rows = db.session.query(
+        Subscription.plan_code,
+        func.count(Subscription.id),
+        func.coalesce(func.sum(Subscription.amount), 0),
+    ).group_by(Subscription.plan_code).all()
+    plan_breakdown = [
+        {
+            'plan_code': r[0],
+            'count': int(r[1] or 0),
+            'amount_sum': int(r[2] or 0),
+        }
+        for r in plan_rows
+    ]
+
+    return render_template(
+        'admin/payments_dashboard.html',
+        stats={
+            'total_subscriptions': total_subscriptions,
+            'active_subscriptions': active_subscriptions,
+            'mrr': int(mrr),
+            'arr': int(arr),
+            'new_7d': int(new_7d),
+            'cancelled_7d': int(cancelled_last_7d),
+        },
+        plan_breakdown=plan_breakdown,
+    )
+
+
+@bp.route('/payments/subscriptions')
+@login_required
+@admin_required
+def payments_subscriptions():
+    """구독 관리 화면"""
+    # 필터
+    status = (request.args.get('status') or '').strip() or None
+    plan = (request.args.get('plan') or '').strip() or None
+    q = (request.args.get('q') or '').strip() or None
+
+    query = Subscription.query
+    if status:
+        query = query.filter(Subscription.status == status)
+    if plan:
+        query = query.filter(Subscription.plan_code == plan)
+    if q:
+        # 사용자명/이메일로 검색
+        query = query.join(User, Subscription.user_id == User.id).filter(
+            (User.username.ilike(f'%{q}%')) | (User.email.ilike(f'%{q}%'))
+        )
+
+    subs = query.order_by(Subscription.created_at.desc()).all()
+
+    # 플랜 목록 (payments 모듈의 PLANS 사용)
+    try:
+        from app.payments.routes import PLANS
+        plan_options = [(code, info.get('name')) for code, info in PLANS.items()]
+    except Exception:
+        plan_options = []
+
+    return render_template(
+        'admin/payments_subscriptions.html',
+        subscriptions=subs,
+        current_status=status,
+        current_plan=plan,
+        q=q,
+        plan_options=plan_options,
+    )
+
+
+@bp.route('/payments/billing-profiles')
+@login_required
+@admin_required
+def payments_billing_profiles():
+    """결제수단(빌링 프로파일) 관리 화면"""
+    profiles = BillingProfile.query.order_by(BillingProfile.created_at.desc()).all()
+    return render_template('admin/payments_billing_profiles.html', profiles=profiles)
+
+
+# ---------- Admin API (결제/구독 관리) ----------
+
+@bp.route('/api/payments/metrics')
+@login_required
+@admin_required
+def api_payments_metrics():
+    """대시보드용 핵심 지표 JSON"""
+    from datetime import timedelta
+
+    total_subscriptions = Subscription.query.count()
+    active_subscriptions = Subscription.query.filter_by(status='active').count()
+    mrr = db.session.query(func.coalesce(func.sum(Subscription.amount), 0)).filter(
+        Subscription.status == 'active'
+    ).scalar() or 0
+    arr = mrr * 12
+    new_7d = Subscription.query.filter(
+        Subscription.created_at >= datetime.utcnow() - timedelta(days=7)
+    ).count()
+    cancelled_7d = Subscription.query.filter(
+        Subscription.status == 'cancelled',
+        Subscription.updated_at >= datetime.utcnow() - timedelta(days=7)
+    ).count()
+
+    return jsonify({
+        'success': True,
+        'metrics': {
+            'total_subscriptions': int(total_subscriptions),
+            'active_subscriptions': int(active_subscriptions),
+            'mrr': int(mrr),
+            'arr': int(arr),
+            'new_7d': int(new_7d),
+            'cancelled_7d': int(cancelled_7d),
+        }
+    })
+
+
+@bp.route('/api/payments/plan-breakdown')
+@login_required
+@admin_required
+def api_payments_plan_breakdown():
+    rows = db.session.query(
+        Subscription.plan_code,
+        func.count(Subscription.id).label('count'),
+        func.coalesce(func.sum(Subscription.amount), 0).label('amount_sum'),
+    ).group_by(Subscription.plan_code).all()
+    return jsonify({
+        'success': True,
+        'plans': [
+            {
+                'plan_code': r.plan_code,
+                'count': int(r.count or 0),
+                'amount_sum': int(r.amount_sum or 0),
+            }
+            for r in rows
+        ]
+    })
+
+
+@bp.route('/api/payments/revenue-series')
+@login_required
+@admin_required
+def api_payments_revenue_series():
+    """일자별 신규 구독 금액 합계 (단순 근사)"""
+    from datetime import timedelta
+    days = int(request.args.get('days', 30))
+    start = datetime.utcnow().date() - timedelta(days=days - 1)
+    # DB 별 DATE 함수 호환: SQLAlchemy func.date 사용
+    rows = db.session.query(
+        func.date(Subscription.created_at).label('d'),
+        func.coalesce(func.sum(Subscription.amount), 0).label('revenue')
+    ).filter(Subscription.created_at >= start).group_by(func.date(Subscription.created_at)).order_by(func.date(Subscription.created_at)).all()
+
+    series = []
+    for r in rows:
+        try:
+            day_str = r.d.strftime('%Y-%m-%d')
+        except Exception:
+            day_str = str(r.d)
+        series.append({'date': day_str, 'revenue': int(r.revenue or 0)})
+
+    return jsonify({'success': True, 'series': series})
+
+
+@bp.route('/api/subscriptions/<int:subscription_id>/cancel', methods=['POST'])
+@login_required
+@admin_required
+def api_cancel_subscription(subscription_id):
+    """관리자: 구독 취소"""
+    try:
+        sub = Subscription.query.get_or_404(subscription_id)
+        if sub.status == 'cancelled':
+            return jsonify({'success': False, 'message': '이미 취소된 구독입니다.'}), 400
+        sub.status = 'cancelled'
+        db.session.commit()
+        return jsonify({'success': True, 'message': '구독을 취소했습니다.', 'status': sub.status})
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 400
+
+
+@bp.route('/api/subscriptions/<int:subscription_id>/activate', methods=['POST'])
+@login_required
+@admin_required
+def api_activate_subscription(subscription_id):
+    """관리자: 구독 상태를 active로 복구 (단, 실제 과금은 별도)"""
+    try:
+        from datetime import timedelta
+        sub = Subscription.query.get_or_404(subscription_id)
+        sub.status = 'active'
+        if not sub.next_billing_at:
+            sub.next_billing_at = datetime.utcnow() + timedelta(days=30)
+        db.session.commit()
+        return jsonify({'success': True, 'message': '구독을 활성화했습니다.', 'status': sub.status})
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 400
+
+
+@bp.route('/api/billing-profiles/<int:profile_id>/toggle', methods=['POST'])
+@login_required
+@admin_required
+def api_toggle_billing_profile(profile_id):
+    """관리자: 결제수단 활성/비활성 토글"""
+    try:
+        profile = BillingProfile.query.get_or_404(profile_id)
+        profile.status = 'inactive' if profile.status == 'active' else 'active'
+        db.session.commit()
+        return jsonify({'success': True, 'status': profile.status})
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 400
+
+
+# =============================
+# 고급 통계 API (Chart.js용)
+# =============================
+
+@bp.route('/api/payments/advanced-metrics')
+@login_required
+@admin_required
+def api_advanced_metrics():
+    """고급 통계 지표"""
+    from datetime import timedelta
+    import decimal
+    
+    try:
+        # 기본 통계
+        total_users = User.query.count()
+        total_subscriptions = Subscription.query.count()
+        active_subscriptions = Subscription.query.filter_by(status='active').count()
+        
+        # MRR/ARR
+        mrr = db.session.query(func.coalesce(func.sum(Subscription.amount), 0)).filter(
+            Subscription.status == 'active'
+        ).scalar() or 0
+        arr = mrr * 12
+        
+        # 전환율: "구독 보유 사용자 수 / 전체 사용자 수"
+        subscribed_users_count = db.session.query(
+            func.count(func.distinct(Subscription.user_id))
+        ).scalar() or 0
+        conversion_rate = (subscribed_users_count / max(total_users, 1)) * 100
+        
+        # ARPU (Average Revenue Per User) - 활성 구독자 기준
+        arpu = mrr / max(active_subscriptions, 1) if active_subscriptions > 0 else 0
+        
+        # 이탈률 (최근 30일 내 취소된 구독 / 전체 구독)
+        thirty_days_ago = datetime.utcnow() - timedelta(days=30)
+        churned_subs = Subscription.query.filter(
+            Subscription.status == 'cancelled',
+            Subscription.updated_at >= thirty_days_ago
+        ).count()
+        churn_rate = (churned_subs / max(total_subscriptions, 1)) * 100
+        
+        # 고객 생애 가치 (CLV) - 단순 계산: ARPU / (월 이탈률/100)
+        # 이탈률이 0%인 경우 무한대로 간주하여 별도 플래그로 반환
+        if churn_rate <= 0:
+            clv_value = None
+            clv_infinite = True
+        else:
+            monthly_churn_rate = churn_rate / 12
+            clv_value = (arpu / (monthly_churn_rate / 100)) if monthly_churn_rate > 0 else None
+            clv_infinite = False
+        
+        # 신규/기존 고객 비율 (최근 30일)
+        new_subs_30d = Subscription.query.filter(
+            Subscription.created_at >= thirty_days_ago
+        ).count()
+        
+        # 상태별 구독 분포
+        status_distribution = db.session.query(
+            Subscription.status,
+            func.count(Subscription.id)
+        ).group_by(Subscription.status).all()
+        
+        status_data = {status: int(count or 0) for status, count in status_distribution}
+        
+        return jsonify({
+            'success': True,
+            'metrics': {
+                'conversion_rate': round(float(conversion_rate), 2),
+                'arpu': int(arpu),
+                'churn_rate': round(float(churn_rate), 2),
+                'clv': (int(clv_value) if isinstance(clv_value, (int, float)) and clv_value is not None else None),
+                'clv_infinite': clv_infinite,
+                'mrr': int(mrr),
+                'arr': int(arr),
+                'total_users': total_users,
+                'total_subscriptions': total_subscriptions,
+                'active_subscriptions': active_subscriptions,
+                'new_subs_30d': new_subs_30d,
+                'status_distribution': status_data
+            }
+        })
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+@bp.route('/api/payments/growth-metrics')
+@login_required
+@admin_required
+def api_growth_metrics():
+    """성장 지표 (월별 데이터)"""
+    from datetime import timedelta
+    import calendar
+    
+    try:
+        # 최근 12개월 데이터
+        months_data = []
+        now = datetime.utcnow()
+        
+        for i in range(12):
+            # 해당 월의 시작일과 끝일 계산
+            if i == 0:
+                month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+                month_end = now
+            else:
+                target_date = now - timedelta(days=30 * i)
+                month_start = target_date.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+                last_day = calendar.monthrange(target_date.year, target_date.month)[1]
+                month_end = target_date.replace(day=last_day, hour=23, minute=59, second=59)
+            
+            # 해당 월 신규 구독
+            new_subs = Subscription.query.filter(
+                Subscription.created_at >= month_start,
+                Subscription.created_at <= month_end
+            ).count()
+            
+            # 해당 월 취소된 구독
+            cancelled_subs = Subscription.query.filter(
+                Subscription.status == 'cancelled',
+                Subscription.updated_at >= month_start,
+                Subscription.updated_at <= month_end
+            ).count()
+            
+            # 해당 월 매출
+            monthly_revenue = db.session.query(
+                func.coalesce(func.sum(Subscription.amount), 0)
+            ).filter(
+                Subscription.created_at >= month_start,
+                Subscription.created_at <= month_end
+            ).scalar() or 0
+            
+            months_data.append({
+                'month': month_start.strftime('%Y-%m'),
+                'month_label': month_start.strftime('%m월'),
+                'new_subscriptions': new_subs,
+                'cancelled_subscriptions': cancelled_subs,
+                'net_growth': new_subs - cancelled_subs,
+                'revenue': int(monthly_revenue)
+            })
+        
+        # 최신순으로 정렬
+        months_data.reverse()
+        
+        return jsonify({
+            'success': True,
+            'growth_data': months_data
+        })
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+@bp.route('/api/payments/plan-analytics')
+@login_required
+@admin_required
+def api_plan_analytics():
+    """플랜별 상세 분석"""
+    try:
+        # 플랜별 구독 현황
+        plan_stats = db.session.query(
+            Subscription.plan_code,
+            func.count(Subscription.id).label('total_subs'),
+            func.count(
+                case(
+                    (Subscription.status == 'active', 1),
+                    else_=None
+                )
+            ).label('active_subs'),
+            func.coalesce(func.sum(
+                case(
+                    (Subscription.status == 'active', Subscription.amount),
+                    else_=0
+                )
+            ), 0).label('active_revenue'),
+            func.avg(Subscription.amount).label('avg_amount')
+        ).group_by(Subscription.plan_code).all()
+        
+        plan_data = []
+        total_active_revenue = 0
+        
+        for stat in plan_stats:
+            active_revenue = int(stat.active_revenue or 0)
+            total_active_revenue += active_revenue
+            
+            plan_data.append({
+                'plan_code': stat.plan_code,
+                'total_subscriptions': stat.total_subs,
+                'active_subscriptions': stat.active_subs,
+                'active_revenue': active_revenue,
+                'average_amount': int(stat.avg_amount or 0),
+                'activation_rate': round((stat.active_subs / max(stat.total_subs, 1)) * 100, 1)
+            })
+        
+        # 플랜별 매출 비중 계산
+        for plan in plan_data:
+            plan['revenue_share'] = round(
+                (plan['active_revenue'] / max(total_active_revenue, 1)) * 100, 1
+            )
+        
+        return jsonify({
+            'success': True,
+            'plan_analytics': plan_data,
+            'total_active_revenue': total_active_revenue
+        })
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+@bp.route('/api/payments/cohort-analysis')
+@login_required
+@admin_required
+def api_cohort_analysis():
+    """코호트 분석 (간단 버전)"""
+    try:
+        from datetime import timedelta
+        
+        # 최근 6개월간 월별 신규 가입자와 유지율
+        cohorts = []
+        now = datetime.utcnow()
+        
+        for i in range(6):
+            cohort_month = now - timedelta(days=30 * i)
+            month_start = cohort_month.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+            month_end = month_start + timedelta(days=31)
+            month_end = month_end.replace(day=1) - timedelta(days=1)  # 해당 월 마지막 날
+            
+            # 해당 월 신규 구독자
+            new_users = Subscription.query.filter(
+                Subscription.created_at >= month_start,
+                Subscription.created_at <= month_end
+            ).all()
+            
+            if not new_users:
+                continue
+                
+            # 현재까지 여전히 활성인 사용자 수
+            still_active = sum(1 for sub in new_users if sub.status == 'active')
+            retention_rate = (still_active / len(new_users)) * 100 if new_users else 0
+            
+            cohorts.append({
+                'month': month_start.strftime('%Y-%m'),
+                'month_label': month_start.strftime('%m월'),
+                'new_users': len(new_users),
+                'still_active': still_active,
+                'retention_rate': round(retention_rate, 1)
+            })
+        
+        cohorts.reverse()  # 오래된 것부터
+        
+        return jsonify({
+            'success': True,
+            'cohort_data': cohorts
+        })
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
+
+
+@bp.route('/payments/export/subscriptions.csv')
+@login_required
+@admin_required
+def export_subscriptions_csv():
+    """구독 목록 CSV 다운로드"""
+    import csv
+    from flask import Response
+
+    subs = Subscription.query.order_by(Subscription.created_at.desc()).all()
+
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow([
+        'id', 'username', 'email', 'plan_code', 'plan_name', 'amount', 'status', 'next_billing_at', 'created_at'
+    ])
+    for s in subs:
+        writer.writerow([
+            s.id,
+            s.user.username if s.user else '',
+            s.user.email if s.user else '',
+            s.plan_code,
+            s.plan_name,
+            s.amount,
+            s.status,
+            s.next_billing_at.strftime('%Y-%m-%d %H:%M') if s.next_billing_at else '',
+            s.created_at.strftime('%Y-%m-%d %H:%M') if s.created_at else '',
+        ])
+
+    csv_data = output.getvalue()
+    output.close()
+
+    filename = f"subscriptions_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
+    return Response(
+        csv_data,
+        mimetype='text/csv; charset=utf-8',
+        headers={'Content-Disposition': f'attachment; filename={filename}'}
+    )
