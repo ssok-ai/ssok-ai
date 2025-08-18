@@ -5,6 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}쏙AI - AI 콘텐츠 생성 서비스{% endblock %}</title>
     
+    <!-- Favicon -->
+    <link rel="icon" type="image/x-icon" href="{{ url_for('static', filename='images/favicon.ico') }}">
+    
     <!-- TailwindCSS -->
     <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
     
@@ -339,6 +342,50 @@
                 --font-size-6xl: 2.75rem;    /* 44px on mobile */
             }
         }
+        
+        /* Mobile-specific optimizations */
+        @media (max-width: 640px) {
+            /* Ensure text is readable on mobile */
+            .text-balance {
+                text-wrap: pretty;
+            }
+            
+            /* Mobile button improvements */
+            .btn-primary,
+            .btn-gradient,
+            .btn-outline {
+                min-height: 48px; /* Touch target size */
+                touch-action: manipulation;
+            }
+            
+            /* Mobile card spacing */
+            .card-base {
+                margin-bottom: 1rem;
+            }
+            
+            /* Mobile animation performance */
+            .float-animation {
+                animation-duration: 6s; /* Slower on mobile for better performance */
+            }
+        }
+        
+        /* Extra small screens */
+        @media (max-width: 475px) {
+            /* Very small screen adjustments */
+            :root {
+                --space-md: 0.75rem;    /* 12px */
+                --space-lg: 1rem;       /* 16px */
+                --space-xl: 1.25rem;    /* 20px */
+            }
+            
+            /* Ensure minimum touch targets */
+            .btn-primary,
+            .btn-gradient,
+            .btn-outline {
+                min-height: 52px;
+                font-size: 16px; /* Prevent zoom on iOS */
+            }
+        }
     </style>
     
     {% block head %}{% endblock %}
@@ -351,9 +398,7 @@
                 <!-- Logo -->
                 <div class="flex items-center">
                     <a href="{{ url_for('main.index') }}" class="flex items-center gap-3">
-                        <div class="w-10 h-10 gradient-primary rounded-xl flex items-center justify-center elevation-2">
-                            <i class="fas fa-bolt text-white text-lg"></i>
-                        </div>
+                        <img src="{{ url_for('static', filename='images/logo.png') }}" alt="쏙AI 로고" class="w-10 h-10">
                         <span class="text-xl font-bold gradient-text-primary">쏙AI</span>
                     </a>
                 </div>
@@ -468,29 +513,16 @@
     <!-- Footer -->
     <footer class="bg-gray-900 text-white">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-            <div class="grid grid-cols-1 md:grid-cols-4 gap-8">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
                 <!-- About -->
-                <div class="col-span-1 md:col-span-2">
-                    <div class="flex items-center space-x-2 mb-4">
-                        <div class="w-8 h-8 bg-gradient-to-r from-orange-500 to-red-500 rounded-lg flex items-center justify-center">
-                            <i class="fas fa-magic text-white text-sm"></i>
-                        </div>
+                <div>
+                    <div class="flex items-center space-x-3 mb-4">
+                        <img src="{{ url_for('static', filename='images/logo.png') }}" alt="쏙AI 로고" class="w-10 h-10">
                         <span class="text-xl font-bold">쏙AI</span>
                     </div>
-                    <p class="text-gray-400 mb-4">체험단에 맡기면 2일 걸리는 블로그 원고를 단 30초 만에 완성하는 혁신적인 AI 콘텐츠 생성 서비스입니다.</p>
-                    <div class="flex space-x-4">
-                        <a href="#" class="text-gray-400 hover:text-white transition-colors duration-200">
-                            <i class="fab fa-twitter text-xl"></i>
-                        </a>
-                        <a href="#" class="text-gray-400 hover:text-white transition-colors duration-200">
-                            <i class="fab fa-github text-xl"></i>
-                        </a>
-                        <a href="#" class="text-gray-400 hover:text-white transition-colors duration-200">
-                            <i class="fab fa-linkedin text-xl"></i>
-                        </a>
-                    </div>
+                    <p class="text-gray-400">체험단에 맡기면 2일 걸리는 블로그 원고를 단 30초 만에 완성하는 혁신적인 AI 콘텐츠 생성 서비스입니다.</p>
                 </div>
-                
+
                 <!-- Quick Links -->
                 <div>
                     <h3 class="text-lg font-semibold mb-4">빠른 링크</h3>
@@ -501,29 +533,24 @@
                         <li><a href="{{ url_for('blog.index') }}" class="text-gray-400 hover:text-white transition-colors duration-200">블로그</a></li>
                     </ul>
                 </div>
-                
-                <!-- Contact Info -->
+
+                <!-- Company Info -->
                 <div>
-                    <h3 class="text-lg font-semibold mb-4">연락처</h3>
+                    <h3 class="text-lg font-semibold mb-4">사업자 정보</h3>
                     <ul class="space-y-2 text-gray-400">
-                        <li class="flex items-center">
-                            <i class="fas fa-envelope mr-2"></i>
-                            <span>contact@ssokai.com</span>
-                        </li>
-                        <li class="flex items-center">
-                            <i class="fas fa-phone mr-2"></i>
-                            <span>+82 10 1234 5678</span>
-                        </li>
-                        <li class="flex items-center">
-                            <i class="fas fa-map-marker-alt mr-2"></i>
-                            <span>서울, 대한민국</span>
-                        </li>
+                        <li>상호: 주식회사 엘리트 마케팅</li>
+                        <li>대표자명 : 강경언</li>
+                        <li>통신판매업 신고번호 :</li>
+                        <li>사업장 주소 : 경기도 남양주시 별내중앙로 34, 502-비25호(별내동)</li>
+                        <li>전화번호 :</li>
+                        <li>이메일 : ssokai.official@gmail.com</li>
+                        <li>문의 : ssokai.official@gmail.com</li>
+                        <li>고객 지원 평일 09:00 - 18:00</li>
                     </ul>
                 </div>
             </div>
             
             <hr class="my-8 border-gray-800">
-            
             <div class="flex flex-col md:flex-row justify-between items-center">
                 <p class="text-gray-400 text-sm">&copy; 2024 쏙AI. All rights reserved.</p>
                 <p class="text-gray-400 text-sm mt-2 md:mt-0">Made with ❤️ using AI Technology</p>
