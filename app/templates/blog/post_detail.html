@@ -63,7 +63,7 @@
     {% if post.featured_image %}
     <div class="mb-8">
         <img src="{{ post.featured_image }}" alt="{{ post.title }}" 
-             class="w-full h-64 md:h-96 object-cover rounded-lg shadow-lg">
+             class="w-full h-64 md:h-96 object-cover rounded-lg shadow-lg" loading="eager" decoding="async" fetchpriority="high">
     </div>
     {% endif %}
 

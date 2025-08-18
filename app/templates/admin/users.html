@@ -325,7 +325,7 @@ function viewUserDetail(userId) {
                                 <div>
                                     <dt class="text-sm font-medium text-gray-500">업로드된 명함</dt>
                                     <dd class="text-gray-900">
-                                        <img src="${user.business_card_path}" alt="명함" class="max-w-xs h-auto border rounded cursor-pointer" 
+                                        <img src="${user.business_card_path}" alt="명함" class="max-w-xs h-auto border rounded cursor-pointer" loading="lazy" decoding="async"
                                              onclick="window.open('${user.business_card_path}', '_blank')">
                                     </dd>
                                 </div>
