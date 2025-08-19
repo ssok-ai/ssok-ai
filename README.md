@@ -444,3 +444,16 @@ flask deploy
     - `add_credit_bucket()` 지급, `deduct_credits()` 차감, `get_available_credits()` 조회
 - 차감 경로 업데이트: `app/blog/ai_writer.py`, `app/utils/ai_generator.py`가 버킷 기준으로 차감하도록 변경됨
 - 스키마 변경: `CreditTransaction.amount` 타입 Float로 변경, `CreditBucket` 테이블 추가 (마이그레이션 필요) 
+
+## 🆕 업데이트: 가격 표시 개선 및 타임 세일 타이머
+
+- 위치: `app/templates/main/pricing.html`
+- 변경 사항:
+  - 요금 카드에 가격 3단 표시(체험단 가격 → 쏙 AI 정가 → 현재 할인가) 및 할인율 배지 표기 추가
+    - 원고만 플랜: 체험단 가격/정가/할인가 및 각 대비 할인율을 동적 표시
+    - 프리미엄 플랜: 체험단 가격/정가(정가 값이 정의된 경우) 및 각 대비 할인율 동적 표시
+  - 상단에 데일리 타임 세일 배너와 자정까지 카운트다운 타이머(`dealTimer`) 추가
+  - 스크립트의 가격 데이터 구조를 `original` → `trial/msrp/price`로 개편
+    - `pricingData.textOnly`: `{ trial, msrp, price, perUnit }`
+    - `pricingData.premium`: `{ trial, msrp, price, perUnit }`
+  - 초기 진입 시 가격/할인/버튼 상태가 즉시 반영되도록 `updateTextOnlyPricing()`, `updatePremiumPricing()`를 페이지 로드 시 실행

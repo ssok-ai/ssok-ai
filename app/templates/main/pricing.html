@@ -166,6 +166,15 @@
             {% endif %}
         </div>
         
+        <!-- 타임 세일 배너 -->
+        <div class="mb-6 sm:mb-8">
+            <div class="bg-gradient-to-r from-red-500 to-orange-500 text-white rounded-xl p-4 sm:p-5 text-center shadow-md">
+                <div class="text-sm sm:text-base font-semibold">오늘이 제일 싸요 🔥 오늘 마감 특가</div>
+                <div class="text-2xl sm:text-3xl font-black mt-1"><span id="dealTimer">00:00:00</span></div>
+                <div class="text-xs sm:text-sm text-orange-100 mt-1">오늘 자정까지 할인 유지</div>
+            </div>
+        </div>
+
         <!-- 2개 카드 레이아웃 (모바일 최적화) -->
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 max-w-3xl mx-auto">
             <!-- 원고만 쓰는 플랜 -->
@@ -192,7 +201,12 @@
                         
                         <!-- 동적 가격 표시 -->
                         <div class="mb-3 sm:mb-4">
-                            <div id="text-only-original-price" class="text-base sm:text-lg text-gray-400 line-through">정가 450,000원</div>
+                            <div id="text-only-trial-price" class="text-base sm:text-lg text-gray-400 line-through">체험단 가격 900,000원</div>
+                            <div id="text-only-original-price" class="text-base sm:text-lg text-gray-400 line-through">쏙 AI 정가 450,000원</div>
+                            <div class="flex items-center justify-center gap-2 my-2">
+                                <span id="text-only-discount-trial" class="inline-block text-xs sm:text-sm bg-red-100 text-red-600 font-bold px-2.5 py-1 rounded-full">체험단 대비 86% 할인</span>
+                                <span id="text-only-discount-msrp" class="inline-block text-xs sm:text-sm bg-orange-100 text-orange-600 font-bold px-2.5 py-1 rounded-full">정가 대비 71% 할인</span>
+                            </div>
                             <div id="text-only-price" class="text-3xl sm:text-4xl font-bold text-orange-600 mb-2">
                                 129,000원
                             </div>
@@ -279,7 +293,12 @@
                         
                         <!-- 동적 가격 표시 -->
                         <div class="mb-3 sm:mb-4">
-                            <div id="premium-original-price" class="text-base sm:text-lg text-gray-400 line-through">정가 1,200,000원</div>
+                            <div id="premium-trial-price" class="text-base sm:text-lg text-gray-400 line-through">체험단 가격 1,200,000원</div>
+                            <div id="premium-msrp-price" class="text-base sm:text-lg text-gray-400 line-through">쏙 AI 정가 600,000원</div>
+                            <div class="flex items-center justify-center gap-2 my-2">
+                                <span id="premium-discount-trial" class="inline-block text-xs sm:text-sm bg-red-100 text-red-600 font-bold px-2.5 py-1 rounded-full">체험단 대비 87% 할인</span>
+                                <span id="premium-discount-msrp" class="inline-block text-xs sm:text-sm bg-purple-100 text-purple-600 font-bold px-2.5 py-1 rounded-full">정가 대비 73% 할인</span>
+                            </div>
                             <div id="premium-price" class="text-3xl sm:text-4xl font-bold text-purple-600 mb-2">
                                 159,000원
                             </div>
@@ -654,15 +673,17 @@
 
     // 가격 정보 데이터
     const pricingData = {
+        // 원고만 쓰는 플랜
         textOnly: {
-            30: { original: 225000, price: 79000, perUnit: 2633 },
-            60: { original: 450000, price: 129000, perUnit: 2150 },
-            90: { original: 675000, price: 159000, perUnit: 1767 }
+            30: { trial: 450000, msrp: 225000, price: 79000, perUnit: 2633 },
+            60: { trial: 900000, msrp: 450000, price: 129000, perUnit: 2150 },
+            90: { trial: 1350000, msrp: 675000, price: 159000, perUnit: 1767 }
         },
+        // 원고 + 이미지 + 유튜브 추출 + GIF(0.5)
         premium: {
-            30: { original: 600000, price: 129000, perUnit: 4300 },
-            60: { original: 1200000, price: 159000, perUnit: 2650 },
-            90: { original: 1800000, price: 199000, perUnit: 2211 }
+            30: { trial: 600000, msrp: 300000, price: 129000, perUnit: 4300 },
+            60: { trial: 1200000, msrp: 600000, price: 159000, perUnit: 2650 },
+            90: { trial: 1800000, msrp: 900000, price: 199000, perUnit: 2211 }
         }
     };
 
@@ -670,9 +691,21 @@
     function updateTextOnlyPricing() {
         const count = document.getElementById('text-only-count').value;
         const data = pricingData.textOnly[count];
-        
-        document.getElementById('text-only-original-price').textContent = `정가 ${data.original.toLocaleString()}원`;
-        document.getElementById('text-only-price').textContent = `${data.price.toLocaleString()}원`;
+        const trial = data.trial;
+        const msrp = data.msrp;
+        const sale = data.price;
+
+        const trialEl = document.getElementById('text-only-trial-price');
+        const msrpEl = document.getElementById('text-only-original-price');
+        const discTrialEl = document.getElementById('text-only-discount-trial');
+        const discMsrpEl = document.getElementById('text-only-discount-msrp');
+
+        if (trialEl) trialEl.textContent = `체험단 가격 ${trial.toLocaleString()}원`;
+        if (msrpEl) msrpEl.textContent = `쏙 AI 정가 ${msrp.toLocaleString()}원`;
+        if (discTrialEl) discTrialEl.textContent = `체험단 대비 ${Math.round(((trial - sale) / trial) * 100)}% 할인`;
+        if (discMsrpEl) discMsrpEl.textContent = `정가 대비 ${Math.round(((msrp - sale) / msrp) * 100)}% 할인`;
+
+        document.getElementById('text-only-price').textContent = `${sale.toLocaleString()}원`;
         document.getElementById('text-only-per-unit').textContent = `월 ${count}건 원고 작성 (건당 ${data.perUnit.toLocaleString()}원)`;
         document.getElementById('text-only-count-feature').textContent = `월 ${count}건 원고 작성`;
     }
@@ -681,9 +714,27 @@
     function updatePremiumPricing() {
         const count = document.getElementById('premium-count').value;
         const data = pricingData.premium[count];
-        
-        document.getElementById('premium-original-price').textContent = `정가 ${data.original.toLocaleString()}원`;
-        document.getElementById('premium-price').textContent = `${data.price.toLocaleString()}원`;
+        const trial = data.trial;
+        const msrp = data.msrp;
+        const sale = data.price;
+
+        const trialEl = document.getElementById('premium-trial-price');
+        const msrpEl = document.getElementById('premium-msrp-price');
+        const discTrialEl = document.getElementById('premium-discount-trial');
+        const discMsrpEl = document.getElementById('premium-discount-msrp');
+
+        if (trialEl) trialEl.textContent = `체험단 가격 ${trial.toLocaleString()}원`;
+        if (msrpEl) {
+            msrpEl.textContent = `쏙 AI 정가 ${msrp.toLocaleString()}원`;
+            msrpEl.classList.remove('hidden');
+        }
+        if (discTrialEl) discTrialEl.textContent = `체험단 대비 ${Math.round(((trial - sale) / trial) * 100)}% 할인`;
+        if (discMsrpEl) {
+            discMsrpEl.textContent = `정가 대비 ${Math.round(((msrp - sale) / msrp) * 100)}% 할인`;
+            discMsrpEl.classList.remove('hidden');
+        }
+
+        document.getElementById('premium-price').textContent = `${sale.toLocaleString()}원`;
         document.getElementById('premium-per-unit').textContent = `월 ${count}건 풀패키지 (건당 ${data.perUnit.toLocaleString()}원)`;
         document.getElementById('premium-count-feature').textContent = `월 ${count}건 원고 작성`;
     }
@@ -735,7 +786,34 @@
         document.getElementById(id).addEventListener('input', calculateCosts);
     });
     
-    // 페이지 로드시 초기 계산
+    // 타임 세일 타이머 (자정까지 카운트다운)
+    (function initDealTimer(){
+        const el = document.getElementById('dealTimer');
+        if (!el) return;
+        function getTonightMidnight() {
+            const now = new Date();
+            const end = new Date(now);
+            end.setHours(24, 0, 0, 0);
+            return end;
+        }
+        function tick() {
+            const now = new Date();
+            const end = getTonightMidnight();
+            let diff = Math.max(0, end - now);
+            const h = String(Math.floor(diff / 1000 / 60 / 60)).padStart(2, '0');
+            diff -= Number(h) * 60 * 60 * 1000;
+            const m = String(Math.floor(diff / 1000 / 60)).padStart(2, '0');
+            diff -= Number(m) * 60 * 1000;
+            const s = String(Math.floor(diff / 1000)).padStart(2, '0');
+            el.textContent = `${h}:${m}:${s}`;
+        }
+        tick();
+        setInterval(tick, 1000);
+    })();
+
+    // 초기 UI 동기화
+    updateTextOnlyPricing();
+    updatePremiumPricing();
     calculateCosts();
 
     // 포트원 V2 정기결제 함수들
@@ -937,13 +1015,25 @@
         }
     }
 
-    // 플랜 선택 시 구독 함수도 업데이트
+    // 플랜 선택 시 구독 버튼도 함께 업데이트
     function updateTextOnlyPricing() {
         const count = document.getElementById('text-only-count').value;
         const data = pricingData.textOnly[count];
-        
-        document.getElementById('text-only-original-price').textContent = `정가 ${data.original.toLocaleString()}원`;
-        document.getElementById('text-only-price').textContent = `${data.price.toLocaleString()}원`;
+        const trial = data.trial;
+        const msrp = data.msrp;
+        const sale = data.price;
+
+        const trialEl = document.getElementById('text-only-trial-price');
+        const msrpEl = document.getElementById('text-only-original-price');
+        const discTrialEl = document.getElementById('text-only-discount-trial');
+        const discMsrpEl = document.getElementById('text-only-discount-msrp');
+
+        if (trialEl) trialEl.textContent = `체험단 가격 ${trial.toLocaleString()}원`;
+        if (msrpEl) msrpEl.textContent = `쏙 AI 정가 ${msrp.toLocaleString()}원`;
+        if (discTrialEl) discTrialEl.textContent = `체험단 대비 ${Math.round(((trial - sale) / trial) * 100)}% 할인`;
+        if (discMsrpEl) discMsrpEl.textContent = `정가 대비 ${Math.round(((msrp - sale) / msrp) * 100)}% 할인`;
+
+        document.getElementById('text-only-price').textContent = `${sale.toLocaleString()}원`;
         document.getElementById('text-only-per-unit').textContent = `월 ${count}건 원고 작성 (건당 ${data.perUnit.toLocaleString()}원)`;
         document.getElementById('text-only-count-feature').textContent = `월 ${count}건 원고 작성`;
         
@@ -954,9 +1044,21 @@
     function updatePremiumPricing() {
         const count = document.getElementById('premium-count').value;
         const data = pricingData.premium[count];
-        
-        document.getElementById('premium-original-price').textContent = `정가 ${data.original.toLocaleString()}원`;
-        document.getElementById('premium-price').textContent = `${data.price.toLocaleString()}원`;
+        const trial = data.trial;
+        const msrp = data.msrp;
+        const sale = data.price;
+
+        const trialEl = document.getElementById('premium-trial-price');
+        const msrpEl = document.getElementById('premium-msrp-price');
+        const discTrialEl = document.getElementById('premium-discount-trial');
+        const discMsrpEl = document.getElementById('premium-discount-msrp');
+
+        if (trialEl) trialEl.textContent = `체험단 가격 ${trial.toLocaleString()}원`;
+        if (msrpEl) { msrpEl.textContent = `쏙 AI 정가 ${msrp.toLocaleString()}원`; msrpEl.classList.remove('hidden'); }
+        if (discTrialEl) discTrialEl.textContent = `체험단 대비 ${Math.round(((trial - sale) / trial) * 100)}% 할인`;
+        if (discMsrpEl) { discMsrpEl.textContent = `정가 대비 ${Math.round(((msrp - sale) / msrp) * 100)}% 할인`; discMsrpEl.classList.remove('hidden'); }
+
+        document.getElementById('premium-price').textContent = `${sale.toLocaleString()}원`;
         document.getElementById('premium-per-unit').textContent = `월 ${count}건 풀패키지 (건당 ${data.perUnit.toLocaleString()}원)`;
         document.getElementById('premium-count-feature').textContent = `월 ${count}건 원고 작성`;
         
