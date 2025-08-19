@@ -425,12 +425,12 @@ class SystemSetting(db.Model):
 
 
 class CreditTransaction(db.Model):
-    """크래딧 거래 내역 (증감 기록)"""
+    """크레딧 거래 내역 (증감 기록)"""
     __tablename__ = 'credit_transactions'
 
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False, index=True)
-    amount = db.Column(db.Integer, nullable=False)  # 양수: 지급, 음수: 차감
+    amount = db.Column(db.Float, nullable=False)  # 양수: 지급, 음수: 차감 (소수 허용)
     reason = db.Column(db.String(100), nullable=False)  # signup_bonus, admin_grant, usage 등
     details = db.Column(db.JSON)
     admin_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True, index=True)  # 관리자가 지급/차감한 경우
@@ -441,4 +441,33 @@ class CreditTransaction(db.Model):
 
     def __repr__(self):
         return f'<CreditTransaction user={self.user_id} amount={self.amount} reason={self.reason}>'
+
+class CreditBucket(db.Model):
+    """크레딧 만료 관리를 위한 버킷 단위 보관 모델
+
+    - 구매/구독 등으로 지급된 크레딧을 버킷으로 저장
+    - 사용 시 만료 임박 순으로 차감(선입선출)
+    - 만료일 경과 시 남은 잔량은 소멸 처리
+    """
+    __tablename__ = 'credit_buckets'
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False, index=True)
+    source = db.Column(db.String(50), nullable=False)  # purchase, subscription 등
+    reference_id = db.Column(db.String(100), nullable=True)  # 결제ID/구독ID 등
+    amount_total = db.Column(db.Float, nullable=False)  # 지급 총량
+    amount_used = db.Column(db.Float, nullable=False, default=0.0)  # 사용량
+    expires_at = db.Column(db.DateTime, nullable=False)
+    status = db.Column(db.String(20), nullable=False, default='active')  # active, expired
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    # 관계
+    user = db.relationship('User', backref='credit_buckets')
+
+    def remaining(self):
+        total = float(self.amount_total or 0.0)
+        used = float(self.amount_used or 0.0)
+        rem = total - used
+        return rem if rem > 0 else 0.0
 

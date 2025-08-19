@@ -12,7 +12,8 @@ from flask import request, jsonify, render_template, redirect, url_for, flash
 from flask_login import login_required, current_user
 from app.payments import payments_bp
 from app import db
-from app.models import BillingProfile, Subscription
+from app.models import BillingProfile, Subscription, User
+from app.utils.credits import add_credit_bucket
 import logging
 
 # 로깅 설정
@@ -69,6 +70,9 @@ PLANS = {
         'features': ['월 90건 원고 작성', 'AI 이미지 생성 (건당 5장)', '유튜브 콘텐츠 추출', 'GIF 애니메이션 생성', '고급 SEO 최적화', '우선 고객 지원', '무제한 수정 요청']
     }
 }
+
+# 개별 크레딧 구매 단가 (원)
+CREDIT_UNIT_PRICE = 2900
 
 def get_portone_headers():
     """포트원 API 호출용 인증 헤더 생성"""
@@ -373,12 +377,27 @@ def create_subscription():
         db.session.commit()
         
         logger.info(f"구독 생성 완료 - 사용자: {current_user.id}, 플랜: {plan_code}, 결제ID: {payment_id}")
-        
+        # 구독 시작 시 월 크레딧 지급 (만료 30일)
+        try:
+            granted = add_credit_bucket(
+                user_id=current_user.id,
+                amount=float(plan_info.get('post_count') or 0),
+                source='subscription',
+                reference_id=str(subscription.id),
+                days_valid=30,
+                transaction_reason='subscription_grant',
+                transaction_details={'plan_code': plan_code, 'payment_id': payment_id}
+            )
+            db.session.commit()
+        except Exception as grant_err:
+            logger.error(f"구독 크레딧 지급 실패(무시): {grant_err}")
+
         return jsonify({
             'success': True,
             'subscription_id': subscription.id,
             'payment_id': payment_id,
-            'message': '구독이 성공적으로 시작되었습니다.'
+            'message': '구독이 성공적으로 시작되었습니다.',
+            'granted_credits': plan_info.get('post_count')
         })
         
     except Exception as e:
@@ -483,6 +502,23 @@ def webhook():
                 subscription.status = 'active'
                 subscription.updated_at = datetime.utcnow()
                 db.session.commit()
+                try:
+                    # 월 결제 성공 시 월 크레딧 지급 (30일 만료)
+                    plan_code = subscription.plan_code
+                    plan_info = PLANS.get(plan_code)
+                    if plan_info:
+                        add_credit_bucket(
+                            user_id=subscription.user_id,
+                            amount=float(plan_info.get('post_count') or 0),
+                            source='subscription_renewal',
+                            reference_id=payment_id,
+                            days_valid=30,
+                            transaction_reason='subscription_renewal_grant',
+                            transaction_details={'plan_code': plan_code}
+                        )
+                        db.session.commit()
+                except Exception as _e:
+                    logger.error(f"웹훅 크레딧 지급 실패(무시): {_e}")
                 
         elif event_type == 'Transaction.Failed':
             # 결제 실패 처리
@@ -507,6 +543,81 @@ def get_plans():
         'success': True,
         'plans': PLANS
     })
+
+
+@payments_bp.route('/credits/purchase', methods=['POST'])
+@login_required
+def purchase_credits():
+    """개별 크레딧 구매 (포트원 일반결제)
+
+    요청 JSON: { "quantity": 10 }  # 구매 크레딧 수량 (정수)
+    단가: CREDIT_UNIT_PRICE (원)
+    만료: 30일
+    """
+    try:
+        data = request.get_json() or {}
+        quantity = int(data.get('quantity') or 0)
+        if quantity <= 0:
+            return jsonify({'success': False, 'error': '구매 수량은 1 이상이어야 합니다.'}), 400
+
+        # 결제 생성 (포트원 단건 결제)
+        total_amount = int(quantity * CREDIT_UNIT_PRICE)
+        payment_id = f'credit_{uuid.uuid4().hex}'
+
+        url = f'https://api.portone.io/payments/{payment_id}'
+        headers = get_portone_headers()
+        payment_data = {
+            'orderName': f'크레딧 {quantity}개 구매',
+            'amount': {
+                'total': total_amount
+            },
+            'currency': 'KRW',
+            'customData': {
+                'userId': current_user.id,
+                'creditQuantity': quantity,
+            }
+        }
+
+        logger.info(f"크레딧 구매 결제 요청: {payment_data}")
+        response = requests.post(url, json=payment_data, headers=headers)
+        logger.info(f"크레딧 구매 결제 응답: {response.status_code} {response.text}")
+
+        if response.status_code != 200:
+            return jsonify({'success': False, 'error': '결제 요청에 실패했습니다.'}), 400
+
+        result = response.json() or {}
+        payment_info = result.get('payment', {})
+        # 프론트에서 결제창 완료 콜백 없이 서버 응답만으로 확정(테스트/간소화)
+        if not payment_info.get('paidAt'):
+            return jsonify({'success': False, 'error': '결제가 완료되지 않았습니다.'}), 400
+
+        # 결제 성공 → 크레딧 버킷 지급 (만료 30일)
+        new_balance = add_credit_bucket(
+            user_id=current_user.id,
+            amount=float(quantity),
+            source='purchase',
+            reference_id=payment_id,
+            days_valid=30,
+            transaction_reason='purchase_grant',
+            transaction_details={'unit_price': CREDIT_UNIT_PRICE, 'quantity': quantity}
+        )
+
+        db.session.commit()
+
+        return jsonify({
+            'success': True,
+            'message': f'크레딧 {quantity}개가 지급되었습니다. (만료 30일)',
+            'payment_id': payment_id,
+            'quantity': quantity,
+            'unit_price': CREDIT_UNIT_PRICE,
+            'total_amount': total_amount,
+            'balance': new_balance,
+        })
+
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f"크레딧 구매 오류: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
 
 @payments_bp.route('/upgrade', methods=['POST'])
 @login_required

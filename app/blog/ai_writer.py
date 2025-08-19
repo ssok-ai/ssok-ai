@@ -14,6 +14,7 @@ import html
 from werkzeug.utils import secure_filename
 from app.utils.ai_generator_video_util import generate_gif_from_image_with_veo
 import time
+from app.utils.credits import get_available_credits, deduct_credits
 
 # Blueprint 생성
 bp = Blueprint('ai_writer', __name__, url_prefix='/blog/ai-writer')
@@ -198,12 +199,12 @@ def generate_content():
                 'error': '포스팅 주제는 필수입니다.'
             }), 400
         
-        # 크래딧 확인 (1 크래딧 필요) - 차감은 완료 시점에 수행
+        # 크래딧 확인 (1 크레딧 필요) - 차감은 완료 시점에 수행
         user = User.query.get(current_user.id)
-        if not user or (user.credits or 0) < 1:
+        if not user or get_available_credits(user.id) < 1.0:
             return jsonify({
                 'success': False,
-                'error': '크래딧이 부족합니다. 크래딧을 충전하세요.'
+                'error': '크레딧이 부족합니다. 크레딧을 충전하세요.'
             }), 400
 
         # AI 생성 콘텐츠 레코드 생성
@@ -254,7 +255,7 @@ def check_status(task_id):
         data['progress'] = progress
     
     # 남은 크레딧도 포함하여 반환 (완료 시점 차감 반영)
-    return jsonify({'success': True, 'content': data, 'remaining_credits': current_user.credits})
+    return jsonify({'success': True, 'content': data, 'remaining_credits': get_available_credits(current_user.id)})
 
 @bp.route('/api/content/<int:content_id>')
 @login_required
@@ -351,8 +352,8 @@ def regenerate_content(content_id):
 
         # 크래딧 확인 (1 크래딧 필요) - 차감은 완료 시점에 수행
         user = User.query.get(current_user.id)
-        if not user or (user.credits or 0) < 1:
-            return jsonify({'success': False, 'error': '크래딧이 부족합니다. 크래딧을 충전하세요.'}), 400
+        if not user or get_available_credits(user.id) < 1.0:
+            return jsonify({'success': False, 'error': '크레딧이 부족합니다. 크레딧을 충전하세요.'}), 400
 
         # 새로운 콘텐츠 레코드 생성
         new_content = AIGeneratedContent(
@@ -400,12 +401,12 @@ def regenerate_image(content_id):
 
         # 크레딧 확인 (0.1 크레딧 필요)
         user = User.query.get(current_user.id)
-        if not user or (user.credits or 0) < 0.1:
+        if not user or get_available_credits(user.id) < 0.1:
             return jsonify({
                 'success': False,
                 'error': '이미지 재생성에는 0.1 크레딧이 필요합니다. 크레딧을 충전하세요.',
                 'required_credits': 0.1,
-                'current_credits': user.credits if user else 0
+                'current_credits': get_available_credits(user.id) if user else 0
             }), 400
 
         if not original_image_url:
@@ -443,19 +444,17 @@ def regenerate_image(content_id):
         from sqlalchemy.orm.attributes import flag_modified
         flag_modified(content, 'images')
 
-        # 크레딧 차감 (0.1 크레딧)
-        user.credits = (user.credits or 0) - 0.1
-        tx = CreditTransaction(
+        # 크레딧 차감 (0.1) - 버킷 FIFO
+        new_balance = deduct_credits(
             user_id=user.id,
-            amount=-0.1,
+            amount=0.1,
             reason='usage',
             details={'feature': 'image_regeneration', 'content_id': content.id, 'image_url': original_image_url}
         )
-        db.session.add(tx)
         
         db.session.commit()
         print(f"[regenerate-image] DB committed, image replaced at index {image_index}")
-        print(f"[regenerate-image] Credit deducted: 0.1, user remaining credits: {user.credits}")
+        print(f"[regenerate-image] Credit deducted: 0.1, user remaining credits: {new_balance}")
 
         return jsonify({
             'success': True,
@@ -463,7 +462,7 @@ def regenerate_image(content_id):
             'new_image_url': new_image_url,
             'content': content.to_dict(),
             'credits_used': 0.1,
-            'remaining_credits': user.credits
+            'remaining_credits': new_balance
         })
     except Exception as e:
         db.session.rollback()
@@ -492,12 +491,12 @@ def gif_from_image(content_id):
 
         # 크레딧 확인 (0.5 크레딧 필요)
         user = User.query.get(current_user.id)
-        if not user or (user.credits or 0) < 0.5:
+        if not user or get_available_credits(user.id) < 0.5:
             return jsonify({
                 'success': False,
                 'error': 'GIF 생성에는 0.5 크레딧이 필요합니다. 크레딧을 충전하세요.',
                 'required_credits': 0.5,
-                'current_credits': user.credits if user else 0
+                'current_credits': get_available_credits(user.id) if user else 0
             }), 400
 
         if not image_url:
@@ -554,16 +553,13 @@ def gif_from_image(content_id):
                 else:
                     print(f"[gif-from-image][{request_id}] GIF already exists in images, skipping")
 
-                # 사용자 크레딧도 같은 트랜잭션에서 잠금 후 차감
-                locked_user = User.query.filter_by(id=current_user.id).with_for_update().first()
-                locked_user.credits = (locked_user.credits or 0) - 0.5
-                tx = CreditTransaction(
-                    user_id=locked_user.id,
-                    amount=-0.5,
+                # 사용자 크레딧 차감 (0.5) - 버킷 FIFO (동일 트랜잭션)
+                new_balance = deduct_credits(
+                    user_id=current_user.id,
+                    amount=0.5,
                     reason='usage',
                     details={'feature': 'gif_generation', 'content_id': locked_content.id, 'image_url': image_url, 'request_id': request_id}
                 )
-                db.session.add(tx)
 
                 # 강제로 flush해서 DB에 반영
                 db.session.flush()
@@ -573,10 +569,10 @@ def gif_from_image(content_id):
                 
                 db.session.commit()
                 print(f"[gif-from-image][{request_id}] SUCCESS - DB committed, final images count: {len(locked_content.images)}")
-                print(f"[gif-from-image][{request_id}] Credit deducted: 0.5, user remaining credits: {locked_user.credits}")
+                print(f"[gif-from-image][{request_id}] Credit deducted: 0.5, user remaining credits: {new_balance}")
                 
                 content = locked_content  # 응답용 최신 객체
-                remaining_credits = locked_user.credits
+                remaining_credits = new_balance
                 last_err = None
                 break
                 

@@ -12,13 +12,14 @@ from app.models import (
     Category,
     Subscription,
     BillingProfile,
+    CreditBucket,
 )
 from app import db
 from app.utils.markdown_helper import safe_markdown
 import json
 import zipfile
 import io
-from datetime import datetime
+from datetime import datetime, timedelta
 from sqlalchemy import func, case, distinct
 import re
 
@@ -265,6 +266,147 @@ def update_credit_settings():
     return redirect(url_for('admin.credits'))
 
 
+@bp.route('/api/credits/metrics')
+@login_required
+@admin_required
+def api_credit_metrics():
+    try:
+        now = datetime.utcnow()
+        total_users = User.query.count()
+
+        # 가용 크레딧 합계 및 사용자 수
+        active_buckets = CreditBucket.query.filter(
+            CreditBucket.status == 'active',
+            CreditBucket.expires_at > now,
+        ).all()
+        total_available = 0.0
+        users_with_available = set()
+        for b in active_buckets:
+            remaining = max(0.0, float(b.amount_total or 0.0) - float(b.amount_used or 0.0))
+            if remaining > 0:
+                total_available += remaining
+                users_with_available.add(b.user_id)
+
+        # 7일 내 만료 예정
+        soon = now + timedelta(days=7)
+        soon_buckets = CreditBucket.query.filter(
+            CreditBucket.status == 'active',
+            CreditBucket.expires_at > now,
+            CreditBucket.expires_at <= soon,
+        ).all()
+        expiring_7d = 0.0
+        users_expiring = set()
+        for b in soon_buckets:
+            remaining = max(0.0, float(b.amount_total or 0.0) - float(b.amount_used or 0.0))
+            if remaining > 0:
+                expiring_7d += remaining
+                users_expiring.add(b.user_id)
+
+        # 만료 대상 버킷 수
+        overdue_count = CreditBucket.query.filter(
+            CreditBucket.status == 'active',
+            CreditBucket.expires_at <= now,
+        ).count()
+
+        # 최근 7일 거래(지급/사용)
+        seven_days_ago = now - timedelta(days=7)
+        recent_txs = CreditTransaction.query.filter(
+            CreditTransaction.created_at >= seven_days_ago
+        ).all()
+        grants_7d = sum(float(t.amount) for t in recent_txs if float(t.amount) > 0)
+        usage_7d = -sum(float(t.amount) for t in recent_txs if float(t.amount) < 0)
+
+        return jsonify({
+            'success': True,
+            'metrics': {
+                'total_users': total_users,
+                'total_available': total_available,
+                'users_with_available': len(users_with_available),
+                'expiring_7d': expiring_7d,
+                'users_expiring_7d': len(users_expiring),
+                'overdue_bucket_count': overdue_count,
+                'grants_7d': grants_7d,
+                'usage_7d': usage_7d,
+            }
+        })
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 400
+
+
+@bp.route('/api/credits/expire-overdue', methods=['POST'])
+@login_required
+@admin_required
+def api_expire_overdue_buckets():
+    try:
+        now = datetime.utcnow()
+        q = CreditBucket.query.filter(
+            CreditBucket.status == 'active',
+            CreditBucket.expires_at <= now,
+        )
+        count = q.count()
+        for b in q.all():
+            b.status = 'expired'
+        db.session.commit()
+        return jsonify({'success': True, 'expired_count': count})
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 400
+
+
+@bp.route('/api/credits/users/<int:user_id>/buckets')
+@login_required
+@admin_required
+def api_user_buckets(user_id):
+    try:
+        include_expired = (request.args.get('include_expired') == '1')
+        q = CreditBucket.query.filter(CreditBucket.user_id == user_id)
+        if not include_expired:
+            q = q.filter(CreditBucket.status == 'active')
+        buckets = []
+        for b in q.order_by(CreditBucket.expires_at.asc()).all():
+            remaining = max(0.0, float(b.amount_total or 0.0) - float(b.amount_used or 0.0))
+            buckets.append({
+                'id': b.id,
+                'source': b.source,
+                'reference_id': b.reference_id,
+                'amount_total': float(b.amount_total or 0.0),
+                'amount_used': float(b.amount_used or 0.0),
+                'remaining': remaining,
+                'expires_at': b.expires_at.isoformat() if b.expires_at else None,
+                'status': b.status,
+                'created_at': b.created_at.isoformat(),
+            })
+        return jsonify({'success': True, 'buckets': buckets})
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 400
+
+
+@bp.route('/api/credits/users/<int:user_id>/transactions')
+@login_required
+@admin_required
+def api_user_credit_transactions(user_id):
+    try:
+        limit = int(request.args.get('limit', 50))
+        txs = CreditTransaction.query.filter(
+            CreditTransaction.user_id == user_id
+        ).order_by(CreditTransaction.created_at.desc()).limit(limit).all()
+        return jsonify({
+            'success': True,
+            'transactions': [
+                {
+                    'id': t.id,
+                    'amount': float(t.amount),
+                    'reason': t.reason,
+                    'details': t.details,
+                    'created_at': t.created_at.isoformat(),
+                    'admin_id': t.admin_id,
+                } for t in txs
+            ]
+        })
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 400
+
+
 @bp.route('/api/credits/grant', methods=['POST'])
 @login_required
 @admin_required
@@ -280,21 +422,23 @@ def grant_credits():
             return jsonify({'success': False, 'message': '지급 크래딧은 1 이상이어야 합니다.'}), 400
 
         user = User.query.get_or_404(user_id)
-        user.credits = (user.credits or 0) + amount
-
-        tx = CreditTransaction(
+        
+        # 관리자가 지급하는 크레딧도 30일 만료 버킷으로 적립
+        from app.utils.credits import add_credit_bucket
+        add_credit_bucket(
             user_id=user.id,
-            amount=amount,
-            reason=reason,
-            details={'by': 'admin_panel'},
-            admin_id=current_user.id,
+            amount=float(amount),
+            source=reason or 'admin_grant',
+            reference_id=None,
+            days_valid=30,
+            transaction_reason=reason or 'admin_grant',
+            transaction_details={'by': 'admin_panel', 'admin_id': current_user.id}
         )
-        db.session.add(tx)
         db.session.commit()
 
         return jsonify({
             'success': True,
-            'message': f'{user.username}님에게 {amount} 크래딧을 지급했습니다.',
+            'message': f'{user.username}님에게 {amount} 크레딧을 지급했습니다.',
             'user': {
                 'id': user.id,
                 'username': user.username,
@@ -351,15 +495,16 @@ def approve_user(user_id):
             default_credits = 5
         
         if default_credits > 0:
-            user.credits = (user.credits or 0) + default_credits
-            tx = CreditTransaction(
+            from app.utils.credits import add_credit_bucket
+            add_credit_bucket(
                 user_id=user.id,
-                amount=default_credits,
-                reason='approval_bonus',
-                details={'approved_by_admin': current_user.username},
-                admin_id=current_user.id
+                amount=float(default_credits),
+                source='approval_bonus',
+                reference_id=None,
+                days_valid=30,
+                transaction_reason='approval_bonus',
+                transaction_details={'approved_by_admin': current_user.username}
             )
-            db.session.add(tx)
         
         db.session.commit()
         

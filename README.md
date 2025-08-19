@@ -432,3 +432,15 @@ flask deploy
 
 
 **Made with ❤️ using Flask & TailwindCSS** 
+
+## 💳 크레딧 구매/만료 업데이트
+
+- 개별 크레딧 구매 추가: 1 크레딧 = 2,900원
+  - 엔드포인트: `POST /payments/credits/purchase` (JSON: `{ "quantity": 5 }`)
+  - 결제 성공 시 즉시 크레딧 지급, 지급일 기준 30일 후 소멸
+  - 프런트: `templates/main/pricing.html`의 "개별 크레딧 구매" 섹션에서 구매 가능
+- 만료 관리: `CreditBucket` 모델 신설, FIFO 차감
+  - 유틸: `app/utils/credits.py`
+    - `add_credit_bucket()` 지급, `deduct_credits()` 차감, `get_available_credits()` 조회
+- 차감 경로 업데이트: `app/blog/ai_writer.py`, `app/utils/ai_generator.py`가 버킷 기준으로 차감하도록 변경됨
+- 스키마 변경: `CreditTransaction.amount` 타입 Float로 변경, `CreditBucket` 테이블 추가 (마이그레이션 필요) 

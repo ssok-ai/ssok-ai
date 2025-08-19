@@ -134,14 +134,17 @@ def register():
                     default_credits = 5
 
                 if default_credits > 0:
-                    user.credits = (user.credits or 0) + default_credits
-                    tx = CreditTransaction(
+                    # 버킷으로 지급하여 30일 만료 반영
+                    from app.utils.credits import add_credit_bucket
+                    add_credit_bucket(
                         user_id=user.id,
-                        amount=default_credits,
-                        reason='signup_bonus',
-                        details={'source': 'registration'}
+                        amount=float(default_credits),
+                        source='signup_bonus',
+                        reference_id=None,
+                        days_valid=30,
+                        transaction_reason='signup_bonus',
+                        transaction_details={'source': 'registration'}
                     )
-                    db.session.add(tx)
 
             db.session.commit()
             

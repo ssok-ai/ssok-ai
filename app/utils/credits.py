@@ -1,0 +1,165 @@
+from datetime import datetime, timedelta
+from typing import Optional, Dict
+
+from app import db
+from app.models import User, CreditTransaction, CreditBucket
+
+
+DEFAULT_EXPIRY_DAYS = 30
+
+
+def _sync_available_credits(user: User) -> float:
+    """버킷 기준 가용 크레딧을 계산하고, users.credits 값을 동기화한다.
+
+    Returns: 가용 크레딧 수(float)
+    """
+    now = datetime.utcnow()
+    # 만료된 버킷은 잔량 0으로 간주
+    active_buckets = (
+        CreditBucket.query
+        .filter(
+            CreditBucket.user_id == user.id,
+            CreditBucket.status == 'active',
+        )
+        .all()
+    )
+
+    available = 0.0
+    for b in active_buckets:
+        if b.expires_at and b.expires_at <= now:
+            # 만료 처리
+            b.status = 'expired'
+            continue
+        rem = max(0.0, float(b.amount_total or 0.0) - float(b.amount_used or 0.0))
+        available += rem
+
+    # users.credits 동기화
+    user.credits = round(available, 6)
+    db.session.flush()
+    return user.credits
+
+
+def get_available_credits(user_id: int, apply_expiry: bool = True) -> float:
+    """가용 크레딧 반환. 필요 시 만료 반영 및 users.credits 동기화."""
+    user = User.query.get(user_id)
+    if not user:
+        return 0.0
+    if apply_expiry:
+        return _sync_available_credits(user)
+    return float(user.credits or 0.0)
+
+
+def add_credit_bucket(
+    user_id: int,
+    amount: float,
+    source: str,
+    reference_id: Optional[str] = None,
+    days_valid: int = DEFAULT_EXPIRY_DAYS,
+    transaction_reason: Optional[str] = None,
+    transaction_details: Optional[Dict] = None,
+) -> float:
+    """크레딧 버킷을 생성하고 users.credits와 트랜잭션을 기록한다.
+
+    Returns: 업데이트된 users.credits
+    """
+    if amount <= 0:
+        raise ValueError('amount must be positive')
+
+    user = User.query.get(user_id)
+    if not user:
+        raise ValueError('User not found')
+
+    expires_at = datetime.utcnow() + timedelta(days=days_valid)
+    bucket = CreditBucket(
+        user_id=user_id,
+        source=source,
+        reference_id=reference_id,
+        amount_total=float(amount),
+        amount_used=0.0,
+        expires_at=expires_at,
+        status='active',
+    )
+    db.session.add(bucket)
+
+    # users.credits 동기화 (버킷 추가 후)
+    new_balance = _sync_available_credits(user)
+
+    # 거래 기록
+    tx = CreditTransaction(
+        user_id=user_id,
+        amount=float(amount),
+        reason=transaction_reason or (source + '_grant'),
+        details=transaction_details or {'source': source, 'reference_id': reference_id, 'expires_at': expires_at.isoformat()},
+    )
+    db.session.add(tx)
+    db.session.flush()
+
+    return new_balance
+
+
+def deduct_credits(
+    user_id: int,
+    amount: float,
+    reason: str = 'usage',
+    details: Optional[Dict] = None,
+) -> float:
+    """크레딧 차감(FIFO). 사용 가능한 버킷에서 만료 임박순으로 차감.
+
+    Returns: 차감 후 잔여 users.credits
+    Raises: ValueError if insufficient credits
+    """
+    if amount <= 0:
+        raise ValueError('amount must be positive')
+
+    user = User.query.get(user_id)
+    if not user:
+        raise ValueError('User not found')
+
+    # 만료 반영 후 잔여 확인
+    available = _sync_available_credits(user)
+    if available + 1e-9 < amount:
+        raise ValueError('INSUFFICIENT_CREDITS')
+
+    now = datetime.utcnow()
+    to_consume = float(amount)
+
+    # 만료되지 않은 active 버킷을 만료일 오름차순으로 차감
+    buckets = (
+        CreditBucket.query
+        .filter(
+            CreditBucket.user_id == user_id,
+            CreditBucket.status == 'active',
+            CreditBucket.expires_at > now,
+        )
+        .order_by(CreditBucket.expires_at.asc(), CreditBucket.id.asc())
+        .all()
+    )
+
+    for b in buckets:
+        if to_consume <= 1e-9:
+            break
+        remaining = max(0.0, float(b.amount_total or 0.0) - float(b.amount_used or 0.0))
+        if remaining <= 1e-9:
+            continue
+        take = min(remaining, to_consume)
+        b.amount_used = float(b.amount_used or 0.0) + take
+        to_consume -= take
+
+    if to_consume > 1e-9:
+        # 이론상 도달하지 않음 (available 체크를 통과했으므로)
+        raise ValueError('INSUFFICIENT_CREDITS_AFTER_BUCKETS')
+
+    # users.credits 동기화 후 거래 기록
+    new_balance = _sync_available_credits(user)
+    tx = CreditTransaction(
+        user_id=user_id,
+        amount=-float(amount),
+        reason=reason,
+        details=details,
+    )
+    db.session.add(tx)
+    db.session.flush()
+
+    return new_balance
+
+

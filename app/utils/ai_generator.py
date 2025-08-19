@@ -7,6 +7,7 @@ from datetime import datetime
 from flask import current_app
 from app import db
 from app.models import AIGeneratedContent, AIWriterPrompt, User, CreditTransaction
+from app.utils.credits import deduct_credits, get_available_credits
 from openai import OpenAI, APIError, RateLimitError # OpenAI 추가
 import re
 import requests
@@ -446,17 +447,15 @@ class AIContentGenerator:
                 content.completed_at = datetime.utcnow()
                 content.generation_time = time.time() - start_time
                 
-                # 사용자 크레딧 차감 트랜잭션
+                # 사용자 크레딧 차감 (버킷 FIFO)
                 user = User.query.get(content.user_id)
-                if user and (user.credits or 0) >= 1:
-                    user.credits = (user.credits or 0) - 1
-                    tx = CreditTransaction(
+                if user:
+                    new_balance = deduct_credits(
                         user_id=user.id,
-                        amount=-1,
+                        amount=1.0,
                         reason='usage',
                         details={'feature': 'ai_writer_generate_or_regenerate', 'content_id': content.id}
                     )
-                    db.session.add(tx)
                 
                 db.session.commit()
                 _set_step(task_id, 'finalize', 'done')
@@ -2301,10 +2300,7 @@ IMPORTANT REQUIREMENTS:
         Returns:
             str: 안내 문구 HTML
         """
-        return """
-<div style="background: #f3f4f6; padding: 1rem; border-radius: 8px; font-size: 0.875rem; color: #6b7280; margin-top: 2rem;">
-    <strong>※ 법적 안내:</strong> 본 서비스의 AI는 2025년 의료법 가이드라인 및 공개 자료를 기반으로 학습·튜닝되어 콘텐츠를 생성합니다. 다만 법령 개정, 기관별 해석 및 심의 기준에 따라 결과물의 적합성은 달라질 수 있어 100% 적합성을 보장하지 않습니다. 의료광고 사전심의 대상인 경우 관련 절차를 준수하시고, 최종 게재 전 내부 검토 및 전문가 자문을 권장합니다. 본 글은 일반적인 정보 제공 목적이며, 개인의 상태에 따라 적용 방법이 다를 수 있습니다. 정확한 진단과 치료는 반드시 전문의와 상담하시기 바랍니다.
-</div>"""
+        return """"""
 
 # 전역 인스턴스
 ai_generator = AIContentGenerator()

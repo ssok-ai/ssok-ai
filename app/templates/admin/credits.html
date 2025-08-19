@@ -1,20 +1,20 @@
 {% extends "admin/base.html" %}
 
-{% block title %}크래딧 관리 - 관리자{% endblock %}
+{% block title %}크레딧 관리 - 관리자{% endblock %}
 
-{% block page_title %}크래딧 관리{% endblock %}
-{% block page_description %}사용자 크래딧을 관리하고 지급하세요{% endblock %}
+{% block page_title %}크레딧 관리{% endblock %}
+{% block page_description %}사용자 크레딧 요약, 만료 예정, 버킷/거래내역 조회, 지급/만료 처리{% endblock %}
 
 {% block admin_content %}
 <div class="grid grid-cols-1 xl:grid-cols-3 gap-6">
-  <!-- 기본 크래딧 설정 -->
+  <!-- 기본 크레딧 설정 -->
   <div class="xl:col-span-1">
     <div class="card">
       <div class="p-6">
-        <h2 class="text-lg font-semibold text-gray-900 mb-4">회원가입 기본 크래딧</h2>
+        <h2 class="text-lg font-semibold text-gray-900 mb-4">회원가입 기본 크레딧</h2>
         <form method="post" action="{{ url_for('admin.update_credit_settings') }}" class="space-y-4">
           <div>
-            <label class="block text-sm font-medium text-gray-700 mb-2">기본 지급 크래딧</label>
+            <label class="block text-sm font-medium text-gray-700 mb-2">기본 지급 크레딧</label>
             <input type="number" min="0" name="default_signup_credits" value="{{ default_signup_credits }}" 
                    class="w-full px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-gray-900 focus:border-transparent" required>
           </div>
@@ -27,12 +27,12 @@
     </div>
   </div>
 
-  <!-- 사용자별 크래딧 지급 -->
+  <!-- 사용자별 크레딧 지급 -->
   <div class="xl:col-span-2">
     <div class="card">
       <div class="p-6">
         <div class="flex items-center justify-between mb-6">
-          <h2 class="text-lg font-semibold text-gray-900">사용자별 크래딧 지급</h2>
+          <h2 class="text-lg font-semibold text-gray-900">사용자별 크레딧 지급</h2>
           <span class="text-sm text-gray-500">클릭 한 번으로 즉시 지급</span>
         </div>
 
@@ -42,7 +42,7 @@
               <tr>
                 <th>사용자</th>
                 <th>이메일</th>
-                <th>보유 크래딧</th>
+                <th>보유 크레딧</th>
                 <th>지급</th>
               </tr>
             </thead>
@@ -63,7 +63,7 @@
                 <td class="text-gray-900">{{ user.email }}</td>
                 <td>
                   <span id="credits-{{ user.id }}" class="font-semibold text-gray-900">{{ user.credits or 0 }}</span>
-                  <span class="text-sm text-gray-500 ml-1">크래딧</span>
+                  <span class="text-sm text-gray-500 ml-1">크레딧</span>
                 </td>
                 <td>
                   <div class="flex items-center space-x-2">
@@ -79,6 +79,38 @@
             </tbody>
           </table>
         </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 요약 메트릭 -->
+<div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 mt-6">
+  <div class="card"><div class="p-4"><div class="text-sm text-gray-500">총 사용자</div><div id="m_total_users" class="text-2xl font-bold">-</div></div></div>
+  <div class="card"><div class="p-4"><div class="text-sm text-gray-500">가용 크레딧 합계</div><div id="m_total_available" class="text-2xl font-bold">-</div></div></div>
+  <div class="card"><div class="p-4"><div class="text-sm text-gray-500">7일 내 만료 예정</div><div id="m_expiring_7d" class="text-2xl font-bold">-</div></div></div>
+  <div class="card"><div class="p-4"><div class="text-sm text-gray-500">만료 대상 버킷</div><div id="m_overdue_bucket_count" class="text-2xl font-bold">-</div></div></div>
+</div>
+
+<!-- 사용자 상세(버킷/거래내역) -->
+<div class="card mt-6">
+  <div class="p-6">
+    <div class="flex items-center justify-between mb-4">
+      <h2 class="text-lg font-semibold text-gray-900">사용자 상세</h2>
+      <div class="flex items-center space-x-2">
+        <input id="detail-user-id" type="number" min="1" placeholder="User ID" class="w-32 px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-gray-900 focus:border-transparent"/>
+        <button class="btn btn-secondary" onclick="loadUserDetails()">불러오기</button>
+        <button class="btn btn-danger" onclick="expireOverdue()">만료 대상 일괄 만료</button>
+      </div>
+    </div>
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div>
+        <h3 class="font-semibold mb-2">버킷 (만료 임박 순)</h3>
+        <div id="buckets" class="text-sm text-gray-700">ID를 입력해 조회하세요.</div>
+      </div>
+      <div>
+        <h3 class="font-semibold mb-2">거래내역 (최근 50건)</h3>
+        <div id="txs" class="text-sm text-gray-700">ID를 입력해 조회하세요.</div>
       </div>
     </div>
   </div>
@@ -107,6 +139,58 @@ async function grantCredits(userId) {
     alert('오류가 발생했습니다.');
   }
 }
+
+async function loadMetrics() {
+  try {
+    const res = await fetch('/admin/api/credits/metrics');
+    const data = await res.json();
+    if (!data.success) return;
+    const m = data.metrics || {};
+    document.getElementById('m_total_users').textContent = (m.total_users ?? '-');
+    document.getElementById('m_total_available').textContent = (m.total_available ?? 0).toLocaleString();
+    document.getElementById('m_expiring_7d').textContent = (m.expiring_7d ?? 0).toLocaleString();
+    document.getElementById('m_overdue_bucket_count').textContent = (m.overdue_bucket_count ?? 0).toLocaleString();
+  } catch (e) {}
+}
+
+async function loadUserDetails() {
+  const uid = parseInt(document.getElementById('detail-user-id').value || '0', 10);
+  if (!uid) { alert('User ID를 입력하세요.'); return; }
+  try {
+    const br = await fetch(`/admin/api/credits/users/${uid}/buckets`);
+    const bd = await br.json();
+    if (bd.success) {
+      const list = bd.buckets.map(b => `[#${b.id}] ${b.source} / 총 ${b.amount_total} 사용 ${b.amount_used} 잔여 ${b.remaining} / 만료 ${b.expires_at} / ${b.status}`).map(t => `<div class=\"py-2 border-b\">${t}</div>`).join('');
+      document.getElementById('buckets').innerHTML = list || '버킷 없음';
+    }
+  } catch (e) { document.getElementById('buckets').textContent = '조회 실패'; }
+  try {
+    const tr = await fetch(`/admin/api/credits/users/${uid}/transactions?limit=50`);
+    const td = await tr.json();
+    if (td.success) {
+      const list = td.transactions.map(t => `[#${t.id}] ${t.amount} (${t.reason}) - ${t.created_at}`).map(t => `<div class=\"py-2 border-b\">${t}</div>`).join('');
+      document.getElementById('txs').innerHTML = list || '내역 없음';
+    }
+  } catch (e) { document.getElementById('txs').textContent = '조회 실패'; }
+}
+
+async function expireOverdue() {
+  if (!confirm('만료일이 지난 active 버킷을 모두 만료 처리합니다. 진행할까요?')) return;
+  try {
+    const res = await fetch('/admin/api/credits/expire-overdue', { method: 'POST' });
+    const data = await res.json();
+    if (data.success) {
+      alert(`만료 처리 완료: ${data.expired_count}건`);
+      loadMetrics();
+    } else {
+      alert(data.message || '처리 실패');
+    }
+  } catch (e) {
+    alert('오류가 발생했습니다.');
+  }
+}
+
+document.addEventListener('DOMContentLoaded', loadMetrics);
 </script>
 {% endblock %}
 
