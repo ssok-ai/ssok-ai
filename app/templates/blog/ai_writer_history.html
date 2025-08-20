@@ -25,6 +25,11 @@
         color: white;
     }
     
+    .status-deleted {
+        background: linear-gradient(135deg, #9ca3af 0%, #6b7280 100%);
+        color: white;
+    }
+    
     /* 블로그 콘텐츠 뷰어 가독성 스타일 */
     .blog-content-viewer {
         line-height: 2;
@@ -330,7 +335,7 @@
                 </div>
                 
                 <!-- 페이지네이션 -->
-                <div id="contentsPagination" class="mt-8">
+                <div id="contentsPagination" class="mt-8 mb-10">
                     <!-- JavaScript로 동적 생성 -->
                 </div>
             </div>
@@ -764,6 +769,8 @@ class AIWriterHistory {
                             </button>
                         ` : content.status === 'failed' ? `
                             <span class="text-red-500 text-sm">생성 실패</span>
+                        ` : content.status === 'deleted' ? `
+                            <span class="text-gray-500 text-sm">삭제됨</span>
                         ` : `
                             <span class="text-gray-500 text-sm flex items-center gap-1">
                                 <i class="fas fa-spinner fa-spin"></i>처리중...
@@ -1316,7 +1323,8 @@ class AIWriterHistory {
             'pending': '대기중',
             'generating': '생성중',
             'completed': '완료',
-            'failed': '실패'
+            'failed': '실패',
+            'deleted': '삭제됨'
         };
         return statusMap[status] || status;
     }

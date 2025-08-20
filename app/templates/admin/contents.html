@@ -36,6 +36,7 @@
                     <option value="generating">생성중</option>
                     <option value="completed">완료</option>
                     <option value="failed">실패</option>
+                    <option value="deleted">삭제됨</option>
                 </select>
             </div>
             <div>
@@ -120,6 +121,7 @@
                             {% if content.status == 'completed' %}완료
                             {% elif content.status == 'failed' %}실패
                             {% elif content.status == 'generating' %}생성중
+                            {% elif content.status == 'deleted' %}삭제됨
                             {% else %}대기중{% endif %}
                         </span>
                     </td>
@@ -257,7 +259,8 @@ document.getElementById('applyFilterBtn').addEventListener('click', function() {
                 '완료': 'completed',
                 '실패': 'failed',
                 '생성중': 'generating',
-                '대기중': 'pending'
+                '대기중': 'pending',
+                '삭제됨': 'deleted'
             };
             if (statusMapping[statusText] !== statusFilter) {
                 show = false;

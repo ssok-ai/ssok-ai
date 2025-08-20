@@ -106,6 +106,7 @@
                                     {% elif content.status == 'generating' %}생성중
                                     {% elif content.status == 'completed' %}완료
                                     {% elif content.status == 'failed' %}실패
+                                    {% elif content.status == 'deleted' %}삭제됨
                                     {% else %}{{ content.status }}
                                     {% endif %}
                                 </span>

@@ -278,7 +278,8 @@ class AIGeneratedContent(db.Model):
     images = db.Column(db.JSON)        # 생성된 이미지 URL들
     
     # 상태 관리
-    status = db.Column(db.String(50), default='pending', nullable=False, index=True)  # pending, generating, completed, failed
+    # pending, generating, completed, failed, deleted(소프트 삭제)
+    status = db.Column(db.String(50), default='pending', nullable=False, index=True)
     error_message = db.Column(db.Text)
     generation_time = db.Column(db.Float)  # 생성에 걸린 시간(초)
     

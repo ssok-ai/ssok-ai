@@ -457,3 +457,19 @@ flask deploy
     - `pricingData.textOnly`: `{ trial, msrp, price, perUnit }`
     - `pricingData.premium`: `{ trial, msrp, price, perUnit }`
   - 초기 진입 시 가격/할인/버튼 상태가 즉시 반영되도록 `updateTextOnlyPricing()`, `updatePremiumPricing()`를 페이지 로드 시 실행
+
+## 🧹 AI 생성 콘텐츠 만료/정리
+
+- 30일 경과한 AI 생성 콘텐츠는 DB에서 실제 삭제하지 않고 `status='deleted'`로 소프트 삭제 처리합니다.
+- 소프트 삭제 시, 해당 콘텐츠의 `images` 컬럼에 저장된 모든 정적 파일(`/static/generated_images/...`)은 로컬 디스크에서 실제로 삭제됩니다.
+- 구현 위치
+  - 모델: `app/models.py`의 `AIGeneratedContent.status`에 `deleted` 상태 추가
+  - 정리 유틸: `app/utils/content_cleanup.py`
+    - `cleanup_expired_ai_contents(days=30)` 만료/파일삭제 실행
+    - `start_ai_content_cleanup_scheduler(app, interval_seconds=3600, days=30)` 백그라운드 스케줄러
+  - 앱 초기화: `app/__init__.py`에서 스케줄러 자동 시작(1시간 주기)
+- 사용자 UI
+  - 히스토리 화면(`templates/blog/ai_writer_history.html`) 상태 배지에 `삭제됨` 추가 및 스타일 정의
+- 참고
+  - DB 레코드는 유지되며, 상태값으로만 삭제됨을 표시합니다.
+  - 파일 경로는 `/static/...` → `app/static/...`로 변환해 안전 삭제합니다.
