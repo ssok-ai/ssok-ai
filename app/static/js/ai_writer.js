@@ -1569,7 +1569,7 @@ class AIWriter {
             gifBtn.type = 'button';
             gifBtn.className = 'bg-gradient-to-r from-orange-500 to-red-500 text-white px-2 py-1 rounded-lg shadow-lg hover:from-orange-600 hover:to-red-600 transform hover:scale-105 transition-all duration-200 backdrop-blur-sm border border-white/20';
             gifBtn.innerHTML = '<i class="fas fa-film mr-1"></i>GIF';
-            gifBtn.title = 'GIF 생성 (0.5 크레딧 소모)';
+            gifBtn.title = 'GIF 생성 (2 크레딧 소모)';
             gifBtn.dataset.src = img.getAttribute('src') || '';
             gifBtn.style.fontSize = '11px';
             gifBtn.style.fontWeight = '600';
@@ -1589,7 +1589,7 @@ class AIWriter {
                 }
 
                 // 크레딧 소모 확인
-                if (!confirm('GIF 생성에 0.5 크레딧이 소모됩니다. 계속하시겠습니까?')) {
+                if (!confirm('GIF 생성에 2 크레딧이 소모됩니다. 계속하시겠습니까?')) {
                     return;
                 }
 
@@ -1604,7 +1604,7 @@ class AIWriter {
                     });
                     const result = await res.json();
                     if (result.success) {
-                        const message = `GIF가 생성되어 이미지 목록에 추가되었습니다. (0.5 크레딧 사용, 잔여: ${result.remaining_credits})`;
+                        const message = `GIF가 생성되어 이미지 목록에 추가되었습니다. (2 크레딧 사용, 잔여: ${result.remaining_credits})`;
                         this.showAlert(message, 'success');
                         // 생성된 GIF를 해당 이미지 아래에 동적으로 삽입
                         this._insertGifBelowImage(img, result.gif_url);

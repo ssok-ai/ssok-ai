@@ -489,13 +489,13 @@ def gif_from_image(content_id):
         aspect_ratio = (data.get('aspect_ratio') or '').strip() or None
         person_generation = (data.get('person_generation') or '').strip() or None
 
-        # 크레딧 확인 (0.5 크레딧 필요)
+        # 크레딧 확인 (2 크레딧 필요)
         user = User.query.get(current_user.id)
-        if not user or get_available_credits(user.id) < 0.5:
+        if not user or get_available_credits(user.id) < 2.0:
             return jsonify({
                 'success': False,
-                'error': 'GIF 생성에는 0.5 크레딧이 필요합니다. 크레딧을 충전하세요.',
-                'required_credits': 0.5,
+                'error': 'GIF 생성에는 2 크레딧이 필요합니다. 크레딧을 충전하세요.',
+                'required_credits': 2.0,
                 'current_credits': get_available_credits(user.id) if user else 0
             }), 400
 
@@ -553,10 +553,10 @@ def gif_from_image(content_id):
                 else:
                     print(f"[gif-from-image][{request_id}] GIF already exists in images, skipping")
 
-                # 사용자 크레딧 차감 (0.5) - 버킷 FIFO (동일 트랜잭션)
+                # 사용자 크레딧 차감 (2.0) - 버킷 FIFO (동일 트랜잭션)
                 new_balance = deduct_credits(
                     user_id=current_user.id,
-                    amount=0.5,
+                    amount=2.0,
                     reason='usage',
                     details={'feature': 'gif_generation', 'content_id': locked_content.id, 'image_url': image_url, 'request_id': request_id}
                 )
@@ -569,7 +569,7 @@ def gif_from_image(content_id):
                 
                 db.session.commit()
                 print(f"[gif-from-image][{request_id}] SUCCESS - DB committed, final images count: {len(locked_content.images)}")
-                print(f"[gif-from-image][{request_id}] Credit deducted: 0.5, user remaining credits: {new_balance}")
+                print(f"[gif-from-image][{request_id}] Credit deducted: 2.0, user remaining credits: {new_balance}")
                 
                 content = locked_content  # 응답용 최신 객체
                 remaining_credits = new_balance
@@ -593,7 +593,7 @@ def gif_from_image(content_id):
             'success': True,
             'gif_url': gif_web_path,
             'content': content.to_dict(),
-            'credits_used': 0.5,
+            'credits_used': 2.0,
             'remaining_credits': remaining_credits
         })
     except Exception as e:

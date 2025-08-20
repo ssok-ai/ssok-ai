@@ -468,8 +468,35 @@
                     <a href="{{ url_for('auth.login') }}" class="block px-3 py-2 text-base font-medium text-neutral-700 hover:text-brand-primary hover:bg-neutral-100 rounded-lg transition-colors">로그인</a>
                     <a href="{{ url_for('auth.register') }}" class="block px-3 py-2 text-base font-medium text-white rounded-lg transition-all duration-200" style="background-color: #ff5106;" onmouseover="this.style.backgroundColor='#e04503'" onmouseout="this.style.backgroundColor='#ff5106'">회원가입</a>
                 {% else %}
-                    <div class="px-3 py-2 text-sm font-medium text-yellow-800 bg-yellow-100 rounded-lg">
-                        보유 크래딧: <strong id="mobileNavCredits">{{ current_user.credits or 0 }}</strong>
+                    <hr class="my-2 border-neutral-200">
+                    <!-- User Info Section -->
+                    <div class="px-3 py-2 flex items-center gap-3 bg-neutral-100 rounded-lg">
+                        <div class="w-8 h-8 gradient-primary rounded-full flex items-center justify-center">
+                            <span class="text-white text-xs font-bold">{{ current_user.username[0].upper() }}</span>
+                        </div>
+                        <div class="flex-1">
+                            <div class="text-sm font-medium text-neutral-900">{{ current_user.username }}</div>
+                            <div class="text-xs text-yellow-800 bg-yellow-100 px-2 py-1 rounded-full inline-block">
+                                <strong id="mobileNavCredits">{{ current_user.credits or 0 }}</strong> 크래딧
+                            </div>
+                        </div>
+                    </div>
+                    <!-- User Menu Items -->
+                    <div class="mt-2 space-y-1">
+                        <a href="{{ url_for('auth.profile') }}" class="block px-3 py-2 text-base font-medium text-neutral-700 hover:text-brand-primary hover:bg-neutral-100 rounded-lg transition-colors">
+                            <i class="fas fa-user mr-2"></i>프로필
+                        </a>
+                        <a href="{{ url_for('ai_writer.history') }}" class="block px-3 py-2 text-base font-medium text-neutral-700 hover:text-brand-primary hover:bg-neutral-100 rounded-lg transition-colors">
+                            <i class="fas fa-history mr-2"></i>히스토리
+                        </a>
+                        {% if current_user.is_admin %}
+                            <a href="{{ url_for('admin.index') }}" class="block px-3 py-2 text-base font-medium text-neutral-700 hover:text-brand-primary hover:bg-neutral-100 rounded-lg transition-colors">
+                                <i class="fas fa-cog mr-2"></i>관리자
+                            </a>
+                        {% endif %}
+                        <a href="{{ url_for('auth.logout') }}" class="block px-3 py-2 text-base font-medium text-red-600 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors">
+                            <i class="fas fa-sign-out-alt mr-2"></i>로그아웃
+                        </a>
                     </div>
                 {% endif %}
             </div>

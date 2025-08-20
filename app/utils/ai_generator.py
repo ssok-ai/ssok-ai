@@ -820,6 +820,7 @@ class AIContentGenerator:
                                 model="gpt-image-1",
                                 image=("image.webp", img_bytes, "image/webp"),  # (파일명, 파일객체, MIME타입)
                                 prompt=str(prompt_text),
+                                size="1536x1024",  # 16:9 비율에 가장 적합한 가로형 크기
                                 output_format="webp",  # webp 포맷으로 출력
                                 quality="high",  # 최고 품질 설정
                                 output_compression=90,  # 압축률 최소화 (최고 품질)
