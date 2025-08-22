@@ -69,6 +69,14 @@ def create_app(config_name='default'):
     # AI 생성기에 앱 인스턴스 설정
     from app.utils.ai_generator import set_app_instance
     set_app_instance(app)
+
+    # AI 콘텐츠 정리 스케줄러 시작 (30일 만료, 1시간 간격)
+    try:
+        from app.utils.content_cleanup import start_ai_content_cleanup_scheduler
+        start_ai_content_cleanup_scheduler(app, interval_seconds=3600, days=30)
+    except Exception as _cleanup_err:
+        # 스케줄러 오류는 기동을 막지 않음
+        print(f"⚠️ 콘텐츠 정리 스케줄러 시작 실패(무시됨): {_cleanup_err}")
     
     # 마크다운 필터 등록
     from app.utils.markdown_helper import render_markdown, safe_markdown
