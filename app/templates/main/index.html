@@ -479,22 +479,18 @@
         <!-- Top preview thumbnails (모바일 최적화) -->
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6 mt-8 sm:mt-10">
             <div class="rounded-lg sm:rounded-xl overflow-hidden shadow-md border border-gray-200 bg-white">
-                <video class="w-full h-auto object-cover" 
-                       autoplay 
+                <video id="video1" class="w-full h-auto object-cover cursor-pointer" 
                        muted 
                        loop 
-                       playsinline 
-                       style="pointer-events: none;">
+                       playsinline>
                     <source src="{{ url_for('static', filename='images/유튜브에서 GIF로 추출.mp4') }}" type="video/mp4">
                 </video>
             </div>
             <div class="rounded-lg sm:rounded-xl overflow-hidden shadow-md border border-gray-200 bg-white">
-                <video class="w-full h-auto object-cover" 
-                       autoplay 
+                <video id="video2" class="w-full h-auto object-cover cursor-pointer" 
                        muted 
                        loop 
-                       playsinline 
-                       style="pointer-events: none;">
+                       playsinline>
                     <source src="{{ url_for('static', filename='images/이미지 gif로 만들 수 있는 동영상.mp4') }}" type="video/mp4">
                 </video>
             </div>
@@ -856,5 +852,50 @@
     document.querySelectorAll('.text-3xl.font-bold.text-yellow-300').forEach(stat => {
         statsObserver.observe(stat);
     });
+    
+    // 비디오 클릭 시 재생 기능
+    function setupVideoPlayback() {
+        const videos = document.querySelectorAll('#video1, #video2');
+        
+        videos.forEach(video => {
+            // 비디오 클릭 이벤트
+            video.addEventListener('click', function() {
+                if (video.paused) {
+                    video.play();
+                }
+                // 재생 중이면 멈출 수 없도록 처리하지 않음
+            });
+            
+            // 우클릭 방지 (컨텍스트 메뉴 방지)
+            video.addEventListener('contextmenu', function(e) {
+                e.preventDefault();
+            });
+            
+            // 키보드 이벤트 방지 (스페이스바 등으로 일시정지 방지)
+            video.addEventListener('keydown', function(e) {
+                if (e.code === 'Space' || e.code === 'Enter') {
+                    e.preventDefault();
+                }
+            });
+            
+            // 더블클릭 시에도 일시정지되지 않도록 방지
+            video.addEventListener('dblclick', function(e) {
+                e.preventDefault();
+                if (video.paused) {
+                    video.play();
+                }
+            });
+            
+            // 일시정지 이벤트 방지 (재생 중에는 멈출 수 없도록)
+            video.addEventListener('pause', function() {
+                if (!video.ended) {
+                    video.play();
+                }
+            });
+        });
+    }
+    
+    // DOM 로드 완료 후 비디오 설정
+    document.addEventListener('DOMContentLoaded', setupVideoPlayback);
 </script>
 {% endblock %} 
