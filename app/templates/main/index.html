@@ -480,12 +480,13 @@
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6 mt-8 sm:mt-10">
             <div class="rounded-lg sm:rounded-xl overflow-hidden shadow-md border border-gray-200 bg-white relative">
                 <video id="video1" class="w-full h-auto object-cover cursor-pointer" 
+                       autoplay
                        muted 
                        loop 
                        playsinline>
                     <source src="{{ url_for('static', filename='images/유튜브에서 GIF로 추출.mp4') }}" type="video/mp4">
                 </video>
-                <div id="playOverlay1" class="absolute inset-0 flex items-center justify-center bg-black bg-opacity-50 cursor-pointer transition-opacity duration-300">
+                <div id="playOverlay1" class="absolute inset-0 flex items-center justify-center bg-black bg-opacity-50 cursor-pointer transition-opacity duration-300 opacity-0 pointer-events-none">
                     <div class="text-white text-center">
                         <i class="fas fa-play-circle text-4xl sm:text-5xl mb-2 animate-pulse"></i>
                         <p class="text-sm sm:text-base font-semibold">클릭하여 재생</p>
@@ -494,12 +495,13 @@
             </div>
             <div class="rounded-lg sm:rounded-xl overflow-hidden shadow-md border border-gray-200 bg-white relative">
                 <video id="video2" class="w-full h-auto object-cover cursor-pointer" 
+                       autoplay
                        muted 
                        loop 
                        playsinline>
                     <source src="{{ url_for('static', filename='images/이미지 gif로 만들 수 있는 동영상.mp4') }}" type="video/mp4">
                 </video>
-                <div id="playOverlay2" class="absolute inset-0 flex items-center justify-center bg-black bg-opacity-50 cursor-pointer transition-opacity duration-300">
+                <div id="playOverlay2" class="absolute inset-0 flex items-center justify-center bg-black bg-opacity-50 cursor-pointer transition-opacity duration-300 opacity-0 pointer-events-none">
                     <div class="text-white text-center">
                         <i class="fas fa-play-circle text-4xl sm:text-5xl mb-2 animate-pulse"></i>
                         <p class="text-sm sm:text-base font-semibold">클릭하여 재생</p>
@@ -887,8 +889,22 @@
                         overlay.style.pointerEvents = 'none';
                     }).catch(err => {
                         console.log('비디오 재생 실패:', err);
+                        // 재생 실패 시 오버레이 표시
+                        showOverlay();
                     });
                 }
+            }
+            
+            // 오버레이 표시 함수
+            function showOverlay() {
+                overlay.style.opacity = '1';
+                overlay.style.pointerEvents = 'auto';
+            }
+            
+            // 오버레이 숨김 함수
+            function hideOverlay() {
+                overlay.style.opacity = '0';
+                overlay.style.pointerEvents = 'none';
             }
             
             video.addEventListener('click', startVideo);
@@ -921,11 +937,29 @@
                 }
             });
             
-            // 비디오가 로드되었을 때 오버레이 표시
+            // 비디오 재생 상태 감지
+            video.addEventListener('play', function() {
+                hideOverlay();
+            });
+            
+            // 비디오 로드 후 자동재생 시도
             video.addEventListener('loadeddata', function() {
-                if (video.paused) {
-                    overlay.style.opacity = '1';
-                    overlay.style.pointerEvents = 'auto';
+                // 약간의 딜레이 후 자동재생 상태 확인
+                setTimeout(() => {
+                    if (video.paused) {
+                        // 자동재생이 실패한 경우 오버레이 표시
+                        showOverlay();
+                    } else {
+                        // 자동재생이 성공한 경우 오버레이 숨김
+                        hideOverlay();
+                    }
+                }, 500);
+            });
+            
+            // 자동재생 정책으로 인한 재생 실패 감지
+            video.addEventListener('suspend', function() {
+                if (video.paused && video.currentTime === 0) {
+                    showOverlay();
                 }
             });
         });
