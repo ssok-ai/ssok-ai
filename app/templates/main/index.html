@@ -478,17 +478,25 @@
 
         <!-- Top preview thumbnails (모바일 최적화) -->
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6 mt-8 sm:mt-10">
-            <div class="rounded-lg sm:rounded-xl overflow-hidden shadow-md border border-gray-200 bg-gray-50 flex items-center justify-center h-48 sm:h-56 lg:h-64">
-                <div class="text-center">
-                    <i class="fas fa-cog fa-spin text-3xl sm:text-4xl text-gray-400 mb-3 sm:mb-4"></i>
-                    <p class="text-gray-500 font-medium text-sm sm:text-base">준비중입니다</p>
-                </div>
+            <div class="rounded-lg sm:rounded-xl overflow-hidden shadow-md border border-gray-200 bg-white">
+                <video class="w-full h-auto object-cover" 
+                       autoplay 
+                       muted 
+                       loop 
+                       playsinline 
+                       style="pointer-events: none;">
+                    <source src="{{ url_for('static', filename='images/유튜브에서 GIF로 추출.mp4') }}" type="video/mp4">
+                </video>
             </div>
-            <div class="rounded-lg sm:rounded-xl overflow-hidden shadow-md border border-gray-200 bg-gray-50 flex items-center justify-center h-48 sm:h-56 lg:h-64">
-                <div class="text-center">
-                    <i class="fas fa-cog fa-spin text-3xl sm:text-4xl text-gray-400 mb-3 sm:mb-4"></i>
-                    <p class="text-gray-500 font-medium text-sm sm:text-base">준비중입니다</p>
-                </div>
+            <div class="rounded-lg sm:rounded-xl overflow-hidden shadow-md border border-gray-200 bg-white">
+                <video class="w-full h-auto object-cover" 
+                       autoplay 
+                       muted 
+                       loop 
+                       playsinline 
+                       style="pointer-events: none;">
+                    <source src="{{ url_for('static', filename='images/이미지 gif로 만들 수 있는 동영상.mp4') }}" type="video/mp4">
+                </video>
             </div>
         </div>
 
