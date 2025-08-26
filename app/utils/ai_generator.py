@@ -740,6 +740,23 @@ class AIContentGenerator:
                 # 기본 이미지 프롬프트 생성 (이 안에서 합성 여부 TRUE/FALSE를 결정하여 request_data에 저장)
                 image_prompts_list = self._generate_default_image_prompts(selected_title or (request_data.get('topic', '') or ''), request_data)
 
+            # 디버그: 생성된 이미지 프롬프트 전체 출력
+            try:
+                print(f"🧪 생성될 이미지 프롬프트 {len(image_prompts_list)}개:")
+                for _i, _pp in enumerate(image_prompts_list, 1):
+                    try:
+                        _s = str(_pp).replace('\n', ' ').strip()
+                    except Exception:
+                        _s = str(_pp)
+                    # 가독성을 위해 길이 제한
+                    if len(_s) > 500:
+                        _s_preview = _s[:500] + ' …'
+                    else:
+                        _s_preview = _s
+                    print(f"  [{_i}] {_s_preview}")
+            except Exception as _pe:
+                print(f"프롬프트 디버그 출력 실패: {_pe}")
+
             # 원장님 사진 업로드 경로 (프롬프트별 합성 여부는 각 프롬프트에서 개별 판정)
             director_photo_path = (request_data or {}).get('director_photo_path') or ''
             
@@ -792,8 +809,7 @@ class AIContentGenerator:
 
                     # 합성 여부에 따른 분기(프롬프트별)
                     if use_composite_for_prompt and director_photo_path:
-                        print(f"이미지 {idx+1}/{max_images}: OpenAI GPT-Image-1 API 사용 (원장님 사진 포함)")
-                        
+                        print(f"이미지 {idx+1}/{max_images}: Gemini 이미지 합성 API 사용 (원장님 사진 포함)")
                         try:
                             # 사용자 업로드 이미지를 로컬 파일로 로드
                             local_path = director_photo_path
@@ -808,44 +824,60 @@ class AIContentGenerator:
                                 local_path = alt if os.path.exists(alt) else local_path
                                 print(f"📁 대체 경로 시도: {local_path} (exists={os.path.exists(local_path)})")
 
-                            from PIL import Image as _PILImage
-                            loaded_user_image = _PILImage.open(local_path)
-                            
-                            # OpenAI images.edit API 호출 (webp 포맷, 최고 품질 설정)
-                            img_bytes = BytesIO()
-                            loaded_user_image.save(img_bytes, format='WEBP')
-                            img_bytes.seek(0)
-                            
-                            response = self.openai_client.images.edit(
-                                model="gpt-image-1",
-                                image=("image.webp", img_bytes, "image/webp"),  # (파일명, 파일객체, MIME타입)
-                                prompt=str(prompt_text),
-                                size="1536x1024",  # 16:9 비율에 가장 적합한 가로형 크기
-                                output_format="webp",  # webp 포맷으로 출력
-                                quality="high",  # 최고 품질 설정
-                                output_compression=90,  # 압축률 최소화 (최고 품질)
-                                input_fidelity="high"  # 입력 이미지 특징 최대 보존
+                            import mimetypes as _mimetypes
+                            import io as _io
+                            with open(local_path, 'rb') as _f:
+                                _image_bytes = _f.read()
+                            _mime_type = _mimetypes.guess_type(local_path)[0] or 'image/jpeg'
+
+                            # Gemini generate_content (논-스트림) 구성 (이미지+텍스트 → 이미지 응답)
+                            from google.genai import types as _types
+                            _blob = _types.Blob(mime_type=_mime_type, data=_image_bytes)
+                            _contents = [
+                                _types.Content(
+                                    role="user",
+                                    parts=[
+                                        _types.Part(inline_data=_blob),
+                                        _types.Part.from_text(text=str(prompt_text)),
+                                    ],
+                                )
+                            ]
+                            _config = _types.GenerateContentConfig(
+                                temperature=0,
+                                top_p=0,
+                                response_modalities=["TEXT", "IMAGE"],
                             )
-                            
-                            # OpenAI 응답 처리
+
+                            # 재시도 래퍼 사용
+                            image_generation_response = call_gemini_with_retry(
+                                self.gemini_client,
+                                model="gemini-2.5-flash-image-preview",
+                                contents=_contents,
+                                config=_config,
+                            )
+
+                            # 응답에서 이미지 파트 추출
                             img_part_data = None
-                            if response.data and len(response.data) > 0:
-                                image_data = response.data[0]
-                                if hasattr(image_data, 'b64_json') and image_data.b64_json:
-                                    # base64 이미지 데이터 디코딩
-                                    import base64
-                                    img_part_data = base64.b64decode(image_data.b64_json)
-                                    print(f"OpenAI 이미지 변환 성공: {len(img_part_data)} bytes")
-                                elif hasattr(image_data, 'url'):
-                                    # URL에서 이미지 다운로드
-                                    import requests
-                                    img_response = requests.get(image_data.url)
-                                    if img_response.status_code == 200:
-                                        img_part_data = img_response.content
-                                        print(f"OpenAI 이미지 다운로드 성공: {len(img_part_data)} bytes")
-                                        
+                            try:
+                                if (
+                                    getattr(image_generation_response, 'candidates', None) and
+                                    image_generation_response.candidates[0].content and
+                                    image_generation_response.candidates[0].content.parts
+                                ):
+                                    for _part in image_generation_response.candidates[0].content.parts:
+                                        _inline = getattr(_part, 'inline_data', None)
+                                        if (
+                                            _inline is not None and
+                                            hasattr(_inline, 'mime_type') and isinstance(_inline.mime_type, str) and _inline.mime_type.startswith('image/') and
+                                            hasattr(_inline, 'data')
+                                        ):
+                                            img_part_data = _inline.data
+                                            break
+                            except Exception as _parse_e:
+                                print(f"Gemini 응답 파싱 실패: {_parse_e}")
+
                         except Exception as e:
-                            print(f"OpenAI 이미지 생성 실패: {e}")
+                            print(f"Gemini 이미지 생성 실패: {e}")
                             img_part_data = None
 
                         if img_part_data:
@@ -975,6 +1007,8 @@ Based on the following image placeholders found in the blog content, generate de
 원장님은 여자인지 남자인지 모르니까 성별에대한건 명시하지마세요.
 이미지에는 글자가 절대 들어가면 안됩니다.
 만약 원장님 사진이 들어가야 한다면, 한국인인것을 명시해주세요.
+gif 파일은 절대 생성하지 마세요.
+약력도 넣지 마세요.
 
 **CRITICAL REQUIREMENTS:**
 - Images must NOT contain any text, letters, words, or written content whatsoever

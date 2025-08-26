@@ -366,6 +366,17 @@ alzal_blog/
   - 이미지 생성 시 `director_photo_path`가 있으면, AI 판정으로 합성 필요 여부(TRUE/FALSE)를 구해 TRUE일 경우 합성 모델 경로 사용
   - 합성 응답 이미지 바이트 저장 유틸 `_save_image_to_file_bytes` 추가
 
+🛠 변경(2025-08): 원장님 사진 합성 시 OpenAI 제거 → Gemini 스트림 사용
+
+- 기존: 원장님 사진이 포함될 때 OpenAI `gpt-image-1`의 `images.edit` API를 호출해 합성
+- 변경: OpenAI 호출 제거. Google Gemini `gemini-2.5-flash-image-preview` 모델의 `generate_content_stream`을 사용해 이미지(InlineData) + 텍스트 프롬프트 조합으로 합성 이미지 생성
+- 구현 위치: `app/utils/ai_generator.py`의 `_generate_images()` 내부 분기(원장님 사진 합성 경로)
+  - `types.Part.InlineData(mime_type, data)`로 업로드 이미지를 `Content.parts`에 포함
+  - `GenerateContentConfig(response_modalities=["IMAGE","TEXT"], temperature=0, top_p=0)`로 스트림 수신
+  - 스트림 청크의 `inline_data`에서 바이트 추출 후 기존 저장 유틸로 JPEG 저장
+- 요구사항: 환경변수 `GEMINI_API_KEY` 설정(문서 내 기존 안내 참조), `requirements.txt`에 `google-genai>=0.6.0` 포함됨
+- 영향: 사용자는 동일 UI로 사용. 백엔드에서 OpenAI 의존 없이 Gemini만으로 합성 처리됨. 합성 실패 시 기존과 동일하게 Imagen(베이스 생성)로 폴백
+
 주의: 템플릿 저장 시 사진 경로도 함께 복원됩니다. 서버는 정적 디렉토리에 업로드 이미지를 보관합니다.
 
 ## 🆕 업데이트: 이미지 → Veo3 영상 → GIF 생성(히스토리 UI)
