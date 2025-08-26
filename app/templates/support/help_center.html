@@ -19,8 +19,8 @@
             {% for a in articles %}
                 <a href="{{ url_for('support.help_article', slug=a.slug) }}" class="group block card-base p-6 hover:shadow-2xl transition-all">
                     <div class="flex items-start gap-3">
-                        <div class="w-10 h-10 rounded-xl gradient-primary flex items-center justify-center text-white shadow-md">
-                            <i class="fas fa-book-open"></i>
+                        <div class="w-10 h-10 rounded-xl gradient-primary flex items-center justify-center text-white shadow-md flex-shrink-0">
+                            <i class="fas fa-book-open text-sm"></i>
                         </div>
                         <div class="min-w-0">
                             <h2 class="text-lg font-semibold group-hover:text-brand-primary transition-colors truncate">{{ a.title }}</h2>
