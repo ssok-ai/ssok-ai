@@ -782,9 +782,7 @@ def _allowed_image(filename: str) -> bool:
 @login_required
 def upload_director_photo():
     try:
-        # 구독자 전용 기능 가드
-        if not Subscription.query.filter_by(user_id=current_user.id, status='active').first():
-            return jsonify({'success': False, 'error': '구독자 전용 기능입니다. 요금제를 업그레이드하세요.'}), 403
+        # 무료 사용자도 업로드 가능 (구독 가드 제거)
 
         if 'file' not in request.files:
             return jsonify({'success': False, 'error': '파일이 없습니다.'}), 400

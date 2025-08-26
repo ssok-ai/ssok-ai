@@ -944,7 +944,7 @@
                             <i class="fas fa-chevron-down ml-2 transition-transform step-chevron" id="chevron-5"></i>
                         </div>
                         <div class="step-content hidden" id="step-content-5">
-                            {% if has_active_subscription %}
+                            {# 무료 사용자도 업로드 가능: 구독 조건 제거 #}
                             <div class="p-4 sm:p-6 space-y-4">
                                 <p class="text-sm text-gray-600">원장님 얼굴이 포함된 이미지를 사용할 수 있습니다. 사진을 업로드하면, AI가 해당 사진을 자연스럽게 합성해야 하는지 여부를 자동으로 판단하고 필요 시 합성 모델을 사용합니다.</p>
                                 <div>
@@ -962,16 +962,6 @@
                                     <p class="text-xs text-gray-500 mt-2">허용: JPG, JPEG, PNG, WEBP (최대 10MB 권장)</p>
                                 </div>
                             </div>
-                            {% else %}
-                            <div class="p-4 sm:p-6">
-                                <div class="rounded-lg border border-gray-200 bg-gray-50 p-4 text-center">
-                                    <p class="text-sm text-gray-600 mb-2"><i class="fas fa-lock text-gray-400 mr-1"></i> 구독자 전용 기능입니다.</p>
-                                    <a href="/pricing" class="inline-flex items-center px-4 py-2 bg-gradient-to-r from-orange-500 to-red-500 text-white rounded-lg shadow hover:from-orange-600 hover:to-red-600">
-                                        <i class="fas fa-crown mr-2"></i>요금제 보러가기
-                                    </a>
-                                </div>
-                            </div>
-                            {% endif %}
                         </div>
                     </div>
                     
@@ -1089,9 +1079,15 @@
 {% endblock %}
 
 {% block scripts %}
+<div id="subscription-flag" data-active="{{ 1 if has_active_subscription else 0 }}" class="hidden"></div>
 <script>
 // 구독 상태를 전역 상수로 노출 (템플릿 내)
-const HAS_ACTIVE_SUBSCRIPTION = {% if has_active_subscription %}true{% else %}false{% endif %};
+const HAS_ACTIVE_SUBSCRIPTION = (function(){
+    try {
+        const el = document.getElementById('subscription-flag');
+        return !!(el && el.dataset && el.dataset.active === '1');
+    } catch (_) { return false; }
+})();
 </script>
 <script src="{{ url_for('static', filename='js/ai_writer.js') }}"></script>
 <script>

@@ -396,12 +396,13 @@ alzal_blog/
 - `requirements.txt`에 이미 `google-genai`, `moviepy`, `imageio-ffmpeg` 포함
 - Windows 환경에서 FFmpeg는 `imageio-ffmpeg` 내장 바이너리 사용 혹은 시스템 PATH 등록 권장
 
-### 🔒 무료 사용자 제한 사항
+### 🔓 무료/유료 이용 정책
 
-- 원장님 이미지 업로드(5단계)와 이미지 → GIF 생성 기능은 유료 구독자 전용입니다.
-  - 업로드 API: `POST /blog/ai-writer/api/upload-director-photo` (구독자만 사용 가능)
-  - GIF 생성 API: `POST /blog/ai-writer/api/content/<content_id>/gif-from-image` (구독자만 사용 가능)
-  - 무료 사용자는 해당 UI가 잠겨 있으며, 시도 시 요금제 업그레이드 안내가 표시됩니다.
+- 원장님 이미지 업로드(5단계)는 무료 사용자도 이용할 수 있습니다.
+  - 업로드 API: `POST /blog/ai-writer/api/upload-director-photo` (로그인 필요, 모든 사용자 허용)
+- 이미지 → GIF 생성 기능은 여전히 유료 구독자 전용입니다.
+  - GIF 생성 API: `POST /blog/ai-writer/api/content/<content_id>/gif-from-image` (구독자만 사용 가능, 2 크레딧 소모)
+  - 무료 사용자가 시도하면 업그레이드 안내가 표시됩니다.
 
 ## 🎨 디자인 특징
 
