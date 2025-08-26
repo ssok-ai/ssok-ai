@@ -220,6 +220,46 @@ def edit_profile():
     
     return render_template('auth/edit_profile.html', user=current_user)
 
+@bp.route('/profile/change-password', methods=['POST'])
+@login_required
+def change_password():
+    """비밀번호 변경"""
+    current_password = request.form.get('current_password', '')
+    new_password = request.form.get('new_password', '')
+    confirm_password = request.form.get('confirm_password', '')
+
+    # 입력값 검증
+    if not current_password or not new_password or not confirm_password:
+        flash('현재 비밀번호와 새 비밀번호를 모두 입력해주세요.', 'error')
+        return redirect(url_for('auth.edit_profile'))
+
+    if not check_password_hash(current_user.password_hash, current_password):
+        flash('현재 비밀번호가 올바르지 않습니다.', 'error')
+        return redirect(url_for('auth.edit_profile'))
+
+    if len(new_password) < 6:
+        flash('새 비밀번호는 최소 6자 이상이어야 합니다.', 'error')
+        return redirect(url_for('auth.edit_profile'))
+
+    if new_password != confirm_password:
+        flash('새 비밀번호와 비밀번호 확인이 일치하지 않습니다.', 'error')
+        return redirect(url_for('auth.edit_profile'))
+
+    # 동일 비밀번호 방지
+    if check_password_hash(current_user.password_hash, new_password):
+        flash('현재 비밀번호와 동일한 비밀번호로 변경할 수 없습니다.', 'error')
+        return redirect(url_for('auth.edit_profile'))
+
+    try:
+        current_user.password_hash = generate_password_hash(new_password)
+        db.session.commit()
+        flash('비밀번호가 변경되었습니다.', 'success')
+    except Exception:
+        db.session.rollback()
+        flash('비밀번호 변경 중 오류가 발생했습니다.', 'error')
+
+    return redirect(url_for('auth.edit_profile'))
+
 @bp.route('/api/check-username')
 def check_username():
     """사용자명 중복 확인 API"""

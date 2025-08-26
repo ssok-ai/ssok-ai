@@ -9,6 +9,7 @@
 - **전문적인 디자인 시스템**: #ff5106 메인 오렌지 브랜드 컬러 기반의 완전히 일관된 색상 팔레트와 타이포그래피를 갖춘 기업급 UI/UX
 - **고급 랜딩페이지**: 시각적 임팩트가 강화된 마케팅 중심 메인 페이지
 - **사용자 인증**: 회원가입, 로그인, 프로필 관리
+  - 비밀번호 변경: `POST /auth/profile/change-password` (프로필 편집 화면에서 변경 가능)
 - **초대 코드 시스템**: "SSOKAI_SUCCESS_JOIN_1205987" 하드코딩된 초대 코드로 즉시 가입 가능
 - **병원 원장 승인 시스템**: 초대 코드 없이 명함 업로드 후 관리자 승인을 통한 가입
 - **블로그 기능**: 게시글 작성, 카테고리, 태그, 댓글 시스템
@@ -116,6 +117,11 @@ DB_PORT=3306
 DB_NAME=alzal_blog
 DB_USER=alzalai
 DB_PASSWORD=Dkfwkf12!
+
+# 도메인/리다이렉트 설정 (운영 권장)
+# 예) BASE_DOMAIN=ssokai.kr, FORCE_WWW_REDIRECT=true → ssokai.kr 로 접속 시 www.ssokai.kr 로 301 이동
+BASE_DOMAIN=ssokai.kr
+FORCE_WWW_REDIRECT=true
 
 # 로컬 MySQL 사용 시 (주석 해제 후 사용)
 # DB_HOST=localhost

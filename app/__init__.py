@@ -1,4 +1,4 @@
-from flask import Flask
+from flask import Flask, request, redirect
 from flask_sqlalchemy import SQLAlchemy
 from flask_migrate import Migrate
 from flask_login import LoginManager
@@ -83,6 +83,37 @@ def create_app(config_name='default'):
     app.jinja_env.filters['markdown'] = safe_markdown
     app.jinja_env.filters['render_markdown'] = render_markdown
     
+    # www 강제 리다이렉트 (301) - 운영 환경에서 사용
+    try:
+        base_domain = app.config.get('BASE_DOMAIN')
+        force_www = bool(app.config.get('FORCE_WWW_REDIRECT'))
+
+        if force_www and base_domain:
+            @app.before_request
+            def _force_www_redirect():
+                # 로컬/테스트 환경은 제외
+                host_only = request.host.split(':')[0].lower()
+                if host_only in ('localhost', '127.0.0.1', '0.0.0.0') or app.testing:
+                    return None
+
+                # 이미 www 이거나 다른 서브도메인은 건드리지 않음
+                if host_only == f"www.{base_domain}".lower() or host_only.endswith(f".{base_domain}".lower()):
+                    return None
+
+                # 베이스 도메인으로 접근 시 www로 301 이동
+                if host_only == base_domain.lower():
+                    scheme = request.headers.get('X-Forwarded-Proto', request.scheme)
+                    new_host = f"www.{base_domain}"
+                    path = request.path
+                    qs = ('?' + request.query_string.decode('utf-8')) if request.query_string else ''
+                    new_url = f"{scheme}://{new_host}{path}{qs}"
+                    return redirect(new_url, code=301)
+
+                return None
+    except Exception as _redir_err:
+        # 리다이렉트 로직 문제는 앱 기동을 막지 않음
+        print(f"⚠️ www 리다이렉트 설정 무시됨: {_redir_err}")
+
     # 데이터베이스 연결 시 문자셋 설정을 위한 지연 초기화
     def init_charset_settings():
         """앱 컨텍스트 내에서 문자셋 설정"""

@@ -41,6 +41,11 @@ class Config:
     ANTHROPIC_API_KEY = os.environ.get('ANTHROPIC_API_KEY')
     GEMINI_API_KEY = os.environ.get('GEMINI_API_KEY')
     
+    # 도메인/리다이렉트 설정
+    # 예: BASE_DOMAIN=ssokai.kr, FORCE_WWW_REDIRECT=true
+    BASE_DOMAIN = os.environ.get('BASE_DOMAIN')
+    FORCE_WWW_REDIRECT = str(os.environ.get('FORCE_WWW_REDIRECT', 'false')).lower() in ('1', 'true', 'yes')
+    
     # 포트원 결제 설정
     PORTONE_STORE_ID = os.environ.get('PORTONE_STORE_ID', 'store-4ff4af41-85e3-4559-8eb8-0d08a2c6ceec')
     PORTONE_API_SECRET = os.environ.get('PORTONE_API_SECRET', 'HANRJfja3s99wdqfE57TZ2pPGk20GYyrVX23RPMwKNHtwdjV8w4V8qJGuK4ldraXzpw3ETZHyBXuPU6N')

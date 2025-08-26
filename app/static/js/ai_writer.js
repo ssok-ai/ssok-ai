@@ -227,10 +227,21 @@ class AIWriter {
             blogForm.addEventListener('submit', (e) => this.handleFormSubmit(e));
         }
         
-        // 템플릿 저장 버튼
-        const saveTemplateBtn = document.getElementById('saveTemplateBtn');
-        if (saveTemplateBtn) {
-            saveTemplateBtn.addEventListener('click', () => this.saveSession());
+        // 템플릿 저장 버튼들 (여러 개 지원)
+        const saveTemplateButtons = document.querySelectorAll('.save-template-btn');
+        if (saveTemplateButtons && saveTemplateButtons.length > 0) {
+            saveTemplateButtons.forEach((btn) => {
+                btn.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    this.saveSession();
+                });
+            });
+        } else {
+            // 레거시 단일 버튼 호환
+            const saveTemplateBtn = document.getElementById('saveTemplateBtn');
+            if (saveTemplateBtn) {
+                saveTemplateBtn.addEventListener('click', () => this.saveSession());
+            }
         }
         
         // 세션 불러오기 버튼들
