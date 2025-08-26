@@ -960,6 +960,14 @@ class AIContentGenerator:
                 print(f"  {i}. {placeholder}")
             
             # 플레이스홀더를 기반으로 이미지 프롬프트 생성
+            # 원장님 사진이 없는 경우 얼굴이 보이지 않고 가운에 글자도 없게 하는 강화된 제약
+            no_face_clause_en = ""
+            try:
+                if not ((request_data or {}).get('director_photo_path')):
+                    no_face_clause_en = "\n- If no director photo is provided, NEVER show faces or heads. Frame from neck/shoulders down only\n- Medical uniforms and white coats must be COMPLETELY blank with NO text, logos, badges, or any written content\n- Crop tightly to avoid any facial features or head area\n환하게 미소 짓고 있는 원장님의 프로필 와 같은 내용이 들어가도 절대 얼굴이 보이면 안됩니다."
+            except Exception:
+                pass
+
             prompt_for_image_generation = f"""
 Based on the following image placeholders found in the blog content, generate detailed image prompts for each placeholder.
 
@@ -973,6 +981,7 @@ Based on the following image placeholders found in the blog content, generate de
 - All image prompts must be written in English
 - Focus on visual elements, objects, scenes, and compositions only
 - Avoid any textual overlays, signs, banners, or readable content in the images
+{no_face_clause_en}
 
 **Image Placeholders to convert:**
 {chr(10).join([f"{i+1}. {placeholder}" for i, placeholder in enumerate(placeholders)])}
@@ -998,7 +1007,7 @@ IMPORTANT REQUIREMENTS:
 - Make each prompt specific to its corresponding placeholder description
             """
             
-            model = "gemini-2.5-flash"
+            model = "gemini-2.5-pro"
             contents = [
                 types.Content(
                     role="user",
@@ -1061,8 +1070,9 @@ IMPORTANT REQUIREMENTS:
                 print(f"JSON 파싱 실패: {e}")
                 # Fallback: 플레이스홀더를 기반으로 간단한 프롬프트 생성
                 fallback_prompts = []
+                neckdown_suffix = " (neck-down composition, no faces visible)" if not ((request_data or {}).get('director_photo_path')) else ""
                 for placeholder in placeholders:
-                    simple_prompt = f"Professional medical/healthcare image representing: {placeholder}"
+                    simple_prompt = f"Professional medical/healthcare image representing: {placeholder}{neckdown_suffix}"
                     fallback_prompts.append(simple_prompt)
                 
                 if fallback_prompts:
@@ -1228,7 +1238,15 @@ IMPORTANT REQUIREMENTS:
             
             from google.genai import types
             import json
-            
+
+            # 원장님 사진이 없는 경우, 얼굴이 보이지 않고 가운에 글자도 없게 하는 강화된 제약
+            no_face_clause = ""
+            try:
+                if not ((request_data or {}).get('director_photo_path')):
+                    no_face_clause = "\n- If no director photo is provided, NEVER show faces or heads. Frame from neck/shoulders down only\n- Medical uniforms and white coats must be COMPLETELY blank with NO text, logos, badges, or any written content\n- Crop tightly to avoid any facial features or head area\n 환하게 미소 짓고 있는 원장님의 프로필 와 같은 내용이 들어가도 절대 얼굴이 보이면 안됩니다."
+            except Exception:
+                pass
+
             # 기본 이미지 프롬프트 생성을 위한 프롬프트
             prompt_for_image_generation = f"""
 Based on this blog content about "{request_data.get('topic', '')}", generate 3-5 relevant image prompts.
@@ -1239,6 +1257,7 @@ Based on this blog content about "{request_data.get('topic', '')}", generate 3-5
 - Focus on visual elements, objects, scenes, and compositions only
 - Avoid any textual overlays, signs, banners, or readable content in the images
 - If people appear in the images, they should be Korean/Asian individuals
+{no_face_clause}
 
 **Blog Topic:** {request_data.get('topic', '')}
 **Target Audience:** {request_data.get('target_audience', '')}
@@ -1261,7 +1280,7 @@ IMPORTANT REQUIREMENTS:
 - Each prompt should be specific to the blog topic and content
             """
             
-            model = "gemini-2.5-flash"
+            model = "gemini-2.5-pro"
             contents = [
                 types.Content(
                     role="user",
@@ -1299,20 +1318,22 @@ IMPORTANT REQUIREMENTS:
             
             # Fallback
             topic = request_data.get('topic', 'healthcare')
+            neckdown_suffix = " (neck-down composition, no faces visible, blank white medical coat with no text)" if not ((request_data or {}).get('director_photo_path')) else ""
             return [
-                f"Professional medical consultation scene related to {topic}",
-                f"Modern healthcare facility interior for {topic}",
-                f"Medical equipment and tools used in {topic}"
+                f"Professional medical consultation scene related to {topic}{neckdown_suffix}",
+                f"Modern healthcare facility interior for {topic}{neckdown_suffix}",
+                f"Medical equipment and tools used in {topic}{neckdown_suffix}"
             ]
             
         except Exception as e:
             print(f"기본 이미지 프롬프트 생성 실패: {e}")
             # 최종 Fallback
             topic = request_data.get('topic', 'healthcare')
+            neckdown_suffix = " (neck-down composition, no faces visible, blank white medical coat with no text)" if not ((request_data or {}).get('director_photo_path')) else ""
             return [
-                f"Professional medical consultation scene related to {topic}",
-                f"Modern healthcare facility interior for {topic}",
-                f"Medical equipment and tools used in {topic}"
+                f"Professional medical consultation scene related to {topic}{neckdown_suffix}",
+                f"Modern healthcare facility interior for {topic}{neckdown_suffix}",
+                f"Medical equipment and tools used in {topic}{neckdown_suffix}"
             ]
 
     # -----------------------------

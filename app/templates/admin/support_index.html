@@ -1,0 +1,73 @@
+{% extends 'admin/base.html' %}
+{% block title %}고객지원 - 관리자{% endblock %}
+{% block page_title %}고객지원{% endblock %}
+{% block page_description %}헬프센터 문서와 문의를 관리하세요{% endblock %}
+
+{% block admin_content %}
+<div class="grid grid-cols-1 lg:grid-cols-4 gap-6">
+  <a class="stat-card p-6 hover:shadow transition" href="{{ url_for('admin.support_tickets', status='open') }}">
+    <div class="text-sm text-gray-500">Open</div>
+    <div class="text-2xl font-bold">{{ open_tickets }}</div>
+  </a>
+  <a class="stat-card p-6 hover:shadow transition" href="{{ url_for('admin.support_tickets', status='pending') }}">
+    <div class="text-sm text-gray-500">Pending</div>
+    <div class="text-2xl font-bold">{{ pending_tickets }}</div>
+  </a>
+  <a class="stat-card p-6 hover:shadow transition" href="{{ url_for('admin.support_tickets', status='closed') }}">
+    <div class="text-sm text-gray-500">Closed</div>
+    <div class="text-2xl font-bold">{{ closed_tickets }}</div>
+  </a>
+  <a class="stat-card p-6 hover:shadow transition" href="{{ url_for('admin.support_articles') }}">
+    <div class="text-sm text-gray-500">문서 수</div>
+    <div class="text-2xl font-bold">{{ article_count }}</div>
+  </a>
+  </div>
+
+<div class="card p-6 mt-6">
+  <div class="flex items-center justify-between mb-4">
+    <h3 class="font-semibold">최근 문의</h3>
+    <div class="space-x-2">
+      <a class="btn btn-secondary" href="{{ url_for('admin.support_tickets') }}">문의 목록</a>
+      <a class="btn btn-primary" href="{{ url_for('admin.support_articles') }}">헬프 문서 관리</a>
+    </div>
+  </div>
+  <div class="flex items-center justify-between mb-3">
+    <div class="relative w-full max-w-xs">
+      <input id="recentSearch" type="text" class="w-full border rounded-lg px-3 py-2 pl-9" placeholder="#ID, 제목 검색" oninput="filterRecent()">
+      <i class="fas fa-search absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400"></i>
+    </div>
+  </div>
+  <div id="recentList" class="divide-y">
+    {% for t in recent_tickets %}
+      <a data-key="{{ t.id }} {{ t.subject }}" href="{{ url_for('admin.admin_ticket_detail', ticket_id=t.id) }}" class="block py-3">
+        <div class="flex items-center justify-between">
+          <div class="truncate"><span class="text-sm text-gray-500 mr-2">#{{ t.id }}</span>{{ t.subject }}</div>
+          <span class="text-xs px-2 py-1 rounded-full
+            {% if t.status == 'open' %} bg-blue-100 text-blue-700
+            {% elif t.status == 'pending' %} bg-yellow-100 text-yellow-800
+            {% else %} bg-green-100 text-green-700 {% endif %}">
+            {{ t.status|upper }}
+          </span>
+        </div>
+      </a>
+    {% else %}
+      <div class="py-6 text-gray-500">최근 문의가 없습니다.</div>
+    {% endfor %}
+  </div>
+  <div class="mt-4 text-right">
+  </div>
+</div>
+{% block scripts %}
+<script>
+function filterRecent(){
+  const q = (document.getElementById('recentSearch').value || '').toLowerCase();
+  document.querySelectorAll('#recentList a').forEach(a => {
+    const key = (a.getAttribute('data-key') || '').toLowerCase();
+    a.style.display = key.includes(q) ? '' : 'none';
+  });
+}
+</script>
+{% endblock %}
+{% endblock %}
+
+

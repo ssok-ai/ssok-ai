@@ -465,6 +465,28 @@ class AIWriter {
 
         if (!fileInput || !selectBtn || !uploadBtn || !hiddenPath) return;
 
+        // 구독 상태가 없으면 UI 잠금
+        try {
+            if (typeof HAS_ACTIVE_SUBSCRIPTION !== 'undefined' && !HAS_ACTIVE_SUBSCRIPTION) {
+                // 버튼/입력 비활성화 및 안내
+                [selectBtn, uploadBtn, removeBtn].forEach(btn => {
+                    if (!btn) return;
+                    btn.disabled = true;
+                    btn.classList.add('opacity-50', 'cursor-not-allowed');
+                    btn.title = '구독자 전용 기능입니다.';
+                });
+                if (fileInput) fileInput.disabled = true;
+                const container = document.getElementById('step-content-5');
+                if (container) {
+                    const notice = document.createElement('div');
+                    notice.className = 'mt-3 rounded border border-gray-200 bg-gray-50 p-3 text-center text-sm text-gray-600';
+                    notice.innerHTML = '<i class="fas fa-lock text-gray-400 mr-1"></i> 구독자 전용 기능입니다. <a href="/pricing" class="text-orange-600 underline">요금제 보러가기</a>';
+                    container.prepend(notice);
+                }
+                return; // 더 이상 바인딩하지 않음
+            }
+        } catch (_) {}
+
         selectBtn.addEventListener('click', () => fileInput.click());
 
         fileInput.addEventListener('change', () => {
@@ -1587,8 +1609,23 @@ class AIWriter {
 
             buttonContainer.appendChild(gifBtn);
 
+            // 무료 사용자인 경우 버튼 비활성 처리
+            try {
+                if (typeof HAS_ACTIVE_SUBSCRIPTION !== 'undefined' && !HAS_ACTIVE_SUBSCRIPTION) {
+                    // disabled 사용하지 않음: 클릭 시 안내를 띄우기 위함
+                    gifBtn.classList.add('opacity-50');
+                    gifBtn.title = '구독자 전용 기능입니다.';
+                }
+            } catch (_) {}
+
             // GIF 생성 버튼 이벤트
             gifBtn.addEventListener('click', async () => {
+                try {
+                    if (typeof HAS_ACTIVE_SUBSCRIPTION !== 'undefined' && !HAS_ACTIVE_SUBSCRIPTION) {
+                        this.showAlert('구독자 전용 기능입니다. 요금제를 업그레이드하세요.', 'error');
+                        return;
+                    }
+                } catch (_) {}
                 if (!this.currentContentId) {
                     this.showAlert('아직 생성된 콘텐츠 ID가 없습니다. 먼저 콘텐츠를 생성하세요.', 'error');
                     return;

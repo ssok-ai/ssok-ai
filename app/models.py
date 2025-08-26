@@ -32,6 +32,9 @@ class User(UserMixin, db.Model):
         cascade='all, delete-orphan',
         foreign_keys='CreditTransaction.user_id'
     )
+    # 고객지원 - 문의 티켓/댓글 관계
+    support_tickets = db.relationship('SupportTicket', backref='requester', lazy='dynamic', cascade='all, delete-orphan')
+    support_ticket_comments = db.relationship('SupportTicketComment', backref='author', lazy='dynamic', cascade='all, delete-orphan')
     
     def __repr__(self):
         return f'<User {self.username}>'
@@ -471,4 +474,86 @@ class CreditBucket(db.Model):
         used = float(self.amount_used or 0.0)
         rem = total - used
         return rem if rem > 0 else 0.0
+
+
+class SupportArticle(db.Model):
+    """헬프센터 문서/FAQ"""
+    __tablename__ = 'support_articles'
+
+    id = db.Column(db.Integer, primary_key=True)
+    title = db.Column(db.String(200), nullable=False, index=True)
+    slug = db.Column(db.String(220), unique=True, nullable=False, index=True)
+    content = db.Column(db.Text, nullable=False)
+    is_published = db.Column(db.Boolean, nullable=False, default=True, index=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    def __repr__(self):
+        return f'<SupportArticle {self.title}>'
+
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'title': self.title,
+            'slug': self.slug,
+            'content': self.content,
+            'is_published': self.is_published,
+            'created_at': self.created_at.isoformat(),
+            'updated_at': self.updated_at.isoformat(),
+        }
+
+
+class SupportTicket(db.Model):
+    """문의 티켓"""
+    __tablename__ = 'support_tickets'
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False, index=True)
+    subject = db.Column(db.String(200), nullable=False, index=True)
+    message = db.Column(db.Text, nullable=False)
+    status = db.Column(db.String(20), nullable=False, default='open', index=True)  # open, pending, closed
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    # 관계
+    comments = db.relationship('SupportTicketComment', backref='ticket', lazy='dynamic', cascade='all, delete-orphan')
+
+    def __repr__(self):
+        return f'<SupportTicket {self.id} {self.subject}>'
+
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'user_id': self.user_id,
+            'subject': self.subject,
+            'message': self.message,
+            'status': self.status,
+            'created_at': self.created_at.isoformat(),
+            'updated_at': self.updated_at.isoformat(),
+        }
+
+
+class SupportTicketComment(db.Model):
+    """문의 티켓 댓글"""
+    __tablename__ = 'support_ticket_comments'
+
+    id = db.Column(db.Integer, primary_key=True)
+    ticket_id = db.Column(db.Integer, db.ForeignKey('support_tickets.id'), nullable=False, index=True)
+    author_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False, index=True)
+    content = db.Column(db.Text, nullable=False)
+    is_admin = db.Column(db.Boolean, nullable=False, default=False, index=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+    def __repr__(self):
+        return f'<SupportTicketComment {self.id} ticket={self.ticket_id}>'
+
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'ticket_id': self.ticket_id,
+            'author_id': self.author_id,
+            'content': self.content,
+            'is_admin': self.is_admin,
+            'created_at': self.created_at.isoformat(),
+        }
 

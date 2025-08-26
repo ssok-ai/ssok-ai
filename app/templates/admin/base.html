@@ -392,6 +392,20 @@
                              <span>결제/구독 관리</span>
                          </a>
                      </li>
+                     <li>
+                         <a href="{{ url_for('admin.support_tickets') }}" 
+                            class="nav-item flex items-center px-4 py-3 {% if request.endpoint in ['admin.support_tickets','admin.admin_ticket_detail'] %}active{% endif %}">
+                             <i class="fas fa-inbox nav-icon mr-3"></i>
+                             <span>문의 목록</span>
+                         </a>
+                     </li>
+                     <li>
+                         <a href="{{ url_for('admin.support_articles') }}" 
+                            class="nav-item flex items-center px-4 py-3 {% if request.endpoint in ['admin.support_articles','admin.edit_support_article'] %}active{% endif %}">
+                             <i class="fas fa-book nav-icon mr-3"></i>
+                             <span>헬프 문서</span>
+                         </a>
+                     </li>
                 </ul>
                 
                 <!-- Logout -->

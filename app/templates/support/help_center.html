@@ -1,0 +1,54 @@
+{% extends 'base.html' %}
+{% block title %}헬프센터 - 쏙AI{% endblock %}
+
+{% block content %}
+<section class="max-w-6xl mx-auto px-4 py-14">
+    <!-- Hero -->
+    <div class="text-center mb-10">
+        <h1 class="text-4xl font-extrabold gradient-text-primary">무엇을 도와드릴까요?</h1>
+        <p class="text-neutral-600 mt-3">키워드로 검색하거나 카테고리 없이 문서를 빠르게 찾아보세요.</p>
+        <div class="mt-6 max-w-2xl mx-auto relative">
+            <input id="helpSearch" type="text" placeholder="예: 결제, 구독, AI 작성기..." class="w-full border rounded-xl px-5 py-3 pl-11 shadow-sm focus:outline-none focus:ring-2 focus:ring-orange-200" oninput="filterArticles()">
+            <i class="fas fa-search absolute left-4 top-1/2 -translate-y-1/2 text-neutral-400"></i>
+        </div>
+    </div>
+
+    <!-- Grid -->
+    <div id="helpGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+        {% if articles %}
+            {% for a in articles %}
+                <a href="{{ url_for('support.help_article', slug=a.slug) }}" class="group block card-base p-6 hover:shadow-2xl transition-all">
+                    <div class="flex items-start gap-3">
+                        <div class="w-10 h-10 rounded-xl gradient-primary flex items-center justify-center text-white shadow-md">
+                            <i class="fas fa-book-open"></i>
+                        </div>
+                        <div class="min-w-0">
+                            <h2 class="text-lg font-semibold group-hover:text-brand-primary transition-colors truncate">{{ a.title }}</h2>
+                            <p class="text-neutral-600 mt-1 line-clamp-2">{{ a.content[:120] }}{% if a.content|length > 120 %}...{% endif %}</p>
+                        </div>
+                    </div>
+                </a>
+            {% endfor %}
+        {% else %}
+            <div class="card-base p-5">
+                <p class="text-neutral-600">등록된 헬프 문서가 없습니다.</p>
+            </div>
+        {% endif %}
+    </div>
+</section>
+
+{% block scripts %}
+<script>
+function filterArticles() {
+  const q = (document.getElementById('helpSearch').value || '').toLowerCase();
+  const cards = document.querySelectorAll('#helpGrid a');
+  cards.forEach(card => {
+    const text = card.innerText.toLowerCase();
+    card.style.display = text.includes(q) ? '' : 'none';
+  });
+}
+</script>
+{% endblock %}
+{% endblock %}
+
+

@@ -1,0 +1,190 @@
+{% extends 'admin/base.html' %}
+{% block title %}헬프 문서 관리 - 관리자{% endblock %}
+{% block page_title %}헬프 문서 관리{% endblock %}
+{% block page_description %}헬프센터 문서를 생성/수정/삭제합니다{% endblock %}
+
+{% block admin_content %}
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+  <div class="card p-6">
+    <h3 class="font-semibold mb-4">새 문서 생성</h3>
+    <form method="post" id="articleForm">
+      <div class="mb-3">
+        <label class="text-sm">제목</label>
+        <input name="title" type="text" class="w-full border rounded-lg px-3 py-2" required>
+      </div>
+      <div class="mb-3">
+        <label class="text-sm">내용</label>
+        <textarea id="editor" name="content" rows="12" class="w-full border rounded-lg px-3 py-2"></textarea>
+        <div class="text-xs text-gray-500 mt-1">이미지는 아래 박스로 드래그&드롭 업로드 가능</div>
+      </div>
+      <div class="mb-4">
+        <label class="text-sm">이미지 업로드</label>
+        <div id="dropzone" class="mt-2 border-2 border-dashed rounded-lg p-6 text-center text-gray-500">이곳에 이미지를 드래그하거나 클릭하여 업로드</div>
+      </div>
+      <label class="inline-flex items-center gap-2 mb-4">
+        <input type="checkbox" name="is_published" checked>
+        <span class="text-sm">공개</span>
+      </label>
+      <div>
+        <button type="submit" class="btn btn-primary">생성</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="card p-6">
+    <div class="flex items-center justify-between mb-4">
+      <h3 class="font-semibold">문서 목록</h3>
+      <div class="relative w-full max-w-xs">
+        <input id="articleSearch" type="text" class="w-full border rounded-lg px-3 py-2 pl-9" placeholder="제목/슬러그 검색" oninput="filterArticles()">
+        <i class="fas fa-search absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400"></i>
+      </div>
+    </div>
+    <div id="articleList" class="divide-y">
+      {% for a in articles %}
+      <div class="py-3 flex items-center justify-between" data-key="{{ a.title }} {{ a.slug }}">
+        <div class="min-w-0">
+          <div class="font-medium truncate">{{ a.title }}</div>
+          <div class="text-xs text-gray-500">/{{ a.slug }}</div>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="text-xs px-2 py-1 rounded-full {% if a.is_published %}bg-green-100 text-green-700{% else %}bg-gray-100 text-gray-700{% endif %}">{{ '공개' if a.is_published else '비공개' }}</span>
+          <button type="button" class="btn btn-secondary" onclick="loadArticle({{ a.id }})">수정</button>
+          <form action="{{ url_for('admin.delete_support_article', article_id=a.id) }}" method="post" onsubmit="return confirm('삭제하시겠습니까?');">
+            <button class="btn btn-danger" type="submit">삭제</button>
+          </form>
+        </div>
+      </div>
+      {% else %}
+      <div class="py-6 text-gray-500">문서가 없습니다.</div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+
+
+{% endblock %}
+
+{% block scripts %}
+<link rel="stylesheet" href="https://unpkg.com/easymde/dist/easymde.min.css">
+<script src="https://unpkg.com/easymde/dist/easymde.min.js"></script>
+<script>
+// 간단 에디터(기본 textarea) + 이미지 업로드: 업로드 시 마크다운 링크 삽입
+(function(){
+  const dz = document.getElementById('dropzone');
+  const editor = document.getElementById('editor');
+  if (!dz || !editor) return;
+  try {
+    window.easyMDE = new EasyMDE({ element: editor, spellChecker: false, status: false, minHeight: '240px' });
+  } catch (e) { /* optional */ }
+
+  // submit validation & sync
+  const form = document.getElementById('articleForm');
+  if (form) {
+    form.addEventListener('submit', (e) => {
+      const value = (window.easyMDE && window.easyMDE.value) ? (window.easyMDE.value() || '') : (editor.value || '');
+      if (!value.trim()) {
+        e.preventDefault();
+        alert('내용을 입력해주세요.');
+        return false;
+      }
+      // ensure textarea has latest content
+      if (window.easyMDE && window.easyMDE.value) {
+        editor.value = window.easyMDE.value();
+      }
+      return true;
+    });
+  }
+
+  dz.addEventListener('click', () => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'image/*';
+    input.onchange = () => handleFiles(input.files);
+    input.click();
+  });
+  dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('bg-gray-50'); });
+  dz.addEventListener('dragleave', () => dz.classList.remove('bg-gray-50'));
+  dz.addEventListener('drop', e => { e.preventDefault(); dz.classList.remove('bg-gray-50'); handleFiles(e.dataTransfer.files); });
+
+  async function handleFiles(files){
+    if (!files || !files.length) return;
+    for (const file of files) {
+      const form = new FormData();
+      form.append('file', file);
+      try {
+        const res = await fetch("{{ url_for('support.upload_support_image') }}", { method: 'POST', body: form });
+        const data = await res.json();
+        if (data.success && data.url) {
+          const md = `\n![image](${data.url})\n`;
+          insertMarkdown(md);
+        } else {
+          alert(data.message || '업로드 실패');
+        }
+      } catch (e) {
+        alert('업로드 오류: ' + e);
+      }
+    }
+  }
+
+  function insertMarkdown(text){
+    if (easyMDE && easyMDE.codemirror) {
+      easyMDE.codemirror.replaceSelection(text);
+      easyMDE.codemirror.focus();
+      return;
+    }
+    const el = editor;
+    const start = el.selectionStart || 0;
+    const end = el.selectionEnd || 0;
+    const v = el.value;
+    el.value = v.slice(0, start) + text + v.slice(end);
+    const pos = start + text.length;
+    el.selectionStart = el.selectionEnd = pos;
+    el.focus();
+  }
+})();
+
+// 기존 검색 필터 유지
+function filterArticles(){
+  const q = (document.getElementById('articleSearch').value || '').toLowerCase();
+  document.querySelectorAll('#articleList > div[data-key]').forEach(row => {
+    const key = (row.getAttribute('data-key') || '').toLowerCase();
+    row.style.display = key.includes(q) ? '' : 'none';
+  });
+}
+
+// 인라인 로드/수정
+async function loadArticle(id){
+  try {
+    const res = await fetch(`{{ url_for('admin.support_article_json', article_id=0) }}`.replace('0', id));
+    const data = await res.json();
+    if (!data.success) { alert('불러오기 실패'); return; }
+    const a = data.article;
+    document.querySelector('input[name="title"]').value = a.title || '';
+    const editor = document.getElementById('editor');
+    if (window.easyMDE && window.easyMDE.value) { window.easyMDE.value(a.content || ''); }
+    editor.value = a.content || '';
+    const pub = document.querySelector('input[name="is_published"]');
+    if (pub) pub.checked = !!a.is_published;
+
+    // 폼을 수정 모드로 전환: hidden edit_id 설정
+    let hidden = document.getElementById('editId');
+    if (!hidden) {
+      hidden = document.createElement('input');
+      hidden.type = 'hidden';
+      hidden.name = 'edit_id';
+      hidden.id = 'editId';
+      document.getElementById('articleForm').appendChild(hidden);
+    }
+    hidden.value = a.id;
+
+    // 버튼 라벨 변경
+    const btn = document.querySelector('#articleForm button[type="submit"]');
+    if (btn) btn.textContent = '수정 저장';
+
+    // 스크롤 업
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  } catch (e) { alert('로드 오류: ' + e); }
+}
+</script>
+{% endblock %}
+

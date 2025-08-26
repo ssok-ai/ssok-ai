@@ -1,0 +1,68 @@
+{% extends 'admin/base.html' %}
+{% block title %}문의 상세 - 관리자{% endblock %}
+{% block page_title %}문의 상세{% endblock %}
+{% block page_description %}사용자 문의에 답변하세요{% endblock %}
+
+{% block admin_content %}
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+  <div class="lg:col-span-2 card p-0">
+    <div class="p-6 flex items-center justify-between">
+      <h3 class="text-xl font-semibold truncate">{{ ticket.subject }}</h3>
+      <form method="post" action="{{ url_for('support.update_ticket_status', ticket_id=ticket.id) }}" class="flex items-center gap-2" onsubmit="return confirm('상태를 변경하시겠습니까?');">
+        <select name="status" class="border rounded px-2 py-2 text-sm">
+          <option value="open" {% if ticket.status=='open' %}selected{% endif %}>OPEN</option>
+          <option value="pending" {% if ticket.status=='pending' %}selected{% endif %}>PENDING</option>
+          <option value="closed" {% if ticket.status=='closed' %}selected{% endif %}>CLOSED</option>
+        </select>
+        <button class="btn btn-secondary" type="submit">변경</button>
+      </form>
+    </div>
+    <div class="px-6 text-gray-800 whitespace-pre-line">{{ ticket.message }}</div>
+    <div id="chatWrap" class="max-h-[560px] overflow-auto px-6 py-6 space-y-4">
+      {% for c in comments %}
+        <div class="flex {% if c.is_admin %}justify-start{% else %}justify-end{% endif %}">
+          <div class="max-w-[85%] rounded-2xl px-4 py-3 shadow-sm border
+              {% if c.is_admin %} bg-white border-neutral-200 {% else %} bg-black text-white border-black {% endif %}">
+            <div class="text-xs {% if c.is_admin %}text-neutral-500{% else %}text-white/70{% endif %} mb-1">{% if c.is_admin %}관리자{% else %}사용자{% endif %} · {{ c.created_at.strftime('%Y-%m-%d %H:%M') }}</div>
+            <div class="whitespace-pre-line">{{ c.content }}</div>
+          </div>
+        </div>
+      {% else %}
+        <div class="py-6 text-gray-500">댓글이 없습니다.</div>
+      {% endfor %}
+    </div>
+    <form method="post" class="p-6 border-t">
+      <label class="block text-sm font-medium mb-2">답변</label>
+      <textarea name="content" rows="3" class="w-full border rounded-lg px-3 py-2 mb-3" placeholder="Ctrl/Cmd+Enter로 전송" required></textarea>
+      <div class="flex items-center gap-2">
+        <button class="btn btn-primary" type="submit">등록</button>
+        <a class="btn btn-secondary" href="{{ url_for('admin.support_tickets') }}">목록</a>
+      </div>
+    </form>
+  </div>
+  <div class="card p-6">
+    <div class="text-sm text-gray-500">요청자</div>
+    <div class="text-lg font-semibold">{{ ticket.requester.username }}</div>
+    <div class="text-sm text-gray-500">상태: {{ ticket.status|upper }}</div>
+    <div class="text-sm text-gray-500">생성: {{ ticket.created_at.strftime('%Y-%m-%d %H:%M') }}</div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// 채팅 하단 오토 스크롤 & Ctrl+Enter 전송
+const chat = document.getElementById('chatWrap');
+if (chat) { chat.scrollTop = chat.scrollHeight; }
+document.addEventListener('keydown', (e) => {
+  const ta = document.querySelector('textarea[name="content"]');
+  if (!ta) return;
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+    e.preventDefault();
+    ta.closest('form').submit();
+  }
+});
+</script>
+{% endblock %}
+
+

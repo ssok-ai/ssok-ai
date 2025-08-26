@@ -1,0 +1,31 @@
+{% extends 'admin/base.html' %}
+{% block title %}헬프 문서 수정 - 관리자{% endblock %}
+{% block page_title %}헬프 문서 수정{% endblock %}
+{% block page_description %}문서 내용을 수정합니다{% endblock %}
+
+{% block admin_content %}
+<div class="card p-6 max-w-3xl">
+  <form method="post">
+    <div class="mb-3">
+      <label class="text-sm">제목</label>
+      <input name="title" type="text" class="w-full border rounded-lg px-3 py-2" value="{{ article.title }}" required>
+    </div>
+    <div class="mb-3">
+      <label class="text-sm">내용 (마크다운 가능)</label>
+      <textarea name="content" rows="10" class="w-full border rounded-lg px-3 py-2" required>{{ article.content }}</textarea>
+    </div>
+    <label class="inline-flex items-center gap-2 mb-4">
+      <input type="checkbox" name="is_published" {% if article.is_published %}checked{% endif %}>
+      <span class="text-sm">공개</span>
+    </label>
+    <div>
+      <button type="submit" class="btn btn-primary">저장</button>
+      <a href="{{ url_for('admin.support_articles') }}" class="btn btn-secondary">목록</a>
+    </div>
+  </form>
+  <div class="mt-6">
+    <div class="text-sm text-gray-500">문서 URL: <code>/help-center/{{ article.slug }}</code></div>
+  </div>
+{% endblock %}
+
+

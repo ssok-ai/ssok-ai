@@ -265,6 +265,7 @@ GEMINI_API_KEY=your-api-key-here
 4. **플랜 업그레이드**: 현재 구독 중인 플랜에서 상위 플랜으로 즉시 업그레이드 (차액 결제)
 5. **중복 결제 방지**: 현재 구독 중인 플랜은 재결제 불가, 업그레이드만 허용
 6. **웹훅 처리**: 결제 상태 변경 시 실시간 업데이트
+7. **구독 자동 갱신 스케줄러**: 앱 부팅 시 백그라운드 스레드가 5분마다 `next_billing_at`이 지난 활성 구독을 자동 결제합니다.
 
 ### 3. 결제 플랜
 
@@ -277,6 +278,16 @@ GEMINI_API_KEY=your-api-key-here
 - **PCI DSS 준수**: 카드 정보는 포트원에서 안전하게 관리
 - **웹훅 검증**: 결제 상태 변경 시 안전한 서버 간 통신
 - **오류 처리**: 결제 실패 시 자동 재시도 및 알림
+
+### 5. 구독 자동 갱신 스케줄러 상세
+
+- 위치: `app/utils/subscription_scheduler.py`
+- 시작: `app/__init__.py`에서 `start_subscription_renewal_scheduler(app, interval_seconds=300)` 호출
+- 동작:
+  - 조건: `Subscription.status='active'` AND `next_billing_at <= now` AND 결제수단 활성
+  - 처리: 포트원 빌링키 결제 실행 → 성공 시 `next_billing_at += 30일`, 실패 시 `status='payment_failed'`
+  - 크레딧 지급: 웹훅(`Transaction.Paid`)에서만 지급해 중복 방지
+- 필요 환경변수: `PORTONE_API_SECRET` (.env에 이미 포함)
 
 ## 📁 프로젝트 구조
 
@@ -373,6 +384,13 @@ alzal_blog/
 - 환경변수 `GEMINI_API_KEY` 필요
 - `requirements.txt`에 이미 `google-genai`, `moviepy`, `imageio-ffmpeg` 포함
 - Windows 환경에서 FFmpeg는 `imageio-ffmpeg` 내장 바이너리 사용 혹은 시스템 PATH 등록 권장
+
+### 🔒 무료 사용자 제한 사항
+
+- 원장님 이미지 업로드(5단계)와 이미지 → GIF 생성 기능은 유료 구독자 전용입니다.
+  - 업로드 API: `POST /blog/ai-writer/api/upload-director-photo` (구독자만 사용 가능)
+  - GIF 생성 API: `POST /blog/ai-writer/api/content/<content_id>/gif-from-image` (구독자만 사용 가능)
+  - 무료 사용자는 해당 UI가 잠겨 있으며, 시도 시 요금제 업그레이드 안내가 표시됩니다.
 
 ## 🎨 디자인 특징
 
@@ -479,3 +497,36 @@ flask deploy
 - 참고
   - DB 레코드는 유지되며, 상태값으로만 삭제됨을 표시합니다.
   - 파일 경로는 `/static/...` → `app/static/...`로 변환해 안전 삭제합니다.
+
+## 🆕 업데이트: 고객지원(헬프센터/문의하기)
+
+- 경로/메뉴
+  - 기본 메뉴: 상단/모바일/푸터에 헬프센터(`/support/help-center`), 로그인 시 문의하기(`/support/contact`) 링크 추가
+  - 관리자: 사이드바에 고객지원 메뉴 추가(헬프 문서/문의 관리)
+- 모델(`app/models.py`)
+  - `SupportArticle`: 헬프 문서(마크다운 렌더링 지원)
+  - `SupportTicket`: 사용자 문의 티켓(상태: open/pending/closed)
+  - `SupportTicketComment`: 티켓 댓글(관리자 여부 플래그 포함)
+- 사용자 블루프린트(`app/support/`)
+  - `GET /support/help-center`: 공개 문서 목록
+  - `GET /support/help-center/<slug>`: 문서 상세
+  - `GET/POST /support/contact`: 문의 생성 + 내 문의 목록(로그인 필요)
+  - `GET/POST /support/contact/ticket/<id>`: 티켓 상세/댓글(본인 또는 관리자)
+- 관리자(`app/admin/routes.py`)
+  - `GET /admin/support`: 고객지원 개요
+  - `GET/POST /admin/support/articles`: 문서 목록/생성
+  - `GET/POST /admin/support/articles/<id>/edit`: 문서 수정
+  - `POST /admin/support/articles/<id>/delete`: 문서 삭제
+  - `GET /admin/support/tickets`: 문의 목록(상태 필터)
+  - `GET/POST /admin/support/tickets/<id>`: 문의 상세/관리자 댓글
+- 템플릿
+  - 사용자: `templates/support/*.html`
+  - 관리자: `templates/admin/support_*.html`, `templates/admin/admin_ticket_detail.html`
+- 사용법
+  - 헬프 문서는 관리자에서 생성 후 공개 체크 시 노출됩니다.
+  - 사용자는 로그인 후 문의를 생성/열람/댓글 가능, 관리자는 상태 변경/답변 가능
+- 마이그레이션
+  - 새 테이블 3개 추가: `support_articles`, `support_tickets`, `support_ticket_comments`
+  - 아래 명령으로 마이그레이션 적용:
+    - `flask db migrate -m "Add support center models"`
+    - `flask db upgrade`

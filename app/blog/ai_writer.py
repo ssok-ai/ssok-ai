@@ -1,7 +1,7 @@
 from flask import Blueprint, render_template, request, jsonify, session, abort
 from flask_login import login_required, current_user
 from app import db
-from app.models import AIWriterSession, AIGeneratedContent, AIWriterPrompt, User, CreditTransaction
+from app.models import AIWriterSession, AIGeneratedContent, AIWriterPrompt, User, CreditTransaction, Subscription
 from app.utils.ai_generator import ai_generator
 import json
 from datetime import datetime
@@ -33,9 +33,15 @@ def index():
         user_id=current_user.id
     ).order_by(AIGeneratedContent.created_at.desc()).limit(10).all()
     
+    has_active_subscription = Subscription.query.filter_by(
+        user_id=current_user.id,
+        status='active'
+    ).first() is not None
+
     return render_template('blog/ai_writer.html',
                          recent_sessions=recent_sessions,
-                         recent_contents=recent_contents)
+                         recent_contents=recent_contents,
+                         has_active_subscription=has_active_subscription)
 
 @bp.route('/api/session/create', methods=['POST'])
 @login_required
@@ -481,6 +487,13 @@ def gif_from_image(content_id):
             user_id=current_user.id
         ).first_or_404()
 
+        # 구독자 전용 기능 가드
+        if not Subscription.query.filter_by(user_id=current_user.id, status='active').first():
+            return jsonify({
+                'success': False,
+                'error': '구독자 전용 기능입니다. 요금제를 업그레이드하세요.'
+            }), 403
+
         data = request.get_json(silent=True) or {}
         print(f"[gif-from-image] request data keys={list(data.keys())}")
         image_url = (data.get('image_url') or '').strip()
@@ -607,7 +620,11 @@ def gif_from_image(content_id):
 @login_required
 def history():
     """생성 히스토리 페이지"""
-    return render_template('blog/ai_writer_history.html')
+    has_active_subscription = Subscription.query.filter_by(
+        user_id=current_user.id,
+        status='active'
+    ).first() is not None
+    return render_template('blog/ai_writer_history.html', has_active_subscription=has_active_subscription)
 
 
 # -------------------------
@@ -765,6 +782,10 @@ def _allowed_image(filename: str) -> bool:
 @login_required
 def upload_director_photo():
     try:
+        # 구독자 전용 기능 가드
+        if not Subscription.query.filter_by(user_id=current_user.id, status='active').first():
+            return jsonify({'success': False, 'error': '구독자 전용 기능입니다. 요금제를 업그레이드하세요.'}), 403
+
         if 'file' not in request.files:
             return jsonify({'success': False, 'error': '파일이 없습니다.'}), 400
         f = request.files['file']

@@ -60,6 +60,13 @@ def create_app(config_name='default'):
     from app.payments import payments_bp
     app.register_blueprint(payments_bp, url_prefix='/payments')
     
+    # Support (Help Center / Contact)
+    try:
+        from app.support import bp as support_bp
+        app.register_blueprint(support_bp, url_prefix='/support')
+    except Exception as _support_err:
+        print(f"⚠️ support 블루프린트 등록 실패(무시됨): {_support_err}")
+    
     # Flask-Login 사용자 로더
     @login_manager.user_loader
     def load_user(user_id):
@@ -77,6 +84,13 @@ def create_app(config_name='default'):
     except Exception as _cleanup_err:
         # 스케줄러 오류는 기동을 막지 않음
         print(f"⚠️ 콘텐츠 정리 스케줄러 시작 실패(무시됨): {_cleanup_err}")
+    
+    # 구독 자동 갱신 스케줄러 시작 (5분 간격)
+    try:
+        from app.utils.subscription_scheduler import start_subscription_renewal_scheduler
+        start_subscription_renewal_scheduler(app, interval_seconds=300)
+    except Exception as _sub_sched_err:
+        print(f"⚠️ 구독 갱신 스케줄러 시작 실패(무시됨): {_sub_sched_err}")
     
     # 마크다운 필터 등록
     from app.utils.markdown_helper import render_markdown, safe_markdown

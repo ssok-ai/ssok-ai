@@ -1,0 +1,120 @@
+{% extends 'base.html' %}
+{% block title %}문의하기 - 쏙AI{% endblock %}
+
+{% block content %}
+<section class="max-w-6xl mx-auto px-4 py-12">
+    <div class="mb-8">
+        <h1 class="text-3xl font-bold">문의하기</h1>
+        <p class="text-neutral-600 mt-2">빠르게 도와드릴게요. 가능한 한 자세히 작성해 주세요.</p>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        <!-- Left: Form -->
+        <div class="lg:col-span-2">
+            <form method="post" class="card-base p-6">
+                <div class="mb-4">
+                    <label class="block text-sm font-medium mb-2">제목</label>
+                    <input name="subject" type="text" class="w-full border rounded-lg px-3 py-3" placeholder="어떤 도움이 필요하신가요?" required>
+                </div>
+                <div class="mb-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm font-medium mb-2">카테고리(선택)</label>
+                        <select class="w-full border rounded-lg px-3 py-3 text-sm text-neutral-700">
+                            <option>일반</option>
+                            <option>결제/구독</option>
+                            <option>계정</option>
+                            <option>AI 작성기</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium mb-2">긴급도(선택)</label>
+                        <select class="w-full border rounded-lg px-3 py-3 text-sm text-neutral-700">
+                            <option>보통</option>
+                            <option>높음</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="mb-6">
+                    <label class="block text-sm font-medium mb-2">내용</label>
+                    <textarea name="message" rows="8" class="w-full border rounded-lg px-3 py-3" placeholder="상세 내용을 적어주세요" required></textarea>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button type="submit" class="btn-primary">문의 접수</button>
+                    <a href="{{ url_for('support.help_center') }}" class="btn-outline">헬프센터</a>
+                </div>
+            </form>
+        </div>
+
+        <!-- Right: My tickets with filters -->
+        <aside class="lg:col-span-1">
+            <div class="card-base p-5 mb-4">
+                <div class="text-sm text-neutral-600">문의 현황</div>
+                <div class="grid grid-cols-3 gap-3 mt-3 text-center">
+                    {% set open_cnt = tickets|selectattr('status','equalto','open')|list|length %}
+                    {% set pending_cnt = tickets|selectattr('status','equalto','pending')|list|length %}
+                    {% set closed_cnt = tickets|selectattr('status','equalto','closed')|list|length %}
+                    <div class="p-3 rounded-lg bg-blue-50">
+                        <div class="text-xs text-blue-700">OPEN</div>
+                        <div class="text-xl font-bold text-blue-700">{{ open_cnt }}</div>
+                    </div>
+                    <div class="p-3 rounded-lg bg-yellow-50">
+                        <div class="text-xs text-yellow-800">PENDING</div>
+                        <div class="text-xl font-bold text-yellow-800">{{ pending_cnt }}</div>
+                    </div>
+                    <div class="p-3 rounded-lg bg-green-50">
+                        <div class="text-xs text-green-700">CLOSED</div>
+                        <div class="text-xl font-bold text-green-700">{{ closed_cnt }}</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card-base p-5">
+                <div class="flex items-center justify-between mb-3">
+                    <div class="font-semibold">나의 문의</div>
+                    <select id="ticketFilter" class="border rounded-lg px-2 py-1 text-sm" onchange="filterTickets()">
+                        <option value="all">전체</option>
+                        <option value="open">Open</option>
+                        <option value="pending">Pending</option>
+                        <option value="closed">Closed</option>
+                    </select>
+                </div>
+                <div id="ticketList" class="space-y-3 max-h-[520px] overflow-auto pr-1">
+                    {% if tickets %}
+                        {% for t in tickets %}
+                            <a data-status="{{ t.status }}" href="{{ url_for('support.ticket_detail', ticket_id=t.id) }}" class="block border rounded-lg p-4 hover:shadow-sm transition bg-white">
+                                <div class="flex items-center justify-between gap-3">
+                                    <div class="min-w-0">
+                                        <div class="font-medium truncate">{{ t.subject }}</div>
+                                        <div class="text-xs text-neutral-500 mt-1">#{{ t.id }} · {{ t.created_at.strftime('%Y-%m-%d') }}</div>
+                                    </div>
+                                    <span class="text-xs px-2 py-1 rounded-full whitespace-nowrap
+                                        {% if t.status == 'open' %} bg-blue-100 text-blue-700
+                                        {% elif t.status == 'pending' %} bg-yellow-100 text-yellow-800
+                                        {% else %} bg-green-100 text-green-700 {% endif %}">
+                                        {{ t.status|upper }}
+                                    </span>
+                                </div>
+                            </a>
+                        {% endfor %}
+                    {% else %}
+                        <div class="text-neutral-600">작성한 문의가 없습니다.</div>
+                    {% endif %}
+                </div>
+            </div>
+        </aside>
+    </div>
+</section>
+
+{% block scripts %}
+<script>
+function filterTickets(){
+  const v = document.getElementById('ticketFilter').value;
+  document.querySelectorAll('#ticketList a').forEach(a => {
+    a.style.display = (v==='all' || a.dataset.status===v) ? '' : 'none';
+  });
+}
+</script>
+{% endblock %}
+{% endblock %}
+
+

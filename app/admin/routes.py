@@ -13,6 +13,9 @@ from app.models import (
     Subscription,
     BillingProfile,
     CreditBucket,
+    SupportArticle,
+    SupportTicket,
+    SupportTicketComment,
 )
 from app import db
 from app.utils.markdown_helper import safe_markdown
@@ -941,6 +944,170 @@ def payments_billing_profiles():
     """결제수단(빌링 프로파일) 관리 화면"""
     profiles = BillingProfile.query.order_by(BillingProfile.created_at.desc()).all()
     return render_template('admin/payments_billing_profiles.html', profiles=profiles)
+
+
+# =============================
+# 고객지원 (헬프센터/문의) 관리자
+# =============================
+
+@bp.route('/support')
+@login_required
+@admin_required
+def support_index():
+    """지원 센터 개요"""
+    open_tickets = SupportTicket.query.filter_by(status='open').count()
+    pending_tickets = SupportTicket.query.filter_by(status='pending').count()
+    closed_tickets = SupportTicket.query.filter_by(status='closed').count()
+    article_count = SupportArticle.query.count()
+    recent_tickets = SupportTicket.query.order_by(SupportTicket.created_at.desc()).limit(10).all()
+    return render_template('admin/support_index.html',
+                           open_tickets=open_tickets,
+                           pending_tickets=pending_tickets,
+                           closed_tickets=closed_tickets,
+                           article_count=article_count,
+                           recent_tickets=recent_tickets)
+
+
+@bp.route('/support/articles', methods=['GET', 'POST'])
+@login_required
+@admin_required
+def support_articles():
+    """헬프센터 문서 목록/생성"""
+    if request.method == 'POST':
+        title = (request.form.get('title') or '').strip()
+        content = (request.form.get('content') or '').strip()
+        is_published = request.form.get('is_published') == 'on'
+        edit_id = request.form.get('edit_id', type=int)
+        if not title or not content:
+            flash('제목과 내용은 필수입니다.', 'error')
+        else:
+            import re
+            if edit_id:
+                # 수정 저장
+                a = SupportArticle.query.get_or_404(edit_id)
+                a.title = title
+                a.content = content
+                a.is_published = is_published
+                try:
+                    db.session.commit()
+                    flash('헬프 문서가 수정되었습니다.', 'success')
+                    return redirect(url_for('admin.support_articles'))
+                except Exception as e:
+                    db.session.rollback()
+                    flash(f'수정 실패: {e}', 'error')
+            else:
+                # 새로 생성
+                slug_base = re.sub(r'[^a-z0-9\s-]', '-', title.lower())
+                slug_base = re.sub(r'[\s_-]+', '-', slug_base).strip('-') or 'article'
+                slug = slug_base
+                counter = 2
+                while SupportArticle.query.filter_by(slug=slug).first():
+                    slug = f"{slug_base}-{counter}"
+                    counter += 1
+                try:
+                    a = SupportArticle(title=title, slug=slug, content=content, is_published=is_published)
+                    db.session.add(a)
+                    db.session.commit()
+                    flash('헬프 문서가 생성되었습니다.', 'success')
+                    return redirect(url_for('admin.support_articles'))
+                except Exception as e:
+                    db.session.rollback()
+                    flash(f'생성 실패: {e}', 'error')
+    articles = SupportArticle.query.order_by(SupportArticle.updated_at.desc()).all()
+    return render_template('admin/support_articles.html', articles=articles)
+
+
+@bp.route('/support/articles/<int:article_id>/json')
+@login_required
+@admin_required
+def support_article_json(article_id):
+    """헬프 문서 단건 조회(JSON) - 인라인 수정용"""
+    a = SupportArticle.query.get_or_404(article_id)
+    return jsonify({
+        'success': True,
+        'article': {
+            'id': a.id,
+            'title': a.title,
+            'content': a.content,
+            'is_published': bool(a.is_published),
+            'slug': a.slug,
+            'updated_at': a.updated_at.isoformat() if a.updated_at else None,
+        }
+    })
+
+
+@bp.route('/support/articles/<int:article_id>/edit', methods=['GET', 'POST'])
+@login_required
+@admin_required
+def edit_support_article(article_id):
+    a = SupportArticle.query.get_or_404(article_id)
+    if request.method == 'POST':
+        title = (request.form.get('title') or '').strip()
+        content = (request.form.get('content') or '').strip()
+        is_published = request.form.get('is_published') == 'on'
+        if not title or not content:
+            flash('제목과 내용은 필수입니다.', 'error')
+        else:
+            a.title = title
+            a.content = content
+            a.is_published = is_published
+            try:
+                db.session.commit()
+                flash('수정되었습니다.', 'success')
+                return redirect(url_for('admin.support_articles'))
+            except Exception as e:
+                db.session.rollback()
+                flash(f'수정 실패: {e}', 'error')
+    return render_template('admin/edit_support_article.html', article=a)
+
+
+@bp.route('/support/articles/<int:article_id>/delete', methods=['POST'])
+@login_required
+@admin_required
+def delete_support_article(article_id):
+    a = SupportArticle.query.get_or_404(article_id)
+    try:
+        db.session.delete(a)
+        db.session.commit()
+        flash('삭제되었습니다.', 'success')
+    except Exception as e:
+        db.session.rollback()
+        flash(f'삭제 실패: {e}', 'error')
+    return redirect(url_for('admin.support_articles'))
+
+
+@bp.route('/support/tickets')
+@login_required
+@admin_required
+def support_tickets():
+    status = (request.args.get('status') or '').strip() or None
+    query = SupportTicket.query
+    if status in {'open', 'pending', 'closed'}:
+        query = query.filter_by(status=status)
+    tickets = query.order_by(SupportTicket.created_at.desc()).all()
+    return render_template('admin/support_tickets.html', tickets=tickets, current_status=status)
+
+
+@bp.route('/support/tickets/<int:ticket_id>', methods=['GET', 'POST'])
+@login_required
+@admin_required
+def admin_ticket_detail(ticket_id):
+    t = SupportTicket.query.get_or_404(ticket_id)
+    if request.method == 'POST':
+        # 관리자 댓글
+        content = (request.form.get('content') or '').strip()
+        if content:
+            try:
+                c = SupportTicketComment(ticket_id=t.id, author_id=current_user.id, content=content, is_admin=True)
+                db.session.add(c)
+                db.session.commit()
+                flash('댓글이 등록되었습니다.', 'success')
+            except Exception as e:
+                db.session.rollback()
+                flash(f'등록 실패: {e}', 'error')
+        return redirect(url_for('admin.admin_ticket_detail', ticket_id=t.id))
+    comments = SupportTicketComment.query.filter_by(ticket_id=t.id).order_by(SupportTicketComment.created_at.asc()).all()
+    return render_template('admin/admin_ticket_detail.html', ticket=t, comments=comments)
 
 
 # ---------- Admin API (결제/구독 관리) ----------
