@@ -277,6 +277,8 @@
 
 {% block content %}
 <div class="min-h-screen bg-gradient-to-br from-indigo-500 via-purple-500 to-purple-700 p-0">
+    <!-- 구독 상태 플래그 (JS에서 읽음) -->
+    <div id="subscription-flag" data-active="{{ '1' if has_active_subscription else '0' }}" class="hidden"></div>
     <!-- 메인 히스토리 뷰 -->
     <div id="historyView" class="bg-white rounded-t-3xl shadow-xl min-h-screen relative">
         <!-- 헤더 섹션 -->
@@ -449,6 +451,14 @@
                         생성된 이미지
                     </div>
                     <div class="p-4 md:p-6">
+                        {% if not has_active_subscription %}
+                        <div class="mb-4 rounded-lg border border-gray-200 bg-gray-50 p-4 text-center">
+                            <p class="text-sm text-gray-600 mb-2"><i class="fas fa-lock text-gray-400 mr-1"></i> 이미지 → GIF 생성은 구독자 전용입니다.</p>
+                            <a href="/pricing" class="inline-flex items-center px-3 py-2 bg-gradient-to-r from-orange-500 to-red-500 text-white rounded-lg shadow hover:from-orange-600 hover:to-red-600 text-sm">
+                                <i class="fas fa-crown mr-2"></i>요금제 보러가기
+                            </a>
+                        </div>
+                        {% endif %}
                         <div id="imagesGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-6">
                             <!-- 이미지들이 여기에 표시됩니다 -->
                         </div>
@@ -491,6 +501,13 @@
 
 {% block scripts %}
 <script>
+// 구독 상태를 전역 상수로 노출 (DOM 데이터에서 안전하게 읽기)
+const HAS_ACTIVE_SUBSCRIPTION = (function(){
+    try {
+        const el = document.getElementById('subscription-flag');
+        return !!(el && el.dataset && el.dataset.active === '1');
+    } catch (_) { return false; }
+})();
 class AIWriterHistory {
     constructor() {
         this.currentTab = 'contents';
@@ -980,7 +997,16 @@ class AIWriterHistory {
 
             // 이미지 → GIF 생성 이벤트
             imagesGrid.querySelectorAll('.make-gif-from-image').forEach(btn => {
+                if (!HAS_ACTIVE_SUBSCRIPTION) {
+                    // 비활성화 대신 스타일만 주고 클릭 시 안내 노출
+                    btn.classList.add('opacity-50');
+                    btn.title = '구독자 전용 기능입니다.';
+                }
                 btn.addEventListener('click', async () => {
+                    if (!HAS_ACTIVE_SUBSCRIPTION) {
+                        this.showAlert('구독자 전용 기능입니다. 요금제를 업그레이드하세요.', 'error');
+                        return;
+                    }
                     // 크레딧 소모 확인
                     if (!confirm('GIF 생성에 2 크레딧이 소모됩니다. 계속하시겠습니까?')) {
                         return;
@@ -1499,8 +1525,19 @@ class AIWriterHistory {
 
 
 
+            // 무료 사용자인 경우 버튼 비활성 처리
+            if (!HAS_ACTIVE_SUBSCRIPTION) {
+                // 비활성화하지 않고 클릭 시 안내만 띄움
+                gifBtn.classList.add('opacity-50');
+                gifBtn.title = '구독자 전용 기능입니다.';
+            }
+
             // GIF 생성 버튼 이벤트
             gifBtn.addEventListener('click', async () => {
+                if (!HAS_ACTIVE_SUBSCRIPTION) {
+                    this.showAlert('구독자 전용 기능입니다. 요금제를 업그레이드하세요.', 'error');
+                    return;
+                }
                 if (!this.currentContentId) {
                     this.showAlert('콘텐츠 ID를 찾을 수 없습니다.', 'error');
                     return;

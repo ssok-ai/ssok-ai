@@ -762,7 +762,7 @@ class AIContentGenerator:
             
             images = []
             imagen_model_name = "imagen-3.0-generate-002"  # Imagen 모델명
-            gemini_image_gen_model_name = "gemini-2.0-flash-preview-image-generation"  # 텍스트+이미지 합성 지원 모델 
+            gemini_image_gen_model_name = "gemini-2.5-flash-image-preview"  # 텍스트+이미지 합성 지원 모델 
 
             # 이미지 프롬프트 리스트를 사용하여 이미지 생성 (동시 최대 10개)
             max_images = min(len(image_prompts_list), 10)
