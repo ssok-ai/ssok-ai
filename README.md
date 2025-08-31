@@ -542,3 +542,12 @@ flask deploy
   - 아래 명령으로 마이그레이션 적용:
     - `flask db migrate -m "Add support center models"`
     - `flask db upgrade`
+
+## 📋 법적 문서 및 약관
+
+- **이용약관**: `/terms` - 서비스 이용에 관한 전반적인 약관 및 조건
+- **개인정보 처리방침**: `/privacy` - 개인정보 수집, 이용, 보관에 관한 정책
+- **환불정책**: `/refund` - 구독 서비스 및 크레딧 구매에 대한 상세한 환불 조건
+- **사업자 정보**: 푸터에 사업자등록번호(730-88-03692) 포함된 완전한 사업자 정보 표시
+- **위치**: 모든 법적 문서는 푸터 하단에 링크로 제공되며, `app/main/routes.py`에서 라우트 관리
+- **템플릿**: `app/templates/main/terms.html`, `privacy.html`, `refund.html`에서 각각 관리

@@ -105,6 +105,21 @@ def contact():
     """연락처 페이지"""
     return render_template('main/contact.html')
 
+@bp.route('/terms')
+def terms():
+    """이용약관 페이지"""
+    return render_template('main/terms.html')
+
+@bp.route('/privacy')
+def privacy():
+    """개인정보 처리방침 페이지"""
+    return render_template('main/privacy.html')
+
+@bp.route('/refund')
+def refund():
+    """환불정책 페이지"""
+    return render_template('main/refund.html')
+
 @bp.route('/search')
 def search():
     """검색 페이지"""

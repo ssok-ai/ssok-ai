@@ -580,6 +580,7 @@
                     <ul class="space-y-2 text-gray-400">
                         <li>상호: 주식회사 엘리트 마케팅</li>
                         <li>대표자명 : 강경언</li>
+                        <li>사업자등록번호 : 730-88-03692</li>
                         <li>통신판매업 신고번호 : 제 2021-경기광명-2192 호</li>
                         <li>사업장 주소 : 경기도 남양주시 별내중앙로 34, 502-비25호(별내동)</li>
                         <li>전화번호 : 070-4334-0570</li>
@@ -591,6 +592,16 @@
             </div>
             
             <hr class="my-8 border-gray-800">
+            
+            <!-- Legal Links -->
+            <div class="flex flex-wrap justify-center gap-4 mb-6">
+                <a href="{{ url_for('main.terms') }}" class="text-gray-400 hover:text-white text-sm transition-colors duration-200">이용약관</a>
+                <span class="text-gray-600">|</span>
+                <a href="{{ url_for('main.privacy') }}" class="text-gray-400 hover:text-white text-sm transition-colors duration-200">개인정보 처리방침</a>
+                <span class="text-gray-600">|</span>
+                <a href="{{ url_for('main.refund') }}" class="text-gray-400 hover:text-white text-sm transition-colors duration-200">환불정책</a>
+            </div>
+            
             <div class="flex flex-col md:flex-row justify-between items-center">
                 <p class="text-gray-400 text-sm">&copy; 2024 쏙AI. All rights reserved.</p>
                 <p class="text-gray-400 text-sm mt-2 md:mt-0">Made with ❤️ using AI Technology</p>
