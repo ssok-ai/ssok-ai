@@ -32,7 +32,7 @@ class AIWriter {
     _buildSpecialtyCatalog() {
         return [
             { group: '의학과', items: [
-                '내과','외과','정형외과','신경외과','흉부외과','성형외과','마취통증의학과','소아청소년과','산부인과','피부과','비뇨의학과','안과','이비인후과','정신건강의학과','재활의학과','가정의학과','응급의학과','진단검사의학과','병리과','방사선종양학과','핵의학과'
+                '피부과','성형외과','정형외과','신경외과','내과','외과','흉부외과','마취통증의학과','소아청소년과','산부인과','비뇨의학과','안과','이비인후과','정신건강의학과','재활의학과','가정의학과','응급의학과','진단검사의학과','병리과','방사선종양학과','핵의학과'
             ]},
             { group: '치과 분야', items: [
                 '치과보존과 (충치 치료)','치과교정과 (교정)','치과보철과 (틀니·크라운)','구강악안면외과 (사랑니, 턱 수술)','소아치과','치주과 (잇몸)','예방치과','구강내과','통합치의학과'
@@ -311,6 +311,74 @@ class AIWriter {
                     this.showAlert(err.message || '자동 입력 중 오류가 발생했습니다.', 'error');
                 } finally {
                     // 국소 로딩바 숨김
+                    if (localLoading) localLoading.classList.add('hidden');
+                    this.showLoading(false);
+                }
+            });
+        }
+
+        // 블로그 자동 입력 버튼 (네이버 등)
+        const autofillFromBlogBtn = document.getElementById('autofillFromBlogBtn');
+        if (autofillFromBlogBtn) {
+            autofillFromBlogBtn.addEventListener('click', async () => {
+                const urlInput = document.getElementById('blogUrl');
+                const localLoading = document.getElementById('blogAutofillLoading');
+                const normalizedWrap = document.getElementById('normalizedBlogUrlWrap');
+                const normalizedEl = document.getElementById('normalizedBlogUrl');
+                const url = (urlInput?.value || '').trim();
+                if (!url) {
+                    this.showAlert('블로그 링크를 입력하세요.', 'error');
+                    return;
+                }
+                try {
+                    if (localLoading) localLoading.classList.remove('hidden');
+                    this.showLoading(true);
+                    const resp = await fetch('/blog/ai-writer/api/autofill-from-blog', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ url })
+                    });
+                    const result = await resp.json();
+                    if (!result.success) throw new Error(result.error || '자동 입력 실패');
+
+                    const d = result.data || {};
+                    this.setInputValue('topic', d.topic || '');
+                    this.setInputValue('target_audience', d.target_audience || '');
+                    this.setInputValue('key_message', d.key_message || '');
+                    this.setInputValue('keywords', d.keywords || '');
+
+                    // 키워드 태그 즉시 반영
+                    const keywordsInput = document.getElementById('keywords');
+                    const keywordTags = document.getElementById('keywordTags');
+                    if (keywordsInput && keywordTags) {
+                        const keywords = (keywordsInput.value || '').split(/[,#\s]+/).filter(k => k.trim());
+                        keywordTags.innerHTML = '';
+                        keywords.slice(0, 5).forEach(keyword => {
+                            if (keyword.trim()) {
+                                const tag = document.createElement('span');
+                                tag.className = 'keyword-tag';
+                                tag.textContent = '#' + keyword.trim();
+                                keywordTags.appendChild(tag);
+                            }
+                        });
+                    }
+
+                    // 정규화 URL 표시
+                    if (normalizedEl && normalizedWrap) {
+                        const norm = result.normalized_url || '';
+                        if (norm) {
+                            normalizedEl.textContent = norm;
+                            normalizedWrap.classList.remove('hidden');
+                        } else {
+                            normalizedWrap.classList.add('hidden');
+                        }
+                    }
+
+                    this.showAlert('블로그 링크 기반으로 1단계를 채웠습니다!', 'success');
+                } catch (err) {
+                    console.error(err);
+                    this.showAlert(err.message || '자동 입력 중 오류가 발생했습니다.', 'error');
+                } finally {
                     if (localLoading) localLoading.classList.add('hidden');
                     this.showLoading(false);
                 }
@@ -1872,18 +1940,22 @@ class AIWriter {
     showActionButtons() {
         const copyBtn = document.getElementById('copyBtn');
         const downloadBtn = document.getElementById('downloadBtn');
+        const downloadImagesZipBtn = document.getElementById('downloadImagesZipBtn');
         
         if (copyBtn) copyBtn.classList.remove('hidden');
         if (downloadBtn) downloadBtn.classList.remove('hidden');
+        if (downloadImagesZipBtn) downloadImagesZipBtn.classList.remove('hidden');
     }
     
     // 액션 버튼 숨김
     hideActionButtons() {
         const copyBtn = document.getElementById('copyBtn');
         const downloadBtn = document.getElementById('downloadBtn');
+        const downloadImagesZipBtn = document.getElementById('downloadImagesZipBtn');
         
         if (copyBtn) copyBtn.classList.add('hidden');
         if (downloadBtn) downloadBtn.classList.add('hidden');
+        if (downloadImagesZipBtn) downloadImagesZipBtn.classList.add('hidden');
     }
     
     // 알림 표시
@@ -1993,6 +2065,46 @@ function setupExistingEventListeners() {
             a.click();
             document.body.removeChild(a);
             URL.revokeObjectURL(url);
+        });
+    }
+
+    // 이미지 ZIP 일괄 다운로드
+    const downloadImagesZipBtn = document.getElementById('downloadImagesZipBtn');
+    if (downloadImagesZipBtn) {
+        downloadImagesZipBtn.addEventListener('click', async function() {
+            try {
+                const contentId = window.aiWriter && window.aiWriter.currentContentId;
+                if (!contentId) {
+                    window.aiWriter && window.aiWriter.showAlert('다운로드할 콘텐츠가 없습니다. 먼저 콘텐츠를 생성하세요.', 'error');
+                    return;
+                }
+                downloadImagesZipBtn.disabled = true;
+                const original = downloadImagesZipBtn.innerHTML;
+                downloadImagesZipBtn.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i>준비 중';
+
+                const url = `/blog/ai-writer/api/content/${contentId}/download-images-zip`;
+                const resp = await fetch(url);
+                if (!resp.ok) {
+                    const txt = await resp.text();
+                    throw new Error(txt || '다운로드 실패');
+                }
+                const blob = await resp.blob();
+                const dlUrl = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = dlUrl;
+                a.download = `images_${contentId}.zip`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(dlUrl);
+                window.aiWriter && window.aiWriter.showAlert('이미지 ZIP 다운로드가 시작되었습니다.', 'success');
+            } catch (err) {
+                console.error(err);
+                window.aiWriter && window.aiWriter.showAlert('이미지 ZIP 다운로드 중 오류가 발생했습니다.', 'error');
+            } finally {
+                downloadImagesZipBtn.disabled = false;
+                downloadImagesZipBtn.innerHTML = '<i class="fas fa-file-archive mr-1"></i>이미지 ZIP';
+            }
         });
     }
 } 

@@ -1,4 +1,4 @@
-from flask import Blueprint, render_template, request, jsonify, session, abort
+from flask import Blueprint, render_template, request, jsonify, session, abort, send_file
 from flask_login import login_required, current_user
 from app import db
 from app.models import AIWriterSession, AIGeneratedContent, AIWriterPrompt, User, CreditTransaction, Subscription
@@ -15,6 +15,11 @@ from werkzeug.utils import secure_filename
 from app.utils.ai_generator_video_util import generate_gif_from_image_with_veo
 import time
 from app.utils.credits import get_available_credits, deduct_credits
+from urllib.parse import urlparse, parse_qs
+import io
+import zipfile
+import base64
+import mimetypes
 
 # Blueprint 생성
 bp = Blueprint('ai_writer', __name__, url_prefix='/blog/ai-writer')
@@ -616,6 +621,162 @@ def gif_from_image(content_id):
 
 
 
+@bp.route('/api/content/<int:content_id>/download-images-zip', methods=['GET'])
+@login_required
+def download_images_zip(content_id):
+    """생성된 콘텐츠에 포함된 이미지들을 ZIP으로 일괄 다운로드한다."""
+    try:
+        content = AIGeneratedContent.query.filter_by(
+            id=content_id,
+            user_id=current_user.id
+        ).first_or_404()
+
+        image_urls = set()
+
+        # 1) DB images 배열
+        try:
+            for url in (content.images or []):
+                if isinstance(url, str) and url.strip():
+                    image_urls.add(url.strip())
+        except Exception:
+            pass
+
+        # 2) 본문 HTML 내 <img src="...">
+        try:
+            html_text = (content.content_html or '')
+            for m in re.finditer(r'<img[^>]+src=["\']([^"\']+)', html_text, re.IGNORECASE):
+                src = (m.group(1) or '').strip()
+                if src:
+                    image_urls.add(src)
+        except Exception:
+            pass
+
+        if not image_urls:
+            return jsonify({'success': False, 'error': '다운로드할 이미지가 없습니다.'}), 400
+
+        def _is_data_url(u: str) -> bool:
+            return u.startswith('data:image/') and ';base64,' in u
+
+        def _read_data_url(u: str):
+            try:
+                header, b64 = u.split(',', 1)
+                mime = header.split(':', 1)[1].split(';', 1)[0]
+                return base64.b64decode(b64), mime
+            except Exception:
+                return None, None
+
+        def _map_to_local_path(u: str) -> str:
+            # '/static/...' 또는 'static/...' 또는 '/app/static/...' 지원
+            if not u:
+                return ''
+            s = u.lstrip('/')
+            if s.startswith('app/static/'):
+                local_rel = s
+            elif s.startswith('static/'):
+                local_rel = 'app/' + s
+            else:
+                return ''
+            norm = os.path.normpath(local_rel)
+            # 안전 검사: app/static 하위만 허용
+            base_dir = os.path.normpath(os.path.join('app', 'static'))
+            if not norm.startswith(base_dir):
+                return ''
+            return norm
+
+        def _read_local_file(path: str):
+            try:
+                with open(path, 'rb') as f:
+                    return f.read()
+            except Exception:
+                return None
+
+        def _read_remote_file(u: str):
+            try:
+                rr = requests.get(u, timeout=15)
+                if not rr.ok:
+                    return None, None
+                content_type = rr.headers.get('Content-Type', '')
+                return rr.content, content_type
+            except Exception:
+                return None, None
+
+        def _guess_ext_from_mime(mime: str) -> str:
+            if not mime:
+                return ''
+            ext = mimetypes.guess_extension(mime.split(';')[0].strip())
+            return ext or ''
+
+        # ZIP 생성
+        buffer = io.BytesIO()
+        used_names = set()
+        with zipfile.ZipFile(buffer, 'w', zipfile.ZIP_DEFLATED) as zf:
+            index = 1
+            for url in image_urls:
+                data = None
+                mime = None
+                filename = None
+
+                # data URL
+                if _is_data_url(url):
+                    data, mime = _read_data_url(url)
+                    filename = f'image_{index}{_guess_ext_from_mime(mime) or ".png"}'
+                else:
+                    # 로컬 정적 파일?
+                    local_path = _map_to_local_path(url)
+                    if local_path:
+                        data = _read_local_file(local_path)
+                        # 확장자 추정은 경로에서
+                        base = os.path.basename(local_path)
+                        filename = base or None
+                    else:
+                        # 원격 URL
+                        data, mime = _read_remote_file(url)
+                        # URL 경로에서 파일명 추정
+                        try:
+                            parsed = urlparse(url)
+                            base = os.path.basename(parsed.path)
+                            filename = base or None
+                        except Exception:
+                            filename = None
+
+                if not data:
+                    index += 1
+                    continue
+
+                # 파일명 보정
+                if not filename:
+                    filename = f'image_{index}{_guess_ext_from_mime(mime) or ".png"}'
+                # 확장자 없으면 mime 기반 추가
+                if '.' not in filename and mime:
+                    filename = filename + (_guess_ext_from_mime(mime) or '')
+
+                # 중복 파일명 처리
+                name = filename
+                if name in used_names:
+                    stem, ext = os.path.splitext(name)
+                    suffix = 2
+                    while f'{stem}_{suffix}{ext}' in used_names:
+                        suffix += 1
+                    name = f'{stem}_{suffix}{ext}'
+                used_names.add(name)
+
+                zf.writestr(name, data)
+                index += 1
+
+        buffer.seek(0)
+
+        ts = datetime.now().strftime('%Y%m%d_%H%M%S')
+        download_name = f'images_{content_id}_{ts}.zip'
+        return send_file(
+            buffer,
+            mimetype='application/zip',
+            as_attachment=True,
+            download_name=download_name
+        )
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
 @bp.route('/history')
 @login_required
 def history():
@@ -768,6 +929,176 @@ def _extract_json(text: str):
         pass
     return None
 
+
+# -------------------------
+# 블로그 링크 → 1단계 자동 채움 API (Jina Reader 사용)
+# -------------------------
+
+def _ensure_https(url: str) -> str:
+    if not url:
+        return ''
+    u = url.strip()
+    if u.startswith('http://'):
+        return 'https://' + u[len('http://'):]
+    if not u.startswith('https://'):
+        return 'https://' + u
+    return u
+
+
+def _normalize_naver_blog_url(raw_url: str) -> str:
+    """네이버 블로그 포스트 URL을 m.blog.naver.com/<user>/<postId> 형식으로 정규화한다.
+
+    지원 형태 예시:
+    - https://blog.naver.com/yjno12015/223880803442
+    - http://blog.naver.com/yjno12015/223880803442
+    - https://m.blog.naver.com/yjno12015/223880803442
+    - blog.naver.com/yjno12015/223880803442
+    - https://blog.naver.com/PostView.naver?blogId=yjno12015&logNo=223880803442
+    - https://blog.naver.com/PostView.nhn?blogId=yjno12015&logNo=223880803442
+    """
+    if not raw_url:
+        return ''
+    u = _ensure_https(raw_url)
+    p = urlparse(u)
+    host = (p.hostname or '').lower()
+
+    if 'blog.naver.com' not in host:
+        # 네이버 블로그가 아니면 단순 https 보정만 적용
+        return u
+
+    # 기본 도메인은 모바일 도메인으로 통일
+    base = 'https://m.blog.naver.com'
+
+    # 경로형: /{userId}/{postId}
+    path = (p.path or '').strip('/').split('/')
+    if len(path) >= 2 and path[0] and path[1].isdigit():
+        user_id = path[0]
+        post_id = path[1]
+        return f"{base}/{user_id}/{post_id}"
+
+    # 쿼리형: PostView.naver(.nhn)? with blogId, logNo
+    if (p.path or '').lower().startswith('/postview'):
+        qs = parse_qs(p.query or '')
+        blog_id = (qs.get('blogId') or qs.get('blogid') or [''])[0]
+        log_no = (qs.get('logNo') or qs.get('logno') or [''])[0]
+        if blog_id and log_no:
+            return f"{base}/{blog_id}/{log_no}"
+
+    # 기타: 가능한 한 path에서 유사 패턴 추출 시도
+    if len(path) >= 2:
+        user_id, post_id = path[0], path[1]
+        if user_id and post_id:
+            return f"{base}/{user_id}/{post_id}"
+
+    # 실패 시 원본을 https만 보정하여 반환
+    return u
+
+
+@bp.route('/api/autofill-from-blog', methods=['POST'])
+@login_required
+def autofill_from_blog():
+    """블로그(특히 네이버) 링크를 받아 본문을 크롤링 후 1단계 입력값 초안을 반환한다."""
+    try:
+        data = request.get_json(silent=True) or {}
+        raw_url = (data.get('url') or '').strip()
+        if not raw_url:
+            return jsonify({'success': False, 'error': '블로그 링크가 필요합니다.'}), 400
+
+        normalized_url = _normalize_naver_blog_url(raw_url)
+
+        # Jina Reader 설정
+        jina_api_key = os.environ.get('JINA_READER_API_KEY')
+        if not jina_api_key:
+            return jsonify({'success': False, 'error': 'JINA_READER_API_KEY 환경변수가 설정되어 있지 않습니다.'}), 500
+
+        headers = {
+            'Authorization': f'Bearer {jina_api_key}',
+            'Content-Type': 'application/json',
+            'X-Engine': 'direct',
+            'X-Retain-Images': 'none'
+        }
+        payload = {
+            'url': normalized_url,
+            'viewport': { 'width': 400, 'height': 680 }
+        }
+
+        r = requests.post('https://r.jina.ai/', headers=headers, json=payload, timeout=20)
+        if not r.ok or not (r.text or '').strip():
+            return jsonify({'success': False, 'error': '블로그 본문을 가져오지 못했습니다. URL 또는 접근 권한을 확인해주세요.'}), 502
+
+        page_text = (r.text or '').strip()
+
+        # Gemini 요약으로 1단계 초안 생성
+        gemini_api_key = os.environ.get('GEMINI_API_KEY')
+        if not gemini_api_key:
+            return jsonify({'success': False, 'error': 'GEMINI_API_KEY가 설정되어 있지 않아 AI 요약을 수행할 수 없습니다.'}), 500
+
+        client = google_genai.Client(api_key=gemini_api_key)
+
+        transcript = page_text[:8000] if len(page_text) > 8000 else page_text
+
+        instruction = (
+            "아래 블로그 본문 내용을 바탕으로 블로그 글 작성 1단계 입력값을 매우 상세하게 한국어로 만들어줘. "
+            "JSON만 반환해. 키는 topic, target_audience, key_message(본문 내용 바탕으로 보고서 작성하듯 자세히 설명), keywords(최대 5개 해시태그를 쉼표로 구분, #포함)."
+        )
+
+        prompt = f"""{instruction}
+
+[블로그 본문]
+{transcript}
+
+출력 형식 예시:
+{{
+  \"topic\": \"...\",
+  \"target_audience\": \"...\",
+  \"key_message\": \"...\",
+  \"keywords\": \"#키워드1, #키워드2, #키워드3\"
+}}"""
+
+        contents = [
+            genai_types.Content(
+                role="user",
+                parts=[genai_types.Part.from_text(text=prompt)],
+            )
+        ]
+        config = genai_types.GenerateContentConfig(
+            temperature=0.3,
+            response_mime_type="text/plain",
+            thinking_config=genai_types.ThinkingConfig(thinking_budget=0),
+        )
+
+        response = client.models.generate_content(
+            model="gemini-2.5-flash",
+            contents=contents,
+            config=config,
+        )
+
+        text = response.text if hasattr(response, 'text') else str(response)
+        data_json = _extract_json(text)
+        if not isinstance(data_json, dict):
+            return jsonify({'success': False, 'error': 'AI 응답 처리에 실패했습니다.'}), 500
+
+        topic = (data_json.get('topic') or '').strip() or "블로그 본문 기반 주제"
+        target_audience = (data_json.get('target_audience') or '').strip() or "일반 독자"
+        key_message = (data_json.get('key_message') or '').strip() or "블로그 핵심 내용을 블로그 문맥에 맞게 요약 및 확장"
+        keywords = (data_json.get('keywords') or '').strip()
+        if not keywords:
+            words = re.findall(r"[\w가-힣]{2,}", topic)
+            keywords = ', '.join([f"#{w[:20]}" for w in words[:5]]) if words else "#블로그, #AI요약"
+
+        return jsonify({
+            'success': True,
+            'data': {
+                'topic': topic,
+                'target_audience': target_audience,
+                'key_message': key_message,
+                'keywords': keywords,
+            },
+            'normalized_url': normalized_url,
+        })
+
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
 
 # -------------------------
 # 파일 업로드: 원장님 사진

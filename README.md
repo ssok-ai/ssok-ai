@@ -19,6 +19,7 @@
   - 동시 여러 요청 시에도 `ai_generated_contents.images`에 빠짐없이 병합 저장되도록 트랜잭션 잠금/재조회 병합 처리 적용
 - **이미지 재생성**: 생성된 이미지를 개별적으로 재생성하여 교체
 - **유튜브 링크 자동 입력(1단계)**: `/blog/ai-writer`에서 유튜브 URL을 넣으면 1단계(주제/타겟/핵심메시지/키워드)를 자동 채움
+- **블로그 링크 자동 입력(1단계)**: 네이버 블로그 URL만으로도 1단계를 자동 채움. `blog.naver.com/...`, `m.blog.naver.com/...` 모두 입력 가능하며, 내부적으로 모바일 형식(`https://m.blog.naver.com/<user>/<postId>`)으로 정규화 후 크롤링하여 초안을 생성
 - **유튜브 → GIF(4단계 선택)**: 유튜브 링크와 시작 시각(예: 00:05 또는 00:00:05)을 선택하면 해당 5초 구간을 720p로 변환해 GIF 생성 후 본문 맨 위에 자동 삽입. 시작 시각을 여러 개 선택할 수 있으며, 입력한 순서대로 여러 개의 GIF가 생성·삽입됩니다.
   - 숫자 선택기(HH:MM:SS)로 쉽게 시간 입력 가능
   - 유튜브 미리보기(내장 플레이어) 제공, "현재 시각 추가" 버튼으로 재생 중 시점을 바로 추가
@@ -192,6 +193,22 @@ flask run --no-reload
 - 상단의 "유튜브 링크로 1단계 자동 입력" 영역에 유튜브 URL을 입력 후 자동 입력 버튼 클릭
 - 내부적으로 `/blog/ai-writer/api/autofill-from-youtube` API가 RapidAPI `youtube-data16`로 제목/채널 등 메타를 조회해 초안을 생성합니다.
 - 환경변수 `RAPIDAPI_KEY`가 설정되어 있으면 사용됩니다. 없을 때도 제한적으로 동작하지만, 키 설정을 권장합니다.
+
+### 8-1. 블로그 링크 자동 입력(네이버) 사용법
+
+- 경로: `http://localhost:5000/blog/ai-writer`
+- 1단계에 "블로그 링크로 자동 입력" 입력창에 네이버 블로그 URL을 입력 후 확인 버튼 클릭
+- 지원 입력 예시(모두 동일하게 정규화되어 처리됩니다):
+  - `https://blog.naver.com/yjno12015/223880803442`
+  - `blog.naver.com/yjno12015/223880803442`
+  - `https://m.blog.naver.com/yjno12015/223880803442`
+  - `https://blog.naver.com/PostView.naver?blogId=yjno12015&logNo=223880803442`
+- 정규화 결과: 항상 `https://m.blog.naver.com/yjno12015/223880803442` 형식으로 표시됩니다.
+- 내부 동작: Jina Reader API(`https://r.jina.ai/`)로 본문을 추출 → Gemini로 요약하여 `topic/target_audience/key_message/keywords` 자동 완성
+- 필요 환경변수: `.env`에 아래를 추가하세요
+```
+JINA_READER_API_KEY=jina_xxx_your_api_key
+```
 
 ### 9. FFmpeg 설치(유튜브 → GIF 기능용)
 - Windows: `winget install Gyan.FFmpeg` 또는 `https://www.gyan.dev/ffmpeg/builds/` 에서 ffmpeg 다운로드 후 PATH 등록
