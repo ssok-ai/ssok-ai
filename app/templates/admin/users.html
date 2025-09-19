@@ -71,6 +71,7 @@
                     <th>사용자</th>
                     <th>이메일</th>
                     <th>권한</th>
+                    <th>이메일 인증</th>
                     <th>승인 상태</th>
                     <th>상태</th>
                     <th>가입일</th>
@@ -104,6 +105,13 @@
                             <span class="status-badge status-inactive">
                                 일반 사용자
                             </span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if user.is_email_verified %}
+                            <span class="status-badge status-completed"><i class="fas fa-envelope-open-text mr-1"></i>인증됨</span>
+                        {% else %}
+                            <span class="status-badge status-pending"><i class="fas fa-envelope mr-1"></i>미인증</span>
                         {% endif %}
                     </td>
                     <td>
@@ -238,8 +246,9 @@ document.getElementById('applyFilterBtn').addEventListener('click', function() {
         
         // 상태 필터
         if (statusFilter) {
-            const statusElement = row.querySelector('td:nth-child(5) span');
-            const isActive = statusElement.classList.contains('bg-green-100');
+            // 상태 컬럼은 7번째 셀(선택 체크박스 포함 기준)
+            const statusElement = row.querySelector('td:nth-child(7) span');
+            const isActive = statusElement && statusElement.textContent.includes('활성');
             if ((statusFilter === 'active' && !isActive) || (statusFilter === 'inactive' && isActive)) {
                 show = false;
             }
@@ -247,8 +256,9 @@ document.getElementById('applyFilterBtn').addEventListener('click', function() {
         
         // 권한 필터
         if (roleFilter) {
+            // 권한 컬럼은 4번째 셀
             const roleElement = row.querySelector('td:nth-child(4) span');
-            const isAdmin = roleElement.classList.contains('bg-yellow-100');
+            const isAdmin = roleElement && roleElement.textContent.includes('관리자');
             if ((roleFilter === 'admin' && !isAdmin) || (roleFilter === 'user' && isAdmin)) {
                 show = false;
             }
@@ -256,8 +266,8 @@ document.getElementById('applyFilterBtn').addEventListener('click', function() {
         
         // 검색 쿼리
         if (searchQuery) {
-            const username = row.querySelector('td:nth-child(2)').textContent.toLowerCase();
-            const email = row.querySelector('td:nth-child(3)').textContent.toLowerCase();
+            const username = (row.querySelector('td:nth-child(2)')?.textContent || '').toLowerCase();
+            const email = (row.querySelector('td:nth-child(3)')?.textContent || '').toLowerCase();
             if (!username.includes(searchQuery) && !email.includes(searchQuery)) {
                 show = false;
             }
@@ -299,6 +309,8 @@ function viewUserDetail(userId) {
             if (data.success) {
                 const user = data.user;
                 const modalContent = document.getElementById('userDetailContent');
+                const verifiedClass = user.is_email_verified ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800';
+                const approvalClass = user.approval_status === 'approved' ? 'bg-green-100 text-green-800' : (user.approval_status === 'pending' ? 'bg-yellow-100 text-yellow-800' : 'bg-red-100 text-red-800');
                 
                 modalContent.innerHTML = `
                     <h3 class="text-2xl font-bold text-gray-900 mb-6">사용자 상세 정보</h3>
@@ -320,16 +332,21 @@ function viewUserDetail(userId) {
                                     <dd class="text-gray-900">${user.email}</dd>
                                 </div>
                                 <div>
+                                    <dt class="text-sm font-medium text-gray-500">이메일 인증</dt>
+                                    <dd class="text-gray-900">
+                                        <span class="inline-block px-2 py-1 rounded-full text-xs font-medium ${verifiedClass}">
+                                            ${user.is_email_verified ? '인증됨' : '미인증'}
+                                        </span>
+                                    </dd>
+                                </div>
+                                <div>
                                     <dt class="text-sm font-medium text-gray-500">소개</dt>
                                     <dd class="text-gray-900">${user.bio || '소개글이 없습니다.'}</dd>
                                 </div>
                                 <div>
                                     <dt class="text-sm font-medium text-gray-500">승인 상태</dt>
                                     <dd class="text-gray-900">
-                                        <span class="inline-block px-2 py-1 rounded-full text-xs font-medium
-                                            ${user.approval_status === 'approved' ? 'bg-green-100 text-green-800' : 
-                                              user.approval_status === 'pending' ? 'bg-yellow-100 text-yellow-800' : 
-                                              'bg-red-100 text-red-800'}">
+                                        <span class="inline-block px-2 py-1 rounded-full text-xs font-medium ${approvalClass}">
                                             ${user.approval_status === 'approved' ? '승인됨' : 
                                               user.approval_status === 'pending' ? '대기중' : '거부됨'}
                                         </span>

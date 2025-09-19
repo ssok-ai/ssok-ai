@@ -581,6 +581,7 @@ def get_user_detail(user_id):
                 'username': user.username,
                 'full_name': user.full_name,
                 'email': user.email,
+                'is_email_verified': bool(getattr(user, 'is_email_verified', False)),
                 'bio': user.bio,
                 'is_admin': user.is_admin,
                 'is_active': user.is_active,
