@@ -637,6 +637,22 @@
             <!-- 좌측: 입력 폼 (모바일 최적화) -->
             <div class="lg:col-span-1 space-y-4 sm:space-y-6">
                 <form id="blogForm" class="space-y-4 sm:space-y-6">
+                    <!-- 글쓰기 유형 선택: 전환용 / 정보성 -->
+                    <div class="form-section">
+                        <div class="px-4 sm:px-6 py-3 sm:py-4">
+                            <div class="flex items-center justify-between mb-3">
+                                <h3 class="text-base sm:text-lg font-semibold">글쓰기 유형</h3>
+                            </div>
+                            <div class="p-0 sm:p-0">
+                                <div class="inline-flex rounded-lg border border-gray-200 overflow-hidden">
+                                    <button type="button" id="writingTypeConversionBtn" class="px-4 py-2 text-sm font-medium bg-orange-50 text-orange-700 border-r border-gray-200 focus:outline-none">전환용</button>
+                                    <button type="button" id="writingTypeInfoBtn" class="px-4 py-2 text-sm font-medium bg-white text-gray-700 focus:outline-none">정보성</button>
+                                </div>
+                                <p class="mt-2 text-xs text-gray-500">전환용: 문의/예약 유도 중심 · 정보성: 교육/안내 중심</p>
+                            </div>
+                            <input type="hidden" id="writingType" value="conversion">
+                        </div>
+                    </div>
                     <!-- 0단계: 브랜딩/가치입증 정보 설정 -->
                     <div class="form-section">
                         <div class="step-header px-4 sm:px-6 py-3 sm:py-4 flex items-center justify-between cursor-pointer" onclick="toggleStep(0)">

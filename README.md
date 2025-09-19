@@ -560,6 +560,27 @@ flask deploy
     - `flask db migrate -m "Add support center models"`
     - `flask db upgrade`
 
+## 🆕 업데이트: AI Writer 글쓰기 유형 선택(전환/정보성)
+
+- 위치
+  - 템플릿: `app/templates/blog/ai_writer.html` (전환용/정보성 버튼 및 `writingType` 히든 필드 추가)
+  - 프론트엔드: `app/static/js/ai_writer.js` (`writing_type` 토글/수집 및 생성 요청에 포함)
+ - 백엔드: `app/utils/ai_generator.py` (`_generate_blog_content`에서 본문은 `content` 공용, 시스템은 `writing_type`에 따라 `system_content`/`system_content_informational` 분기)
+  - 테스트 스크립트: `scripts/print_ai_writer_prompts.py` (DB의 프롬프트 현황 출력)
+
+- 사용법
+  - 화면 상단의 글쓰기 유형에서 전환용/정보성을 선택하세요. 기본값은 전환용입니다.
+ - 생성 요청 시 `writing_type`이 함께 전송되어, 본문 프롬프트는 항상 `content`를 사용하고, 시스템 프롬프트는 `system_content`(전환용)/`system_content_informational`(정보성)로 선택됩니다. 정보성용 시스템 프롬프트가 없으면 `system_content`로 폴백합니다.
+
+- 프롬프트 점검
+  - Windows PowerShell:
+    - `python scripts/print_ai_writer_prompts.py`
+ - 출력: `type=title, system_title, content, system_content, system_content_informational, image` 별 프롬프트 목록 및 미리보기
+
+- 비고
+ - 신규 프롬프트 타입: `system_content_informational`(정보성 시스템 템플릿)
+  - 필요 시 SQL로 추가 후 관리 페이지에서 수정하세요.
+
 ## 📋 법적 문서 및 약관
 
 - **이용약관**: `/terms` - 서비스 이용에 관한 전반적인 약관 및 조건
@@ -568,3 +589,13 @@ flask deploy
 - **사업자 정보**: 푸터에 사업자등록번호(730-88-03692) 포함된 완전한 사업자 정보 표시
 - **위치**: 모든 법적 문서는 푸터 하단에 링크로 제공되며, `app/main/routes.py`에서 라우트 관리
 - **템플릿**: `app/templates/main/terms.html`, `privacy.html`, `refund.html`에서 각각 관리
+
+## 🆕 업데이트: 로그아웃 안정성 개선 (2025-09)
+
+- 설정(`config.py`)
+  - `BASE_DOMAIN` 설정 시 세션/리멤버 쿠키 도메인을 `.{BASE_DOMAIN}`로 통일: `SESSION_COOKIE_DOMAIN`, `REMEMBER_COOKIE_DOMAIN`
+  - 운영 환경에서 `SESSION_COOKIE_SECURE=True`, `REMEMBER_COOKIE_SECURE=True` 활성화 (HTTPS 권장)
+- 인증 라우트(`app/auth/routes.py`)
+  - 로그인: `remember` 값 불리언 안전 변환 처리(체크박스 on/true/1 인식)
+  - 로그아웃: `logout_user()` 후 서버 세션 비우고, `remember_token` 및 세션 쿠키를 도메인/경로 포함해 명시적으로 삭제
+  - 영향: www/비www, 서브도메인 간 이동/리다이렉트 후에도 로그아웃 상태가 일관되게 반영됨

@@ -623,7 +623,7 @@ class AIContentGenerator:
             str: 생성된 블로그 본문
         """
         try:
-            # 프롬프트 템플릿 가져오기
+            # 프롬프트 템플릿 가져오기 (본문은 공용 content 사용)
             prompt_template = self._get_prompt_template('content')
             
             # 브랜딩 정보 가져오기
@@ -662,8 +662,15 @@ class AIContentGenerator:
             # Gemini API 호출 (새로운 방식)
             from google.genai import types
             
-            # 콘텐츠용 시스템 프롬프트 가져오기
-            system_prompt = self._get_prompt_template('system_content')
+            # 콘텐츠용 시스템 프롬프트 가져오기 (전환/정보성 분기)
+            system_prompt_type = 'system_content'
+            if (request_data.get('writing_type') or '').strip().lower() == 'informational':
+                system_prompt_type = 'system_content_informational'
+            try:
+                system_prompt = self._get_prompt_template(system_prompt_type)
+            except Exception:
+                # 신규 시스템 프롬프트가 없다면 기본 system_content로 폴백
+                system_prompt = self._get_prompt_template('system_content')
             
             model = "gemini-2.5-pro"
             contents = [

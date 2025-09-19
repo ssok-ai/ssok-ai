@@ -46,6 +46,14 @@ class Config:
     BASE_DOMAIN = os.environ.get('BASE_DOMAIN')
     FORCE_WWW_REDIRECT = str(os.environ.get('FORCE_WWW_REDIRECT', 'false')).lower() in ('1', 'true', 'yes')
     
+    # 세션/리멤버 쿠키 도메인 설정 (www/비www 모두에서 동작)
+    if BASE_DOMAIN:
+        SESSION_COOKIE_DOMAIN = f".{BASE_DOMAIN}"
+        REMEMBER_COOKIE_DOMAIN = f".{BASE_DOMAIN}"
+    else:
+        SESSION_COOKIE_DOMAIN = None
+        REMEMBER_COOKIE_DOMAIN = None
+    
     # 포트원 결제 설정
     PORTONE_STORE_ID = os.environ.get('PORTONE_STORE_ID', 'store-4ff4af41-85e3-4559-8eb8-0d08a2c6ceec')
     PORTONE_API_SECRET = os.environ.get('PORTONE_API_SECRET', 'HANRJfja3s99wdqfE57TZ2pPGk20GYyrVX23RPMwKNHtwdjV8w4V8qJGuK4ldraXzpw3ETZHyBXuPU6N')
@@ -64,6 +72,9 @@ class ProductionConfig(Config):
     SQLALCHEMY_ECHO = False
     # 템플릿 자동 리로드 방지
     TEMPLATES_AUTO_RELOAD = False
+    # 보안 쿠키 설정 (HTTPS 환경 권장)
+    SESSION_COOKIE_SECURE = True
+    REMEMBER_COOKIE_SECURE = True
 
 class TestingConfig(Config):
     """테스트 환경 설정"""

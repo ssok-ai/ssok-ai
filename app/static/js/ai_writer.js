@@ -26,6 +26,7 @@ class AIWriter {
         this.initSpecialtySelect();
         this._initDirectorPhoto();
         this._resetYoutubeGifSection(); // 초기 상태로 완전 초기화
+        this._initWritingTypeToggle();
     }
 
     // 0단계 전문분야: 카탈로그
@@ -521,6 +522,29 @@ class AIWriter {
         });
     }
 
+    _initWritingTypeToggle() {
+        const hidden = document.getElementById('writingType');
+        const btnConv = document.getElementById('writingTypeConversionBtn');
+        const btnInfo = document.getElementById('writingTypeInfoBtn');
+        if (!hidden || !btnConv || !btnInfo) return;
+
+        const setActive = (type) => {
+            hidden.value = type;
+            if (type === 'conversion') {
+                btnConv.className = 'px-4 py-2 text-sm font-medium bg-orange-50 text-orange-700 border-r border-gray-200 focus:outline-none';
+                btnInfo.className = 'px-4 py-2 text-sm font-medium bg-white text-gray-700 focus:outline-none';
+            } else {
+                btnConv.className = 'px-4 py-2 text-sm font-medium bg-white text-gray-700 border-r border-gray-200 focus:outline-none';
+                btnInfo.className = 'px-4 py-2 text-sm font-medium bg-orange-50 text-orange-700 focus:outline-none';
+            }
+        };
+
+        btnConv.addEventListener('click', () => setActive('conversion'));
+        btnInfo.addEventListener('click', () => setActive('informational'));
+        // 초기 상태
+        setActive(hidden.value || 'conversion');
+    }
+
     // 5단계: 원장님 사진 업로드 UI 초기화
     _initDirectorPhoto() {
         const fileInput = document.getElementById('directorPhotoInput');
@@ -692,6 +716,7 @@ class AIWriter {
             // 0단계 데이터
             branding_info: document.getElementById('brandingInfo').value,
             specialties: this._getSelectedSpecialties(),
+            writing_type: (document.getElementById('writingType')?.value || 'conversion'),
             
             // 1단계 데이터
             topic: document.getElementById('topic').value,

@@ -1,4 +1,4 @@
-from flask import render_template, request, redirect, url_for, flash, session, jsonify
+from flask import render_template, request, redirect, url_for, flash, session, jsonify, current_app, make_response
 from flask_login import login_user, logout_user, login_required, current_user
 from app.auth import bp
 from app.models import User, SystemSetting, CreditTransaction
@@ -13,7 +13,9 @@ def login():
     if request.method == 'POST':
         username = request.form.get('username')
         password = request.form.get('password')
-        remember = request.form.get('remember', False)
+        # 'remember' 체크박스 안전 처리
+        remember_raw = request.form.get('remember')
+        remember = True if str(remember_raw).lower() in ('1', 'true', 'on', 'y', 'yes') else False
         
         if not username or not password:
             flash('사용자명과 비밀번호를 입력해주세요.', 'error')
@@ -164,10 +166,33 @@ def register():
 @bp.route('/logout')
 def logout():
     """로그아웃"""
+    # Flask-Login 세션 로그아웃
     logout_user()
+
+    # 서버 세션 비우기
     session.clear()
+
+    # 응답 생성 (쿠키 강제 삭제 포함)
+    response = make_response(redirect(url_for('main.index')))
+
+    try:
+        # Remember me 쿠키 강제 삭제
+        remember_cookie_name = current_app.config.get('REMEMBER_COOKIE_NAME', 'remember_token')
+        remember_cookie_domain = current_app.config.get('REMEMBER_COOKIE_DOMAIN', current_app.config.get('SESSION_COOKIE_DOMAIN'))
+        remember_cookie_path = current_app.config.get('REMEMBER_COOKIE_PATH', '/')
+        response.delete_cookie(remember_cookie_name, domain=remember_cookie_domain, path=remember_cookie_path)
+
+        # 세션 쿠키도 정리 (필수는 아님)
+        session_cookie_name = current_app.config.get('SESSION_COOKIE_NAME', 'session')
+        session_cookie_domain = current_app.config.get('SESSION_COOKIE_DOMAIN')
+        session_cookie_path = current_app.config.get('SESSION_COOKIE_PATH', '/')
+        response.delete_cookie(session_cookie_name, domain=session_cookie_domain, path=session_cookie_path)
+    except Exception:
+        # 쿠키 삭제 실패는 무시 (플랫폼/도메인에 따라 차이 가능)
+        pass
+
     flash('로그아웃되었습니다.', 'info')
-    return redirect(url_for('main.index'))
+    return response
 
 @bp.route('/profile')
 @login_required

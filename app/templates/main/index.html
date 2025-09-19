@@ -343,13 +343,21 @@
                 <h3 class="text-xl sm:text-2xl font-bold mb-3 sm:mb-4">🎬 실제 서비스 작동 과정</h3>
                 <p class="text-orange-100 mb-4 sm:mb-6 text-sm sm:text-base">키워드 입력 → 원고 생성 → 이미지/GIF 생성까지 전체 프로세스</p>
                 
-                <!-- Placeholder for Demo Video/GIF -->
+                <!-- Demo Video: 실제 시연 영상 삽입 -->
                 <div class="bg-gray-900 bg-opacity-80 rounded-lg sm:rounded-xl p-4 sm:p-6 lg:p-8 mb-4 sm:mb-6">
-                    <div class="aspect-video bg-gray-800 bg-opacity-90 rounded-lg flex items-center justify-center">
-                        <div class="text-center px-4">
-                            <i class="fas fa-play-circle text-4xl sm:text-5xl lg:text-6xl text-white mb-3 sm:mb-4"></i>
-                            <p class="text-lg sm:text-xl font-semibold">실제 시연 영상</p>
-                            <p class="text-orange-100 text-sm sm:text-base">키워드 '관절염 예방법' → 완성된 블로그 원고 + 이미지</p>
+                    <div class="aspect-video bg-gray-800 bg-opacity-90 rounded-lg relative overflow-hidden">
+                        <video id="video0" class="absolute inset-0 w-full h-full object-cover cursor-pointer"
+                               autoplay
+                               muted
+                               loop
+                               playsinline>
+                            <source src="{{ url_for('static', filename='images/쏙 ai 메인페이지 영상.mp4') }}" type="video/mp4">
+                        </video>
+                        <div id="playOverlay0" class="absolute inset-0 flex items-center justify-center bg-black bg-opacity-50 cursor-pointer transition-opacity duration-300 opacity-0 pointer-events-none no-reveal" style="z-index: 9999 !important;">
+                            <div class="text-white text-center">
+                                <i class="fas fa-play-circle text-4xl sm:text-5xl lg:text-6xl mb-2 animate-pulse"></i>
+                                <p class="text-sm sm:text-base font-semibold">클릭하여 재생</p>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -921,6 +929,7 @@
     // 비디오 클릭 시 재생 기능
     function setupVideoPlayback() {
         const videoConfigs = [
+            { video: '#video0', overlay: '#playOverlay0' },
             { video: '#video1', overlay: '#playOverlay1' },
             { video: '#video2', overlay: '#playOverlay2' },
             { video: '#video3', overlay: '#playOverlay3' },
