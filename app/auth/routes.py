@@ -1,11 +1,14 @@
 from flask import render_template, request, redirect, url_for, flash, session, jsonify, current_app, make_response
 from flask_login import login_user, logout_user, login_required, current_user
 from app.auth import bp
-from app.models import User, SystemSetting, CreditTransaction
+from app.models import User, SystemSetting, CreditTransaction, EmailVerificationToken
 from app import db
 from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.utils import secure_filename
+from datetime import datetime, timedelta
+import secrets
 import os
+from app.utils.email_verification import send_verification_email
 
 @bp.route('/login', methods=['GET', 'POST'])
 def login():
@@ -18,12 +21,38 @@ def login():
         remember = True if str(remember_raw).lower() in ('1', 'true', 'on', 'y', 'yes') else False
         
         if not username or not password:
-            flash('사용자명과 비밀번호를 입력해주세요.', 'error')
+            flash('ID와 비밀번호를 입력해주세요.', 'error')
             return render_template('auth/login.html')
         
         user = User.query.filter_by(username=username, is_active=True).first()
         
         if user and check_password_hash(user.password_hash, password):
+            # 이메일 인증 여부 확인: 비밀번호가 존재하고 미인증이면 인증 메일 재발송
+            if getattr(user, 'password_hash', None) and not getattr(user, 'is_email_verified', False):
+                try:
+                    # 기존 토큰 제거 후 새 토큰 발급(24시간 유효)
+                    try:
+                        EmailVerificationToken.query.filter_by(user_id=user.id).delete()
+                    except Exception:
+                        pass
+                    token = secrets.token_urlsafe(32)
+                    expires_at = datetime.utcnow() + timedelta(hours=24)
+                    evt = EmailVerificationToken(user_id=user.id, token=token, expires_at=expires_at)
+                    db.session.add(evt)
+                    db.session.commit()
+
+                    verification_url = url_for('auth.verify_email', token=token, _external=True)
+                    send_ok = send_verification_email(user.email, verification_url)
+
+                    if send_ok:
+                        # 중앙 팝업으로 안내
+                        flash('인증 메일을 재발송했습니다. 메일함(스팸함 포함)을 확인해 주세요.', 'modal')
+                    else:
+                        flash('이메일 재발송에 실패했습니다. 잠시 후 다시 시도해 주세요.', 'error')
+                except Exception:
+                    db.session.rollback()
+                    flash('이메일 재발송 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.', 'error')
+                return render_template('auth/login.html')
             # 승인 여부 확인
             if user.approval_status != 'approved':
                 if user.approval_status == 'pending':
@@ -48,7 +77,7 @@ def login():
                 return redirect(next_page)
             return redirect(url_for('main.index'))
         else:
-            flash('잘못된 사용자명 또는 비밀번호입니다.', 'error')
+            flash('잘못된 ID 또는 비밀번호입니다.', 'error')
     
     return render_template('auth/login.html')
 
@@ -106,7 +135,7 @@ def register():
         
         # 중복 확인
         if User.query.filter_by(username=username).first():
-            flash('이미 사용 중인 사용자명입니다.', 'error')
+            flash('이미 사용 중인 ID입니다.', 'error')
             return render_template('auth/register.html')
         
         if User.query.filter_by(email=email).first():
@@ -126,6 +155,16 @@ def register():
             
             db.session.add(user)
             db.session.flush()  # user.id 확보
+
+            # 이메일 인증 토큰 생성 (24시간 유효)
+            try:
+                EmailVerificationToken.query.filter_by(user_id=user.id).delete()
+            except Exception:
+                pass
+            token = secrets.token_urlsafe(32)
+            expires_at = datetime.utcnow() + timedelta(hours=24)
+            evt = EmailVerificationToken(user_id=user.id, token=token, expires_at=expires_at)
+            db.session.add(evt)
 
             # 승인된 사용자에게만 기본 크래딧 지급
             if approval_status == 'approved':
@@ -150,10 +189,19 @@ def register():
 
             db.session.commit()
             
-            if approval_status == 'approved':
-                flash('회원가입이 완료되었습니다. 로그인해주세요.', 'success')
-            else:
-                flash('회원가입이 완료되었습니다. 관리자 승인 후 이용 가능합니다.', 'info')
+            # 인증 메일 발송
+            try:
+                verification_url = url_for('auth.verify_email', token=token, _external=True)
+                send_ok = send_verification_email(user.email, verification_url)
+                if send_ok:
+                    flash('이메일 인증 링크를 전송했습니다. 메일함(스팸함 포함)을 확인해 주세요.', 'success')
+                else:
+                    flash('회원가입은 완료되었으나 이메일 발송에 실패했습니다. 잠시 후 다시 시도해 주세요.', 'warning')
+            except Exception:
+                flash('회원가입은 완료되었으나 이메일 발송 중 오류가 발생했습니다.', 'warning')
+            
+            if approval_status != 'approved':
+                flash('관리자 승인 후 이용 가능합니다.', 'info')
             
             return redirect(url_for('auth.login'))
             
@@ -162,6 +210,52 @@ def register():
             flash('회원가입 중 오류가 발생했습니다.', 'error')
     
     return render_template('auth/register.html')
+
+@bp.route('/verify-email/<token>')
+def verify_email(token):
+    """이메일 인증 링크 처리"""
+    if not token:
+        flash('유효하지 않은 인증 링크입니다.', 'error')
+        return redirect(url_for('auth.login'))
+    try:
+        evt = EmailVerificationToken.query.filter_by(token=token).first()
+        if not evt:
+            flash('존재하지 않거나 이미 사용된 인증 링크입니다.', 'error')
+            return redirect(url_for('auth.login'))
+        if evt.expires_at and evt.expires_at < datetime.utcnow():
+            # 만료된 토큰은 제거
+            try:
+                db.session.delete(evt)
+                db.session.commit()
+            except Exception:
+                db.session.rollback()
+            flash('인증 링크가 만료되었습니다. 다시 인증 메일을 요청해 주세요.', 'error')
+            return redirect(url_for('auth.login'))
+
+        user = User.query.get(evt.user_id)
+        if not user:
+            flash('인증 처리 중 오류가 발생했습니다.', 'error')
+            return redirect(url_for('auth.login'))
+
+        # 이메일 인증 완료 처리
+        try:
+            user.is_email_verified = True
+            # 동일 사용자 토큰 정리
+            EmailVerificationToken.query.filter_by(user_id=user.id).delete()
+            db.session.commit()
+        except Exception:
+            db.session.rollback()
+            flash('인증 처리에 실패했습니다. 잠시 후 다시 시도해 주세요.', 'error')
+            return redirect(url_for('auth.login'))
+
+        if user.approval_status != 'approved':
+            flash('이메일 인증이 완료되었습니다. 관리자 승인 후 이용 가능합니다.', 'success')
+        else:
+            flash('이메일 인증이 완료되었습니다. 이제 로그인하실 수 있습니다.', 'success')
+        return redirect(url_for('auth.login'))
+    except Exception:
+        flash('인증 처리 중 오류가 발생했습니다.', 'error')
+        return redirect(url_for('auth.login'))
 
 @bp.route('/logout')
 def logout():
@@ -287,16 +381,16 @@ def change_password():
 
 @bp.route('/api/check-username')
 def check_username():
-    """사용자명 중복 확인 API"""
+    """ID 중복 확인 API"""
     username = request.args.get('username')
     if not username:
-        return jsonify({'available': False, 'message': '사용자명을 입력해주세요.'})
+        return jsonify({'available': False, 'message': 'ID를 입력해주세요.'})
     
     user = User.query.filter_by(username=username).first()
     if user:
-        return jsonify({'available': False, 'message': '이미 사용 중인 사용자명입니다.'})
+        return jsonify({'available': False, 'message': '이미 사용 중인 ID입니다.'})
     
-    return jsonify({'available': True, 'message': '사용 가능한 사용자명입니다.'})
+    return jsonify({'available': True, 'message': '사용 가능한 ID입니다.'})
 
 @bp.route('/api/check-email')
 def check_email():

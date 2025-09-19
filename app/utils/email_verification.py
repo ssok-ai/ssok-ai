@@ -2,7 +2,7 @@ import logging
 import secrets
 from datetime import datetime, timedelta
 
-from utils.email_utils import send_simple_email
+from app.utils.email_utils import send_simple_email
 
 
 logger = logging.getLogger(__name__)
@@ -81,40 +81,21 @@ def create_and_store_token(conn, cursor, user_id: int, hours_valid: int = 24) ->
     conn.commit()
     return token, expires_at
 
-def build_verification_email(language: str, verification_url: str) -> tuple[str, str]:
-    """Return (subject, body) for the verification email in the given language."""
-    if language == 'ko':
-        subject = '[상세페이지 AI] 이메일 인증을 완료해 주세요'
-        body = (
-            '회원가입을 요청해 주셔서 감사합니다.\n\n'
-            '아래 링크를 클릭하여 이메일 인증을 완료해 주세요. 링크는 24시간 동안 유효합니다.\n\n'
-            f'이메일 인증 완료하기: {verification_url}\n\n'
-            '만약 본인이 요청한 것이 아니라면 이 메일을 무시하셔도 됩니다.'
-        )
-        return subject, body
-    elif language == 'ja':
-        subject = '[상세페이지 AI] メールアドレスの認証をお願いします'
-        body = (
-            '会員登録をお申し込みいただき、ありがとうございます。\n\n'
-            '下記のリンクをクリックしてメールアドレスの認証を完了してください。リンクは24時間有効です。\n\n'
-            f'メールアドレス認証を完了する: {verification_url}\n\n'
-            'ご本人様が要求されたものでない場合は、このメールを無視してください。'
-        )
-        return subject, body
-    else:
-        subject = '[Detail Page AI] Please verify your email address'
-        body = (
-            'Thanks for signing up!\n\n'
-            'Please click the link below to verify your email. The link is valid for 24 hours.\n\n'
-            f'Verify Email Address: {verification_url}\n\n'
-            'If you did not request this, you can safely ignore this email.'
-        )
-        return subject, body
+def build_verification_email(verification_url: str) -> tuple[str, str]:
+    """한국어 전용 이메일 인증 제목/본문을 반환한다."""
+    subject = '[쏙 AI] 이메일 인증을 완료해 주세요'
+    body = (
+        '회원가입을 요청해 주셔서 감사합니다.\n\n'
+        '아래 링크를 클릭하여 이메일 인증을 완료해 주세요. 링크는 24시간 동안 유효합니다.\n\n'
+        f'이메일 인증 완료하기: {verification_url}\n\n'
+        '만약 본인이 요청한 것이 아니라면 이 메일을 무시하셔도 됩니다.'
+    )
+    return subject, body
 
 
-def send_verification_email(to_email: str, language: str, verification_url: str) -> bool:
-    """Send the verification email using the simple email utility."""
-    subject, body = build_verification_email(language, verification_url)
+def send_verification_email(to_email: str, verification_url: str) -> bool:
+    """인증 메일을 발송한다(한국어)."""
+    subject, body = build_verification_email(verification_url)
     return send_simple_email(to_email, subject, body)
 
 

@@ -1,5 +1,53 @@
 # Alzal Blog
 
+## 이메일 인증 기능 추가
+
+회원가입 시 입력한 이메일로 인증 링크가 발송되며, 인증을 완료하기 전까지는 로그인이 제한됩니다.
+
+- 인증 링크: `/auth/verify-email/<token>`
+- 회원가입 완료 후 플래시 메시지로 메일 발송 안내가 표시됩니다.
+- 로그인 시 인증되지 않은 계정은 "이메일 인증이 필요" 안내와 함께 차단됩니다.
+
+### 환경변수(.env) 설정
+
+다음 값을 `.env`에 추가/수정해 주세요. Gmail을 사용하는 경우 앱 비밀번호를 사용해야 합니다.
+
+```
+# SMTP 설정
+SMTP_SERVER=smtp.gmail.com
+SMTP_PORT=587
+SMTP_USER=your_smtp_username@gmail.com
+SMTP_PASSWORD=your_app_password_or_smtp_password
+SENDER_EMAIL=noreply@your-domain.com
+
+# (선택) 외부 링크 스킴 고정: 배포 환경에서 https 권장
+PREFERRED_URL_SCHEME=https
+
+# (선택) 쿠키 도메인 통합이 필요한 경우 설정
+# BASE_DOMAIN=your-domain.com
+```
+
+### 마이그레이션 적용
+
+모델 변경 사항(`users.is_email_verified` 추가, `email_verification_tokens` 테이블 생성)이 포함되어 있으므로 마이그레이션을 적용해야 합니다.
+PowerShell 사용 시 다음 순서로 실행하세요.
+
+```
+$env:FLASK_APP="app.py"
+flask db upgrade
+```
+
+적용 내용:
+- `users.is_email_verified` 컬럼 추가 및 인덱스 생성
+- 기존 비밀번호가 있는 레거시 사용자 `is_email_verified=1`로 백필(잠금 방지)
+- `email_verification_tokens` 테이블 생성(토큰/만료 관리)
+
+### 동작 요약
+
+1) 회원가입 성공 → 인증 토큰 생성(24시간 유효) → 인증 메일 발송
+2) 사용자가 메일의 링크 클릭 → 인증 처리 완료 → 로그인 가능
+3) 관리자 승인이 필요한 계정은 이메일 인증 완료 후에도 승인 대기 상태면 로그인 제한 메시지 표출
+
 현대적이고 아름다운 디자인의 Flask 블로그 플랫폼입니다.
 
 ## 🚀 주요 기능

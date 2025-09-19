@@ -913,7 +913,7 @@ def payments_subscriptions():
     if plan:
         query = query.filter(Subscription.plan_code == plan)
     if q:
-        # 사용자명/이메일로 검색
+        # ID/이메일로 검색
         query = query.join(User, Subscription.user_id == User.id).filter(
             (User.username.ilike(f'%{q}%')) | (User.email.ilike(f'%{q}%'))
         )

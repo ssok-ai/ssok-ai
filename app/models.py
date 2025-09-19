@@ -14,6 +14,8 @@ class User(UserMixin, db.Model):
     bio = db.Column(db.Text, nullable=True)
     is_active = db.Column(db.Boolean, default=True, nullable=False)
     is_admin = db.Column(db.Boolean, default=False, nullable=False)
+    # 이메일 인증 여부
+    is_email_verified = db.Column(db.Boolean, default=False, nullable=False, index=True)
     # 크래딧 잔액
     credits = db.Column(db.Integer, default=0, nullable=False)
     # 승인 관련 필드
@@ -54,6 +56,20 @@ class User(UserMixin, db.Model):
             'created_at': self.created_at.isoformat(),
             'updated_at': self.updated_at.isoformat()
         }
+
+
+class EmailVerificationToken(db.Model):
+    """이메일 인증 토큰 모델"""
+    __tablename__ = 'email_verification_tokens'
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False, index=True)
+    token = db.Column(db.String(128), unique=True, nullable=False, index=True)
+    expires_at = db.Column(db.DateTime, nullable=False, index=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+
+    # 관계
+    user = db.relationship('User', backref=db.backref('email_verification_tokens', lazy='dynamic', cascade='all, delete-orphan'))
 
 class Category(db.Model):
     """카테고리 모델"""
