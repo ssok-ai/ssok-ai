@@ -7,8 +7,17 @@
 <!-- 커밍순 스크립트 -->
 <script>
 (function() {
-    // 커밍순 모드 활성화
-    const isComingSoon = true;
+    // 테스트 계정 체크 - 테스트 계정만 페이지 접근 허용
+    const allowedTestAccounts = ['test_payment']; // 허용된 테스트 계정 목록
+    
+    // 현재 로그인된 사용자 정보 확인
+    let currentUsername = null;
+    {% if current_user.is_authenticated %}
+    currentUsername = '{{ current_user.username }}';
+    {% endif %}
+    
+    // 테스트 계정이 아닌 경우 커밍순 모드 활성화
+    const isComingSoon = !allowedTestAccounts.includes(currentUsername);
     
     if (isComingSoon) {
         // 페이지 로드 시 모든 컨텐츠 숨기기
