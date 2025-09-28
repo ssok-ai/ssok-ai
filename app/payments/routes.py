@@ -545,50 +545,64 @@ def get_plans():
     })
 
 
-@payments_bp.route('/credits/purchase', methods=['POST'])
+@payments_bp.route('/credits/purchase/prepare', methods=['POST'])
 @login_required
-def purchase_credits():
-    """개별 크레딧 구매 (포트원 일반결제)
-
-    요청 JSON: { "quantity": 10 }  # 구매 크레딧 수량 (정수)
-    단가: CREDIT_UNIT_PRICE (원)
-    만료: 30일
-    """
+def prepare_credit_purchase():
+    """크레딧 구매 준비 - 결제 ID 생성"""
     try:
         data = request.get_json() or {}
         quantity = int(data.get('quantity') or 0)
         if quantity <= 0:
             return jsonify({'success': False, 'error': '구매 수량은 1 이상이어야 합니다.'}), 400
 
-        # 결제 생성 (포트원 단건 결제)
+        # 결제 ID 생성
         total_amount = int(quantity * CREDIT_UNIT_PRICE)
         payment_id = f'credit_{uuid.uuid4().hex}'
+        
+        return jsonify({
+            'success': True,
+            'payment_id': payment_id,
+            'quantity': quantity,
+            'unit_price': CREDIT_UNIT_PRICE,
+            'total_amount': total_amount,
+            'order_name': f'크레딧 {quantity}개 구매'
+        })
 
-        url = f'https://api.portone.io/payments/{payment_id}'
+    except Exception as e:
+        logger.error(f"크레딧 구매 준비 오류: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+@payments_bp.route('/credits/purchase/confirm', methods=['POST'])
+@login_required
+def confirm_credit_purchase():
+    """크레딧 구매 확정 - 포트원 결제 검증 후 크레딧 지급"""
+    try:
+        data = request.get_json() or {}
+        payment_id = data.get('payment_id')
+        quantity = int(data.get('quantity') or 0)
+        
+        if not payment_id or quantity <= 0:
+            return jsonify({'success': False, 'error': '잘못된 요청입니다.'}), 400
+
+        # 포트원 결제 상태 확인
         headers = get_portone_headers()
-        payment_data = {
-            'orderName': f'크레딧 {quantity}개 구매',
-            'amount': {
-                'total': total_amount
-            },
-            'currency': 'KRW',
-            'customData': {
-                'userId': current_user.id,
-                'creditQuantity': quantity,
-            }
-        }
-
-        logger.info(f"크레딧 구매 결제 요청: {payment_data}")
-        response = requests.post(url, json=payment_data, headers=headers)
-        logger.info(f"크레딧 구매 결제 응답: {response.status_code} {response.text}")
+        verify_url = f'https://api.portone.io/payments/{payment_id}'
+        
+        logger.info(f"크레딧 구매 검증 요청: {payment_id}")
+        response = requests.get(verify_url, headers=headers)
+        logger.info(f"크레딧 구매 검증 응답: {response.status_code} {response.text}")
 
         if response.status_code != 200:
-            return jsonify({'success': False, 'error': '결제 요청에 실패했습니다.'}), 400
+            return jsonify({'success': False, 'error': '결제 검증에 실패했습니다.'}), 400
 
-        result = response.json() or {}
-        payment_info = result.get('payment', {})
-        # 프론트에서 결제창 완료 콜백 없이 서버 응답만으로 확정(테스트/간소화)
-        if not payment_info.get('paidAt'):
+        result = response.json()
+        payment_status = result.get('status')
+        paid_amount = result.get('amount', {}).get('paid', 0)
+        
+        expected_amount = quantity * CREDIT_UNIT_PRICE
+        
+        if payment_status != 'PAID' or paid_amount != expected_amount:
+            logger.error(f"결제 상태 불일치: status={payment_status}, paid={paid_amount}, expected={expected_amount}")
             return jsonify({'success': False, 'error': '결제가 완료되지 않았습니다.'}), 400
 
         # 결제 성공 → 크레딧 버킷 지급 (만료 30일)
@@ -610,13 +624,13 @@ def purchase_credits():
             'payment_id': payment_id,
             'quantity': quantity,
             'unit_price': CREDIT_UNIT_PRICE,
-            'total_amount': total_amount,
+            'total_amount': expected_amount,
             'balance': new_balance,
         })
 
     except Exception as e:
         db.session.rollback()
-        logger.error(f"크레딧 구매 오류: {e}")
+        logger.error(f"크레딧 구매 확정 오류: {e}")
         return jsonify({'success': False, 'error': str(e)}), 500
 
 @payments_bp.route('/upgrade', methods=['POST'])
