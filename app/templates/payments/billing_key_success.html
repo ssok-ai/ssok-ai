@@ -64,13 +64,40 @@ document.addEventListener('DOMContentLoaded', function() {
     const actualBillingKey = urlParams.get('billing_key');
     const billingKeyRequestId = urlParams.get('billing_key_request_id') || urlParams.get('billing_key_id') || urlParams.get('billingKeyId');
     const planCode = urlParams.get('plan_code') || sessionStorage.getItem('current_plan_code');
+    const code = urlParams.get('code');
+    const message = urlParams.get('message');
+    const pgCode = urlParams.get('pgCode');
     
     console.log('URL 파라미터:', {
         billing_key: actualBillingKey,
         billing_key_request_id: billingKeyRequestId,
         plan_code: planCode,
+        code: code,
+        message: message,
+        pgCode: pgCode,
         all_params: Object.fromEntries(urlParams)
     });
+
+    // 취소 또는 실패 시 바로 가격 페이지로 리다이렉션
+    if (code && (code.includes('FAILURE') || code.includes('CANCEL') || pgCode === 'USER_CANCEL')) {
+        console.log('결제 취소 또는 실패 감지:', { code, message, pgCode });
+        
+        // 취소/실패 메시지 표시 후 리다이렉션
+        let alertMessage = '결제가 취소되었습니다.';
+        if (message) {
+            // 메시지 디코딩 및 정리
+            const decodedMessage = decodeURIComponent(message)
+                .replace(/\[.*?\]/g, '') // [USER_CANCEL] 같은 태그 제거
+                .trim();
+            if (decodedMessage && decodedMessage !== '취소되었습니다.') {
+                alertMessage = decodedMessage;
+            }
+        }
+        
+        alert(alertMessage);
+        window.location.href = '/pricing';
+        return; // 함수 종료
+    }
     
     // 프로그레스 바 애니메이션
     const progressInterval = setInterval(() => {

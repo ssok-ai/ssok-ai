@@ -24,7 +24,7 @@ logger.setLevel(logging.DEBUG)
 # 포트원 설정
 PORTONE_STORE_ID = os.environ.get('PORTONE_STORE_ID', 'store-83c00d04-681f-42f5-9407-47b352217561')
 PORTONE_API_SECRET = os.environ.get('PORTONE_API_SECRET', 'HANRJfja3s99wdqfE57TZ2pPGk20GYyrVX23RPMwKNHtwdjV8w4V8qJGuK4ldraXzpw3ETZHyBXuPU6N')
-PORTONE_CHANNEL_KEY = os.environ.get('PORTONE_CHANNEL_KEY', 'channel-key-542cf125-ad9e-48f7-a58e-3af57f66c891')
+PORTONE_CHANNEL_KEY = os.environ.get('PORTONE_CHANNEL_KEY', 'channel-key-7aca37b3-6774-47d0-b57b-9cd7940ea6de')
 
 # 포트원 설정 로깅
 logger.info(f"포트원 설정 - Store ID: {PORTONE_STORE_ID}")
@@ -632,6 +632,65 @@ def confirm_credit_purchase():
         db.session.rollback()
         logger.error(f"크레딧 구매 확정 오류: {e}")
         return jsonify({'success': False, 'error': str(e)}), 500
+
+@payments_bp.route('/credits/purchase/success')
+@login_required
+def credit_purchase_success():
+    """크레딧 구매 성공 페이지 (포트원 리디렉션)"""
+    payment_id = request.args.get('payment_id')
+    quantity = int(request.args.get('quantity', 0))
+    
+    if not payment_id or quantity <= 0:
+        flash('잘못된 접근입니다.', 'error')
+        return redirect(url_for('main.pricing'))
+    
+    # 자동으로 결제 확정 처리
+    try:
+        # 포트원 결제 상태 확인
+        headers = get_portone_headers()
+        verify_url = f'https://api.portone.io/payments/{payment_id}'
+        
+        logger.info(f"크레딧 구매 성공 페이지 - 결제 검증: {payment_id}")
+        response = requests.get(verify_url, headers=headers)
+        logger.info(f"크레딧 구매 성공 페이지 - 검증 응답: {response.status_code}")
+
+        if response.status_code == 200:
+            result = response.json()
+            payment_status = result.get('status')
+            paid_amount = result.get('amount', {}).get('paid', 0)
+            expected_amount = quantity * CREDIT_UNIT_PRICE
+            
+            if payment_status == 'PAID' and paid_amount == expected_amount:
+                # 결제 성공 → 크레딧 지급
+                new_balance = add_credit_bucket(
+                    user_id=current_user.id,
+                    amount=float(quantity),
+                    source='purchase',
+                    reference_id=payment_id,
+                    days_valid=30,
+                    transaction_reason='purchase_grant',
+                    transaction_details={'unit_price': CREDIT_UNIT_PRICE, 'quantity': quantity}
+                )
+                db.session.commit()
+                
+                return render_template('payments/credit_purchase_success.html',
+                                     payment_id=payment_id,
+                                     quantity=quantity,
+                                     total_amount=expected_amount,
+                                     balance=new_balance)
+            else:
+                logger.error(f"크레딧 구매 - 결제 상태 불일치: status={payment_status}, paid={paid_amount}")
+                flash('결제 처리 중 오류가 발생했습니다.', 'error')
+        else:
+            logger.error(f"크레딧 구매 - 결제 검증 실패: {response.status_code}")
+            flash('결제 검증에 실패했습니다.', 'error')
+            
+    except Exception as e:
+        logger.error(f"크레딧 구매 성공 페이지 오류: {e}")
+        flash('결제 처리 중 오류가 발생했습니다.', 'error')
+        db.session.rollback()
+    
+    return redirect(url_for('main.pricing'))
 
 @payments_bp.route('/upgrade', methods=['POST'])
 @login_required

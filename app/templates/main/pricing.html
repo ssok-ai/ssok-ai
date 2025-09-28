@@ -1043,9 +1043,10 @@
     updatePremiumPricing();
     calculateCosts();
 
-    // 포트원 V2 정기결제 함수들
+    // 포트원 V2 결제 설정
     const PORTONE_STORE_ID = 'store-83c00d04-681f-42f5-9407-47b352217561';
-    const PORTONE_CHANNEL_KEY = 'channel-key-542cf125-ad9e-48f7-a58e-3af57f66c891';
+    const PORTONE_CHANNEL_KEY = 'channel-key-7aca37b3-6774-47d0-b57b-9cd7940ea6de'; // 단건 결제용
+    const PORTONE_BILLING_CHANNEL_KEY = 'channel-key-542cf125-ad9e-48f7-a58e-3af57f66c891'; // 빌링(정기결제)용
 
     // 구독 시작 함수
     async function subscribeToPlan(planType, defaultCount) {
@@ -1189,7 +1190,7 @@
             const response = await PortOne.requestIssueBillingKey({
                 storeId: PORTONE_STORE_ID,
                 billingKeyMethod: 'CARD',
-                channelKey: PORTONE_CHANNEL_KEY,
+                channelKey: PORTONE_BILLING_CHANNEL_KEY, // 빌링 전용 채널키 사용
                 billingKeyId: billingKeyRequestId,
                 orderName: `${planInfo.name} 정기결제 등록`,
                 customer: {
@@ -1441,6 +1442,10 @@
                 return;
             }
             
+            // 모바일 디바이스 감지
+            const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) || 
+                           window.innerWidth <= 768;
+            
             try {
                 const quantity = Math.max(1, parseInt((document.getElementById('creditQuantity')?.value) || '1', 10));
                 const totalAmount = quantity * CREDIT_UNIT_PRICE;
@@ -1472,9 +1477,10 @@
 
                 btnPurchaseCredits.textContent = '결제창 로딩중...';
 
-                // 2단계: 포트원 결제창 호출
-                console.log('포트원 결제창 호출 시작:', prepareData.payment_id);
-                const response = await PortOne.requestPayment({
+                // 2단계: 포트원 결제창 호출 (디바이스별 분기)
+                console.log('포트원 결제창 호출 시작:', prepareData.payment_id, '모바일:', isMobile);
+                
+                let paymentRequest = {
                     storeId: PORTONE_STORE_ID,
                     channelKey: PORTONE_CHANNEL_KEY,
                     paymentId: prepareData.payment_id,
@@ -1486,8 +1492,15 @@
                         fullName: window.currentUser ? window.currentUser.fullName : '',
                         email: window.currentUser ? window.currentUser.email : ''
                     }
-                });
+                };
 
+                // 모바일에서만 리다이렉트 URL 추가
+                if (isMobile) {
+                    paymentRequest.redirectUrl = window.location.origin + '/payments/credits/purchase/success?payment_id=' + prepareData.payment_id + '&quantity=' + quantity;
+                    paymentRequest.noticeUrls = [window.location.origin + '/payments/webhook'];
+                }
+
+                const response = await PortOne.requestPayment(paymentRequest);
                 console.log('포트원 결제 응답:', response);
 
                 if (response.code != null) {
@@ -1495,36 +1508,42 @@
                     throw new Error(`결제에 실패했습니다: ${response.message}`);
                 }
 
-                btnPurchaseCredits.textContent = '결제 확인중...';
+                // PC에서는 여기서 계속 진행 (기존 방식)
+                if (!isMobile) {
+                    btnPurchaseCredits.textContent = '결제 확인중...';
 
-                // 3단계: 서버에서 결제 검증 및 크레딧 지급
-                const confirmRes = await fetch('/payments/credits/purchase/confirm', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ 
-                        payment_id: prepareData.payment_id,
-                        quantity: quantity
-                    })
-                });
-                
-                console.log('크레딧 구매 확정 응답:', confirmRes.status);
-                const confirmData = await confirmRes.json();
-                console.log('크레딧 구매 확정 응답 데이터:', confirmData);
-                
-                if (!confirmData.success) {
-                    throw new Error(confirmData.error || '결제 확인에 실패했습니다.');
-                }
-                
-                alert(`결제가 완료되었습니다! 🎉\n\n✅ 크레딧 ${confirmData.quantity}개가 지급되었습니다.\n💰 결제 금액: ${confirmData.total_amount.toLocaleString()}원\n⏰ 만료일: 결제일로부터 30일 후\n\n현재 크레딧 잔액: ${confirmData.balance}개`);
-                
-                // 네비게이션 크레딧 뱃지 업데이트
-                if (typeof confirmData.balance === 'number') {
-                    const navCredits = document.getElementById('navCredits');
-                    if (navCredits) navCredits.textContent = confirmData.balance;
-                    const mobileNavCredits = document.getElementById('mobileNavCredits');
-                    if (mobileNavCredits) mobileNavCredits.textContent = confirmData.balance;
-                    const aiWriterBadge = document.getElementById('aiWriterCredits');
-                    if (aiWriterBadge) aiWriterBadge.textContent = confirmData.balance;
+                    // 3단계: 서버에서 결제 검증 및 크레딧 지급
+                    const confirmRes = await fetch('/payments/credits/purchase/confirm', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ 
+                            payment_id: prepareData.payment_id,
+                            quantity: quantity
+                        })
+                    });
+                    
+                    console.log('크레딧 구매 확정 응답:', confirmRes.status);
+                    const confirmData = await confirmRes.json();
+                    console.log('크레딧 구매 확정 응답 데이터:', confirmData);
+                    
+                    if (!confirmData.success) {
+                        throw new Error(confirmData.error || '결제 확인에 실패했습니다.');
+                    }
+                    
+                    alert(`결제가 완료되었습니다! 🎉\n\n✅ 크레딧 ${confirmData.quantity}개가 지급되었습니다.\n💰 결제 금액: ${confirmData.total_amount.toLocaleString()}원\n⏰ 만료일: 결제일로부터 30일 후\n\n현재 크레딧 잔액: ${confirmData.balance}개`);
+                    
+                    // 네비게이션 크레딧 뱃지 업데이트
+                    if (typeof confirmData.balance === 'number') {
+                        const navCredits = document.getElementById('navCredits');
+                        if (navCredits) navCredits.textContent = confirmData.balance;
+                        const mobileNavCredits = document.getElementById('mobileNavCredits');
+                        if (mobileNavCredits) mobileNavCredits.textContent = confirmData.balance;
+                        const aiWriterBadge = document.getElementById('aiWriterCredits');
+                        if (aiWriterBadge) aiWriterBadge.textContent = confirmData.balance;
+                    }
+                } else {
+                    // 모바일에서는 리디렉션되므로 여기까지 오지 않음
+                    console.log('모바일 - 리디렉션 대기 중...');
                 }
                 
             } catch (e) {

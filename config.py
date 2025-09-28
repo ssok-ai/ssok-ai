@@ -55,9 +55,9 @@ class Config:
         REMEMBER_COOKIE_DOMAIN = None
     
     # 포트원 결제 설정
-    PORTONE_STORE_ID = os.environ.get('PORTONE_STORE_ID', 'store-4ff4af41-85e3-4559-8eb8-0d08a2c6ceec')
+    PORTONE_STORE_ID = os.environ.get('PORTONE_STORE_ID', 'store-83c00d04-681f-42f5-9407-47b352217561')
     PORTONE_API_SECRET = os.environ.get('PORTONE_API_SECRET', 'HANRJfja3s99wdqfE57TZ2pPGk20GYyrVX23RPMwKNHtwdjV8w4V8qJGuK4ldraXzpw3ETZHyBXuPU6N')
-    PORTONE_CHANNEL_KEY = os.environ.get('PORTONE_CHANNEL_KEY', 'channel-key-542cf125-ad9e-48f7-a58e-3af57f66c891')
+    PORTONE_CHANNEL_KEY = os.environ.get('PORTONE_CHANNEL_KEY', 'channel-key-7aca37b3-6774-47d0-b57b-9cd7940ea6de')
 
 class DevelopmentConfig(Config):
     """개발 환경 설정"""
