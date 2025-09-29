@@ -884,6 +884,37 @@ def payments_dashboard():
         for r in plan_rows
     ]
 
+    # 단건 결제(크레딧 구매) 통계 추가
+    from app.models import CreditTransaction
+    credit_purchase_total = db.session.query(
+        func.coalesce(func.sum(CreditTransaction.amount), 0)
+    ).filter(
+        CreditTransaction.reason == 'purchase_grant'
+    ).scalar() or 0
+
+    # 최근 7일 크레딧 구매 내역
+    credit_purchase_7d = db.session.query(
+        func.count(CreditTransaction.id)
+    ).filter(
+        CreditTransaction.reason == 'purchase_grant',
+        CreditTransaction.created_at >= datetime.utcnow() - timedelta(days=7)
+    ).scalar() or 0
+
+    # 최근 7일 크레딧 구매 매출
+    credit_revenue_7d = db.session.query(
+        func.coalesce(func.sum(CreditTransaction.amount), 0)
+    ).filter(
+        CreditTransaction.reason == 'purchase_grant',
+        CreditTransaction.created_at >= datetime.utcnow() - timedelta(days=7)
+    ).scalar() or 0
+
+    # 크레딧 단가 가져오기
+    try:
+        from app.payments.routes import CREDIT_UNIT_PRICE
+        credit_revenue_7d_amount = int(credit_revenue_7d * CREDIT_UNIT_PRICE)
+    except:
+        credit_revenue_7d_amount = 0
+
     return render_template(
         'admin/payments_dashboard.html',
         stats={
@@ -893,6 +924,9 @@ def payments_dashboard():
             'arr': int(arr),
             'new_7d': int(new_7d),
             'cancelled_7d': int(cancelled_last_7d),
+            'credit_purchase_total': int(credit_purchase_total),
+            'credit_purchase_7d': int(credit_purchase_7d),
+            'credit_revenue_7d': int(credit_revenue_7d_amount),
         },
         plan_breakdown=plan_breakdown,
     )
@@ -937,6 +971,59 @@ def payments_subscriptions():
         plan_options=plan_options,
     )
 
+
+@bp.route('/payments/credits')
+@login_required
+@admin_required
+def payments_credits():
+    """크레딧 구매 내역 관리 화면"""
+    from app.models import CreditTransaction
+    
+    # 필터
+    user_search = (request.args.get('user') or '').strip() or None
+    days = int(request.args.get('days') or 30)  # 기본 30일
+    
+    query = CreditTransaction.query.filter(
+        CreditTransaction.reason == 'purchase_grant'
+    )
+    
+    # 사용자 검색
+    if user_search:
+        query = query.join(User, CreditTransaction.user_id == User.id).filter(
+            (User.username.ilike(f'%{user_search}%')) | 
+            (User.email.ilike(f'%{user_search}%'))
+        )
+    
+    # 날짜 필터
+    if days > 0:
+        from datetime import timedelta
+        date_threshold = datetime.utcnow() - timedelta(days=days)
+        query = query.filter(CreditTransaction.created_at >= date_threshold)
+    
+    # 정렬 및 조회
+    credit_purchases = query.order_by(CreditTransaction.created_at.desc()).all()
+    
+    # 크레딧 단가 가져오기
+    try:
+        from app.payments.routes import CREDIT_UNIT_PRICE
+    except:
+        CREDIT_UNIT_PRICE = 2900
+    
+    # 통계 계산
+    total_purchases = len(credit_purchases)
+    total_credits = sum(tx.amount for tx in credit_purchases)
+    total_revenue = int(total_credits * CREDIT_UNIT_PRICE)
+    
+    return render_template(
+        'admin/payments_credits.html',
+        credit_purchases=credit_purchases,
+        user_search=user_search,
+        days=days,
+        total_purchases=total_purchases,
+        total_credits=int(total_credits),
+        total_revenue=total_revenue,
+        credit_unit_price=CREDIT_UNIT_PRICE,
+    )
 
 @bp.route('/payments/billing-profiles')
 @login_required
@@ -1242,6 +1329,43 @@ def api_toggle_billing_profile(profile_id):
     except Exception as e:
         db.session.rollback()
         return jsonify({'success': False, 'message': str(e)}), 400
+
+@bp.route('/api/credit-purchase/<int:purchase_id>')
+@login_required
+@admin_required
+def api_credit_purchase_detail(purchase_id):
+    """크레딧 구매 상세 정보 조회"""
+    try:
+        from app.models import CreditTransaction
+        
+        purchase = CreditTransaction.query.filter_by(
+            id=purchase_id,
+            reason='purchase_grant'
+        ).first()
+        
+        if not purchase:
+            return jsonify({'success': False, 'message': '구매 내역을 찾을 수 없습니다.'}), 404
+        
+        # JSON 직렬화 가능한 형태로 변환
+        purchase_data = {
+            'id': purchase.id,
+            'user_id': purchase.user_id,
+            'user_name': purchase.user.username if purchase.user else 'Unknown',
+            'user_email': purchase.user.email if purchase.user else 'Unknown',
+            'amount': purchase.amount,
+            'reason': purchase.reason,
+            'details': purchase.details,
+            'reference_id': purchase.details.get('reference_id') if purchase.details else None,
+            'created_at': purchase.created_at.isoformat() if purchase.created_at else None,
+        }
+        
+        return jsonify({
+            'success': True,
+            'purchase': purchase_data
+        })
+        
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
 
 
 # =============================
