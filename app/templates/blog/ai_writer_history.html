@@ -451,9 +451,9 @@
                         생성된 이미지
                     </div>
                     <div class="p-4 md:p-6">
-                        {% if not has_active_subscription %}
+                        {% if not can_use_gif %}
                         <div class="mb-4 rounded-lg border border-gray-200 bg-gray-50 p-4 text-center">
-                            <p class="text-sm text-gray-600 mb-2"><i class="fas fa-lock text-gray-400 mr-1"></i> 이미지 → GIF 생성은 구독자 전용입니다.</p>
+                            <p class="text-sm text-gray-600 mb-2"><i class="fas fa-lock text-gray-400 mr-1"></i> 이미지 → GIF 생성은 구독 또는 크레딧 구매 후 이용 가능합니다.</p>
                             <a href="/pricing" class="inline-flex items-center px-3 py-2 bg-gradient-to-r from-orange-500 to-red-500 text-white rounded-lg shadow hover:from-orange-600 hover:to-red-600 text-sm">
                                 <i class="fas fa-crown mr-2"></i>요금제 보러가기
                             </a>
@@ -997,14 +997,14 @@ class AIWriterHistory {
 
             // 이미지 → GIF 생성 이벤트
             imagesGrid.querySelectorAll('.make-gif-from-image').forEach(btn => {
-                if (!HAS_ACTIVE_SUBSCRIPTION) {
+                if (typeof CAN_USE_GIF !== 'undefined' ? !CAN_USE_GIF : !HAS_ACTIVE_SUBSCRIPTION) {
                     // 비활성화 대신 스타일만 주고 클릭 시 안내 노출
                     btn.classList.add('opacity-50');
-                    btn.title = '구독자 전용 기능입니다.';
+                    btn.title = 'GIF 생성은 구독 또는 크레딧 구매 후 이용 가능합니다.';
                 }
                 btn.addEventListener('click', async () => {
-                    if (!HAS_ACTIVE_SUBSCRIPTION) {
-                        this.showAlert('구독자 전용 기능입니다. 요금제를 업그레이드하세요.', 'error');
+                    if (typeof CAN_USE_GIF !== 'undefined' ? !CAN_USE_GIF : !HAS_ACTIVE_SUBSCRIPTION) {
+                        this.showAlert('GIF 생성은 구독 또는 크레딧 구매 후 이용 가능합니다.', 'error');
                         return;
                     }
                     // 크레딧 소모 확인

@@ -7,6 +7,27 @@
 
 {% block admin_content %}
 <div class="space-y-6">
+    <!-- 네비게이션 탭 -->
+    <div class="border-b border-gray-200 bg-white rounded-lg">
+        <nav class="p-6 flex space-x-8">
+            <a href="{{ url_for('admin.payments_dashboard') }}" 
+               class="text-orange-600 border-b-2 border-orange-600 px-3 py-2 font-medium text-sm">
+                대시보드
+            </a>
+            <a href="{{ url_for('admin.payments_subscriptions') }}" 
+               class="text-gray-500 hover:text-gray-700 px-3 py-2 font-medium text-sm">
+                구독 관리
+            </a>
+            <a href="{{ url_for('admin.payments_credits') }}" 
+               class="text-gray-500 hover:text-gray-700 px-3 py-2 font-medium text-sm">
+                크레딧 구매
+            </a>
+            <a href="{{ url_for('admin.payments_billing_profiles') }}" 
+               class="text-gray-500 hover:text-gray-700 px-3 py-2 font-medium text-sm">
+                결제 수단
+            </a>
+        </nav>
+    </div>
     <!-- 주요 지표 카드 -->
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
         <div class="stat-card p-6" id="activeSubsCard">
@@ -31,6 +52,19 @@
                 </div>
                 <div class="w-12 h-12 bg-white/20 rounded-lg flex items-center justify-center">
                     <i class="fas fa-chart-line text-white text-xl"></i>
+                </div>
+            </div>
+        </div>
+        
+        <div class="stat-card orange p-6" id="creditCard">
+            <div class="flex items-center justify-between">
+                <div>
+                    <p class="text-white/80 text-sm font-medium mb-1">크레딧 구매 (7일)</p>
+                    <h3 class="text-3xl font-bold text-white" id="creditValue">{{ stats.credit_purchase_7d }}</h3>
+                    <p class="text-white/60 text-xs mt-1">{{ '{:,}'.format(stats.credit_revenue_7d) }}원 매출</p>
+                </div>
+                <div class="w-12 h-12 bg-white/20 rounded-lg flex items-center justify-center">
+                    <i class="fas fa-coins text-white text-xl"></i>
                 </div>
             </div>
         </div>

@@ -1481,6 +1481,7 @@ class AIWriter {
                     this.stopStatusCheck();
                     this.showLoading(false);
                     // 완료 시점 잔여 크레딧 배지 갱신 (백엔드에서 current_user 반영됨)
+                    this.updateCredits();
                     if (typeof result.remaining_credits === 'number') {
                         const aiWriterBadge = document.getElementById('aiWriterCredits');
                         if (aiWriterBadge) aiWriterBadge.textContent = result.remaining_credits;
@@ -1984,6 +1985,22 @@ class AIWriter {
     }
     
     // 알림 표시
+    // 크레딧 업데이트 함수
+    async updateCredits() {
+        try {
+            const response = await fetch('/api/user/credits');
+            if (response.ok) {
+                const data = await response.json();
+                const creditsElement = document.getElementById('aiWriterCredits');
+                if (creditsElement) {
+                    creditsElement.textContent = data.credits || 0;
+                }
+            }
+        } catch (error) {
+            console.warn('크레딧 정보 업데이트 실패:', error);
+        }
+    }
+
     showAlert(message, type = 'info') {
         // 기존 알림 제거
         const existingAlert = document.querySelector('.alert-notification');

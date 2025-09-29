@@ -410,7 +410,7 @@
                         <a href="{{ url_for('main.index') }}" class="px-4 py-2 rounded-lg text-sm font-medium text-neutral-700 hover:text-brand-primary hover:bg-neutral-100 transition-all duration-200">홈</a>
                         <a href="{{ url_for('main.pricing') }}" class="px-4 py-2 rounded-lg text-sm font-medium text-neutral-700 hover:text-brand-primary hover:bg-neutral-100 transition-all duration-200">가격</a>
                         <a href="{{ url_for('ai_writer.index') }}" class="px-4 py-2 rounded-lg text-sm font-medium text-neutral-700 hover:text-brand-primary hover:bg-neutral-100 transition-all duration-200">블로그 AI</a>
-                        <a href="{{ url_for('blog.index') }}" class="px-4 py-2 rounded-lg text-sm font-medium text-neutral-700 hover:text-brand-primary hover:bg-neutral-100 transition-all duration-200">블로그</a>
+                        <!-- <a href="{{ url_for('blog.index') }}" class="px-4 py-2 rounded-lg text-sm font-medium text-neutral-700 hover:text-brand-primary hover:bg-neutral-100 transition-all duration-200">블로그</a> -->
                         <a href="{{ url_for('support.help_center') }}" class="px-4 py-2 rounded-lg text-sm font-medium text-neutral-700 hover:text-brand-primary hover:bg-neutral-100 transition-all duration-200">헬프센터</a>
                         {% if current_user.is_authenticated %}
                         <a href="{{ url_for('support.contact') }}" class="px-4 py-2 rounded-lg text-sm font-medium text-neutral-700 hover:text-brand-primary hover:bg-neutral-100 transition-all duration-200">문의하기</a>
@@ -467,7 +467,7 @@
                 <a href="{{ url_for('main.index') }}" class="block px-3 py-2 text-base font-medium text-neutral-700 hover:text-brand-primary hover:bg-neutral-100 rounded-lg transition-colors">홈</a>
                 <a href="{{ url_for('main.pricing') }}" class="block px-3 py-2 text-base font-medium text-neutral-700 hover:text-brand-primary hover:bg-neutral-100 rounded-lg transition-colors">가격</a>
                 <a href="{{ url_for('ai_writer.index') }}" class="block px-3 py-2 text-base font-medium text-neutral-700 hover:text-brand-primary hover:bg-neutral-100 rounded-lg transition-colors">블로그 AI</a>
-                <a href="{{ url_for('blog.index') }}" class="block px-3 py-2 text-base font-medium text-neutral-700 hover:text-brand-primary hover:bg-neutral-100 rounded-lg transition-colors">블로그</a>
+                <!-- <a href="{{ url_for('blog.index') }}" class="block px-3 py-2 text-base font-medium text-neutral-700 hover:text-brand-primary hover:bg-neutral-100 rounded-lg transition-colors">블로그</a> -->
                 <a href="{{ url_for('support.help_center') }}" class="block px-3 py-2 text-base font-medium text-neutral-700 hover:text-brand-primary hover:bg-neutral-100 rounded-lg transition-colors">헬프센터</a>
                 {% if current_user.is_authenticated %}
                 <a href="{{ url_for('support.contact') }}" class="block px-3 py-2 text-base font-medium text-neutral-700 hover:text-brand-primary hover:bg-neutral-100 rounded-lg transition-colors">문의하기</a>
@@ -594,7 +594,7 @@
                         <li><a href="{{ url_for('main.index') }}" class="text-gray-400 hover:text-white transition-colors duration-200">홈</a></li>
                         <li><a href="{{ url_for('main.pricing') }}" class="text-gray-400 hover:text-white transition-colors duration-200">가격</a></li>
                         <li><a href="{{ url_for('ai_writer.index') }}" class="text-gray-400 hover:text-white transition-colors duration-200">블로그 AI</a></li>
-                        <li><a href="{{ url_for('blog.index') }}" class="text-gray-400 hover:text-white transition-colors duration-200">블로그</a></li>
+                        <!-- <li><a href="{{ url_for('blog.index') }}" class="text-gray-400 hover:text-white transition-colors duration-200">블로그</a></li> -->
                         <li><a href="{{ url_for('support.help_center') }}" class="text-gray-400 hover:text-white transition-colors duration-200">헬프센터</a></li>
                         {% if current_user.is_authenticated %}
                         <li><a href="{{ url_for('support.contact') }}" class="text-gray-400 hover:text-white transition-colors duration-200">문의하기</a></li>

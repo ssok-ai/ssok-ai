@@ -1,0 +1,325 @@
+{% extends "admin/base.html" %}
+
+{% block title %}크레딧 구매 내역 - 관리자{% endblock %}
+
+{% block page_title %}크레딧 구매 내역{% endblock %}
+{% block page_description %}단건 결제로 구매한 크레딧 내역을 관리하세요{% endblock %}
+
+{% block admin_content %}
+<div class="space-y-6">
+    <!-- 통계 카드 -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+        <div class="stat-card p-6">
+            <div class="flex items-center justify-between">
+                <div>
+                    <p class="text-gray-600 text-sm font-medium mb-1">총 구매 건수</p>
+                    <h3 class="text-3xl font-bold text-gray-900">{{ total_purchases }}</h3>
+                    <p class="text-gray-500 text-xs mt-1">전체 기간</p>
+                </div>
+                <div class="w-12 h-12 bg-gray-100 rounded-lg flex items-center justify-center">
+                    <i class="fas fa-shopping-cart text-gray-600 text-xl"></i>
+                </div>
+            </div>
+        </div>
+        
+        <div class="stat-card orange p-6">
+            <div class="flex items-center justify-between">
+                <div>
+                    <p class="text-white/80 text-sm font-medium mb-1">총 구매 크레딧</p>
+                    <h3 class="text-3xl font-bold text-white">{{ total_credits }}</h3>
+                    <p class="text-white/60 text-xs mt-1">Total Credits</p>
+                </div>
+                <div class="w-12 h-12 bg-white/20 rounded-lg flex items-center justify-center">
+                    <i class="fas fa-coins text-white text-xl"></i>
+                </div>
+            </div>
+        </div>
+        
+        <div class="stat-card success p-6">
+            <div class="flex items-center justify-between">
+                <div>
+                    <p class="text-gray-600 text-sm font-medium mb-1">총 매출</p>
+                    <h3 class="text-3xl font-bold text-gray-900">{{ '{:,}'.format(total_revenue) }}</h3>
+                    <p class="text-gray-500 text-xs mt-1">원</p>
+                </div>
+                <div class="w-12 h-12 bg-gray-100 rounded-lg flex items-center justify-center">
+                    <i class="fas fa-won-sign text-gray-600 text-xl"></i>
+                </div>
+            </div>
+        </div>
+        
+        <div class="stat-card secondary p-6">
+            <div class="flex items-center justify-between">
+                <div>
+                    <p class="text-white/80 text-sm font-medium mb-1">크레딧 단가</p>
+                    <h3 class="text-3xl font-bold text-white">{{ '{:,}'.format(credit_unit_price) }}</h3>
+                    <p class="text-white/60 text-xs mt-1">원/크레딧</p>
+                </div>
+                <div class="w-12 h-12 bg-white/20 rounded-lg flex items-center justify-center">
+                    <i class="fas fa-tag text-white text-xl"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 네비게이션 탭 -->
+    <div class="border-b border-gray-200 bg-white rounded-lg">
+        <nav class="p-6 flex space-x-8">
+            <a href="{{ url_for('admin.payments_dashboard') }}" 
+               class="text-gray-500 hover:text-gray-700 px-3 py-2 font-medium text-sm">
+                대시보드
+            </a>
+            <a href="{{ url_for('admin.payments_subscriptions') }}" 
+               class="text-gray-500 hover:text-gray-700 px-3 py-2 font-medium text-sm">
+                구독 관리
+            </a>
+            <a href="{{ url_for('admin.payments_credits') }}" 
+               class="text-orange-600 border-b-2 border-orange-600 px-3 py-2 font-medium text-sm">
+                크레딧 구매
+            </a>
+            <a href="{{ url_for('admin.payments_billing_profiles') }}" 
+               class="text-gray-500 hover:text-gray-700 px-3 py-2 font-medium text-sm">
+                결제 수단
+            </a>
+        </nav>
+    </div>
+
+    <!-- 필터 -->
+    <div class="card">
+        <div class="p-6">
+            <form method="GET" class="grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
+                <div>
+                    <label class="label">사용자 검색</label>
+                    <input type="text" name="user" value="{{ user_search or '' }}" 
+                           placeholder="사용자명 또는 이메일" class="input">
+                </div>
+                
+                <div>
+                    <label class="label">기간</label>
+                    <select name="days" class="input">
+                        <option value="7" {% if days == 7 %}selected{% endif %}>최근 7일</option>
+                        <option value="30" {% if days == 30 %}selected{% endif %}>최근 30일</option>
+                        <option value="90" {% if days == 90 %}selected{% endif %}>최근 90일</option>
+                        <option value="0" {% if days == 0 %}selected{% endif %}>전체 기간</option>
+                    </select>
+                </div>
+                
+                <div></div>
+                
+                <div class="flex space-x-2">
+                    <button type="submit" class="btn btn-primary flex-1">
+                        <i class="fas fa-search"></i>
+                        <span>검색</span>
+                    </button>
+                    <a href="{{ url_for('admin.payments_credits') }}" class="btn btn-secondary">
+                        <i class="fas fa-refresh"></i>
+                    </a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 크레딧 구매 내역 테이블 -->
+    <div class="card">
+        <div class="p-6 border-b border-gray-100">
+            <div class="flex items-center justify-between">
+                <h2 class="text-lg font-semibold text-gray-900">크레딧 구매 내역</h2>
+                <div class="text-sm text-gray-500">
+                    총 {{ credit_purchases|length }}건
+                </div>
+            </div>
+        </div>
+        
+        <div class="overflow-x-auto">
+            <table class="table w-full">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>사용자</th>
+                        <th>구매 크레딧</th>
+                        <th>결제 금액</th>
+                        <th>결제 ID</th>
+                        <th>구매일시</th>
+                        <th>상세</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% if credit_purchases %}
+                        {% for purchase in credit_purchases %}
+                        <tr>
+                            <td class="font-mono text-sm">{{ purchase.id }}</td>
+                            <td>
+                                <div class="flex items-center">
+                                    <div>
+                                        <div class="font-semibold text-gray-900">{{ purchase.user.username }}</div>
+                                        <div class="text-sm text-gray-500">{{ purchase.user.email }}</div>
+                                    </div>
+                                </div>
+                            </td>
+                            <td>
+                                <div class="flex items-center">
+                                    <i class="fas fa-coins text-orange-500 mr-2"></i>
+                                    <span class="font-semibold">{{ purchase.amount }}</span>
+                                    <span class="text-gray-500 ml-1">크레딧</span>
+                                </div>
+                            </td>
+                            <td class="font-semibold text-green-600">
+                                {{ '{:,}'.format((purchase.amount * credit_unit_price)|int) }}원
+                            </td>
+                            <td>
+                                {% if purchase.details and purchase.details.reference_id %}
+                                    <code class="text-xs bg-gray-100 px-2 py-1 rounded">
+                                        {{ purchase.details.reference_id[:20] }}...
+                                    </code>
+                                {% else %}
+                                    <span class="text-gray-400">-</span>
+                                {% endif %}
+                            </td>
+                            <td class="text-sm text-gray-600">
+                                {{ purchase.created_at.strftime('%Y-%m-%d %H:%M') }}
+                            </td>
+                            <td>
+                                <button onclick="showPurchaseDetail({{ purchase.id }})" 
+                                        class="text-blue-600 hover:text-blue-800 text-sm">
+                                    <i class="fas fa-eye"></i>
+                                    상세보기
+                                </button>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    {% else %}
+                        <tr>
+                            <td colspan="7" class="text-center text-gray-500 py-12">
+                                <i class="fas fa-inbox text-4xl text-gray-300 mb-4"></i>
+                                <p class="text-lg font-medium">크레딧 구매 내역이 없습니다</p>
+                                <p class="text-sm text-gray-400 mt-1">조건을 변경하여 다시 검색해보세요</p>
+                            </td>
+                        </tr>
+                    {% endif %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- 상세 정보 모달 -->
+<div id="purchaseDetailModal" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center z-50">
+    <div class="bg-white rounded-lg max-w-lg w-full mx-4">
+        <div class="p-6 border-b border-gray-100">
+            <div class="flex items-center justify-between">
+                <h3 class="text-lg font-semibold text-gray-900">크레딧 구매 상세</h3>
+                <button onclick="closePurchaseDetail()" class="text-gray-400 hover:text-gray-600">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+        </div>
+        <div class="p-6" id="purchaseDetailContent">
+            <div class="text-center text-gray-500">
+                <i class="fas fa-spinner fa-spin text-2xl mb-2"></i>
+                <p>로딩 중...</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+async function showPurchaseDetail(purchaseId) {
+    const modal = document.getElementById('purchaseDetailModal');
+    const content = document.getElementById('purchaseDetailContent');
+    
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+    
+    // 로딩 상태 표시
+    content.innerHTML = `
+        <div class="text-center text-gray-500">
+            <i class="fas fa-spinner fa-spin text-2xl mb-2"></i>
+            <p>로딩 중...</p>
+        </div>
+    `;
+    
+    try {
+        // 서버에서 구매 내역 상세 정보 가져오기
+        const response = await fetch(`/admin/api/credit-purchase/${purchaseId}`);
+        const data = await response.json();
+        
+        if (data.success) {
+            const purchase = data.purchase;
+            const unitPrice = {{ credit_unit_price }};
+            const totalAmount = Math.floor(purchase.amount * unitPrice);
+            
+            content.innerHTML = `
+                <div class="space-y-4">
+                    <div class="grid grid-cols-2 gap-4">
+                        <div>
+                            <label class="text-sm font-medium text-gray-500">구매 ID</label>
+                            <div class="text-gray-900 font-mono">${purchase.id}</div>
+                        </div>
+                        <div>
+                            <label class="text-sm font-medium text-gray-500">사용자</label>
+                            <div class="text-gray-900">${purchase.user_name}</div>
+                        </div>
+                        <div>
+                            <label class="text-sm font-medium text-gray-500">구매 크레딧</label>
+                            <div class="text-gray-900 font-semibold">${purchase.amount} 크레딧</div>
+                        </div>
+                        <div>
+                            <label class="text-sm font-medium text-gray-500">결제 금액</label>
+                            <div class="text-green-600 font-semibold">${totalAmount.toLocaleString()}원</div>
+                        </div>
+                        <div>
+                            <label class="text-sm font-medium text-gray-500">구매일시</label>
+                            <div class="text-gray-900">${new Date(purchase.created_at).toLocaleString('ko-KR')}</div>
+                        </div>
+                        <div>
+                            <label class="text-sm font-medium text-gray-500">결제 ID</label>
+                            <div class="text-gray-900 font-mono text-xs break-all">
+                                ${purchase.reference_id || '-'}
+                            </div>
+                        </div>
+                    </div>
+                    
+                    ${purchase.details ? `
+                        <div>
+                            <label class="text-sm font-medium text-gray-500">결제 상세 정보</label>
+                            <div class="bg-gray-50 rounded p-3 mt-1">
+                                <pre class="text-xs text-gray-700 overflow-x-auto">${JSON.stringify(purchase.details, null, 2)}</pre>
+                            </div>
+                        </div>
+                    ` : ''}
+                </div>
+            `;
+        } else {
+            content.innerHTML = `
+                <div class="text-center text-red-500">
+                    <i class="fas fa-exclamation-triangle text-2xl mb-2"></i>
+                    <p>상세 정보를 불러올 수 없습니다.</p>
+                </div>
+            `;
+        }
+    } catch (error) {
+        console.error('구매 상세 정보 로딩 오류:', error);
+        content.innerHTML = `
+            <div class="text-center text-red-500">
+                <i class="fas fa-exclamation-triangle text-2xl mb-2"></i>
+                <p>오류가 발생했습니다.</p>
+            </div>
+        `;
+    }
+}
+
+function closePurchaseDetail() {
+    const modal = document.getElementById('purchaseDetailModal');
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+}
+
+// 모달 외부 클릭 시 닫기
+document.getElementById('purchaseDetailModal').addEventListener('click', function(e) {
+    if (e.target === this) {
+        closePurchaseDetail();
+    }
+});
+</script>
+
+{% endblock %}

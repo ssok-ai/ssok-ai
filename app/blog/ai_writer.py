@@ -42,11 +42,21 @@ def index():
         user_id=current_user.id,
         status='active'
     ).first() is not None
+    # 단건 결제 내역 여부 (purchase_grant 트랜잭션 존재)
+    has_one_off_purchase = CreditTransaction.query.filter_by(
+        user_id=current_user.id, reason='purchase_grant'
+    ).first() is not None
+    can_use_gif = has_active_subscription or has_one_off_purchase
 
-    return render_template('blog/ai_writer.html',
-                         recent_sessions=recent_sessions,
+    # 현재 사용자의 크레딧 정보 가져오기
+    user_credits = get_available_credits(current_user.id)
+    
+    return render_template('blog/ai_writer.html', 
+                         recent_sessions=recent_sessions, 
                          recent_contents=recent_contents,
-                         has_active_subscription=has_active_subscription)
+                         has_active_subscription=has_active_subscription,
+                         can_use_gif=can_use_gif,
+                         user_credits=user_credits)
 
 @bp.route('/api/session/create', methods=['POST'])
 @login_required
@@ -492,11 +502,14 @@ def gif_from_image(content_id):
             user_id=current_user.id
         ).first_or_404()
 
-        # 구독자 전용 기능 가드
-        if not Subscription.query.filter_by(user_id=current_user.id, status='active').first():
+        # 접근 가드: 활성 구독 또는 단건 결제 내역 보유
+        is_subscriber = Subscription.query.filter_by(user_id=current_user.id, status='active').first() is not None
+        has_one_off_purchase = CreditTransaction.query.filter_by(user_id=current_user.id, reason='purchase_grant').first() is not None
+        if not (is_subscriber or has_one_off_purchase):
             return jsonify({
                 'success': False,
-                'error': '구독자 전용 기능입니다. 요금제를 업그레이드하세요.'
+                'error': 'GIF 생성은 구독 또는 크레딧 구매 후 이용 가능합니다. 먼저 크레딧을 구매하세요.',
+                'requires': 'subscription_or_oneoff'
             }), 403
 
         data = request.get_json(silent=True) or {}
@@ -1142,5 +1155,15 @@ def upload_director_photo():
         return jsonify({'success': True, 'path': web_path})
     except Exception as e:
         return jsonify({'success': False, 'error': str(e)}), 500
+
+@bp.route('/api/user/credits')
+@login_required
+def get_user_credits():
+    """사용자 크레딧 정보 반환"""
+    try:
+        credits = get_available_credits(current_user.id)
+        return jsonify({'credits': credits, 'success': True})
+    except Exception as e:
+        return jsonify({'error': str(e), 'success': False}), 500
 
  

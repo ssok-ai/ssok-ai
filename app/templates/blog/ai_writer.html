@@ -557,9 +557,10 @@
                     </div>
                 </div>
                 <div class="flex flex-col sm:flex-row items-start sm:items-center gap-3">
-                    <!-- <div class="px-3 py-1 rounded-full bg-yellow-100 text-yellow-800 text-sm font-medium">
-                        보유 크래딧: <span id="aiWriterCredits">{{ current_user.credits or 0 }}</span>
-                    </div> -->
+                    <div class="px-3 py-1 rounded-full bg-gradient-to-r from-orange-100 to-orange-200 text-orange-800 text-sm font-medium border border-orange-300 shadow-sm">
+                        <i class="fas fa-coins mr-1 text-orange-600"></i>
+                        보유 크레딧: <span id="aiWriterCredits" class="font-bold">{{ user_credits or 0 }}</span>
+                    </div>
                     <div class="flex gap-2">
                         {% if current_user.is_authenticated and current_user.is_admin %}
                         <div class="relative">
@@ -1127,6 +1128,12 @@ const HAS_ACTIVE_SUBSCRIPTION = (function(){
     try {
         const el = document.getElementById('subscription-flag');
         return !!(el && el.dataset && el.dataset.active === '1');
+    } catch (_) { return false; }
+})();
+// GIF 사용 가능 여부 (구독 또는 단건 결제자)
+const CAN_USE_GIF = (function(){
+    try {
+        return {{ 1 if can_use_gif else 0 }} === 1;
     } catch (_) { return false; }
 })();
 </script>

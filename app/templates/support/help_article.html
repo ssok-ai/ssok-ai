@@ -2,42 +2,20 @@
 {% block title %}{{ article.title }} - 헬프센터{% endblock %}
 
 {% block content %}
-<section class="max-w-6xl mx-auto px-4 py-12">
-    <div class="mb-6 flex items-center justify-between">
-        <a href="{{ url_for('support.help_center') }}" class="text-sm text-neutral-600 hover:text-neutral-900"><i class="fas fa-arrow-left mr-1"></i> 헬프센터로</a>
-        <div class="text-xs text-neutral-500">최근 수정: {{ article.updated_at.strftime('%Y-%m-%d %H:%M') }}</div>
-    </div>
-    <div class="grid grid-cols-1 lg:grid-cols-4 gap-8">
-        <div class="lg:col-span-3">
-            <h1 class="text-3xl font-extrabold">{{ article.title }}</h1>
-            <div class="prose max-w-none mt-6">{{ article.content | render_markdown }}</div>
+<section class="max-w-4xl mx-auto px-4 py-12">
+    <div class="mb-8">
+        <a href="{{ url_for('support.help_center') }}" class="inline-flex items-center text-sm text-neutral-600 hover:text-neutral-900 mb-4">
+            <i class="fas fa-arrow-left mr-2"></i> 헬프센터로 돌아가기
+        </a>
+        <div class="text-xs text-neutral-500 mb-6">최근 수정: {{ article.updated_at.strftime('%Y-%m-%d %H:%M') }}</div>
+        
+        <!-- 카드로 감싼 콘텐츠 -->
+        <div class="card-base p-8">
+            <h1 class="text-3xl font-extrabold text-neutral-900 mb-8">{{ article.title }}</h1>
+            <div class="prose max-w-none">{{ article.content | render_markdown }}</div>
         </div>
-        <aside class="lg:col-span-1">
-            <div class="card-base p-4 sticky top-24" id="toc">
-                <div class="text-sm font-semibold mb-2">이 문서의 목차</div>
-                <ul class="space-y-1 text-sm text-neutral-700" id="tocList"></ul>
-            </div>
-        </aside>
     </div>
 </section>
-
-{% block scripts %}
-<script>
-// 간단 TOC 생성: 본문 h2/h3 기준
-document.addEventListener('DOMContentLoaded', () => {
-  const article = document.querySelector('.prose');
-  const tocList = document.getElementById('tocList');
-  if (!article || !tocList) return;
-  const headers = article.querySelectorAll('h2, h3');
-  headers.forEach((h, i) => {
-    if (!h.id) h.id = 'h-' + i;
-    const li = document.createElement('li');
-    li.innerHTML = `<a href="#${h.id}" class="hover:text-brand-primary ${h.tagName==='H3' ? 'pl-3 text-neutral-600' : ''}"><i class="fas fa-link mr-1 text-neutral-400"></i>${h.textContent}</a>`;
-    tocList.appendChild(li);
-  });
-});
-</script>
-{% endblock %}
 {% endblock %}
 
 
