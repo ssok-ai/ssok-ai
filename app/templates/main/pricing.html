@@ -4,6 +4,8 @@
 
 {% block content %}
 
+{% set purchase_label = '작성권' if (not current_user.is_authenticated) or (current_user.is_authenticated and current_user.username == 'test_payment') else '크레딧' %}
+
 <!-- 접근 제어 스크립트: 테스트 계정 외에는 개별 크레딧 섹션만 노출 -->
 <script>
 (function() {
@@ -51,7 +53,7 @@
             </h1>
             <div class="flex flex-col sm:flex-row gap-4 sm:gap-4 sm:space-x-0 justify-center">
                 <a href="#buy-credits" class="w-full sm:w-auto px-6 sm:px-8 py-3 bg-white text-orange-600 font-semibold rounded-lg hover:bg-gray-100 transition-all duration-200 transform hover:scale-105 shadow-lg text-center">
-                    💳 크레딧 구매하기
+                    💳 {{ purchase_label }} 구매하기
                 </a>
                 <a href="#plans" class="w-full sm:w-auto px-6 sm:px-8 py-3 border-2 border-white text-white font-semibold rounded-lg hover:bg-white hover:text-orange-600 transition-all duration-200 transform hover:scale-105 text-center">
                     📋 정기구독 플랜 보기
@@ -613,7 +615,7 @@
         </p>
         <div class="flex flex-col sm:flex-row gap-4 sm:gap-4 sm:space-x-0 justify-center">
             <a href="#buy-credits" class="w-full sm:w-auto px-6 sm:px-8 py-3 bg-white text-orange-600 font-semibold rounded-lg hover:bg-gray-100 transition-all duration-200 transform hover:scale-105 shadow-lg text-center">
-                💰 크레딧 구매하기
+                💰 {{ purchase_label }} 구매하기
             </a>
             <a href="#plans" class="w-full sm:w-auto px-6 sm:px-8 py-3 border-2 border-white text-white font-semibold rounded-lg hover:bg-white hover:text-orange-600 transition-all duration-200 transform hover:scale-105 text-center">
                 📋 정기구독 플랜 보기
@@ -642,40 +644,52 @@
 
 
 
-<!-- One-off Credit Purchase Section (크레딧 충전) -->
+<!-- One-off Credit Purchase Section ({{ purchase_label }} 충전) -->
 <section id="buy-credits" class="py-12 sm:py-16 bg-white">
     <div class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="text-center mb-6 sm:mb-10">
-            <h2 class="text-2xl sm:text-3xl lg:text-4xl font-bold text-gray-900 mb-3 sm:mb-4">작성권 구매</h2>
-            <!-- <p class="text-lg sm:text-xl text-gray-600">글 1회 작성 = 2,900원 · 구매 작성권은 지급일로부터 30일 후 소멸됩니다.</p> -->
+            <h2 class="text-2xl sm:text-3xl lg:text-4xl font-bold text-gray-900 mb-3 sm:mb-4">{{ purchase_label }} 구매</h2>
+            {% if current_user.is_authenticated and (current_user.username != 'test_payment') %}
+            <p class="text-lg sm:text-xl text-gray-600">글 1회 작성 = 2,900원 · 구매 작성권은 지급일로부터 30일 후 소멸됩니다.</p>
+            {% endif %}
             <div class="mt-4 text-sm text-gray-500">
-                <p>작성권으로 할 수 있는 일:</p>
+                <p>{{ purchase_label }}으로 할 수 있는 일:</p>
                 <div class="flex flex-wrap justify-center gap-2 mt-2">
-                    <span class="bg-blue-100 text-blue-800 px-3 py-1 rounded-full text-xs">원고 작성 1건 = 1 작성권</span>
+                    <span class="bg-blue-100 text-blue-800 px-3 py-1 rounded-full text-xs">원고 작성 1건 = 1 {{ purchase_label }}</span>
                 </div>
             </div>
         </div>
         <div class="bg-gradient-to-br from-orange-50 to-red-50 rounded-xl shadow-lg p-6 sm:p-8 border border-orange-200">
             <div class="flex flex-col sm:flex-row gap-4 sm:gap-6 items-end">
+                {% if current_user.is_authenticated and (current_user.username != 'test_payment') %}
                 <div class="flex-1">
-                    <label class="block text-sm font-medium text-gray-700 mb-2">구매 작성권 수량</label>
+                    <label class="block text-sm font-medium text-gray-700 mb-2">구매 {{ purchase_label }} 수량</label>
                     <input type="number" id="creditQuantity" value="10" min="1" step="1" class="w-full px-4 py-3 border-2 border-orange-200 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-orange-500" />
                 </div>
+                {% else %}
+                <div class="flex-1">
+                    <div class="text-sm font-medium text-gray-700 mb-2">구매 {{ purchase_label }} 수량</div>
+                    <div class="w-full px-4 py-3 border-2 border-orange-200 rounded-lg bg-white text-gray-700">1개</div>
+                </div>
+                {% endif %}
                 <div class="flex-shrink-0">
                     <button id="btnPurchaseCredits" class="w-full sm:w-auto px-6 sm:px-8 py-3 bg-gradient-to-r from-orange-500 to-red-500 text-white font-bold rounded-lg hover:from-orange-600 hover:to-red-600 transition-all transform hover:scale-105 shadow-lg">
-                        작성권 구매하기
+                        {{ purchase_label }} 구매하기
                     </button>
                 </div>
             </div>
             <div class="mt-4">
                 <p class="text-sm text-gray-600">
-                    결제 금액: <span id="creditTotal" class="font-bold text-orange-600 text-lg">29,000</span>원
+                    결제 금액: <span id="creditTotal" class="font-bold text-orange-600 text-lg">{% if not current_user.is_authenticated or (current_user.is_authenticated and current_user.username == 'test_payment') %}2,900{% else %}29,000{% endif %}</span>원
                 </p>
-                <!-- <p class="text-xs text-gray-500">
+            {% if current_user.is_authenticated and (current_user.username != 'test_payment') %}
+                <p class="text-xs text-gray-500">
                     만료일: <span id="creditExpiry" class="font-medium">결제일 + 30일</span>
-                </p> -->
+                </p>
+            {% endif %}
             </div>
-            <!-- <div class="mt-4 p-4 bg-white bg-opacity-50 rounded-lg border border-orange-200">
+            {% if current_user.is_authenticated and (current_user.username != 'test_payment') %}
+            <div class="mt-4 p-4 bg-white bg-opacity-50 rounded-lg border border-orange-200">
                 <p class="text-xs text-gray-600">
                     <i class="fas fa-info-circle text-orange-500 mr-1"></i>
                     결제 완료 후 작성권이 즉시 지급됩니다. 잔여 작성권은 상단 네비게이션에서 확인하세요.
@@ -684,7 +698,8 @@
                     <i class="fas fa-clock text-gray-400 mr-1"></i>
                     구매한 작성권은 구독 플랜의 작성권보다 먼저 사용되며, 30일 후 자동 소멸됩니다.
                 </p>
-            </div> -->
+            </div>
+            {% endif %}
         </div>
     </div>
 </section>
@@ -699,6 +714,7 @@
 <!-- 사용자 인증 상태를 JavaScript로 전달 -->
 <script>
     window.userAuthenticated = {% if current_user.is_authenticated %}true{% else %}false{% endif %};
+    window.currentUsername = {% if current_user.is_authenticated %}'{{ current_user.username }}'{% else %}null{% endif %};
     {% if current_user.is_authenticated and current_subscription %}
     window.currentSubscription = {
         planCode: '{{ current_subscription.plan_code }}',
@@ -731,6 +747,14 @@
                 <span>현재 플랜보다 낮은 등급</span>
             </div>
         `
+    };
+
+    // 플랜 계층 구조 정의 (전역 선행 정의)
+    var planHierarchy = {
+        // 원고만 플랜 (레벨 1-3)
+        'text_only_30': 1, 'text_only_60': 2, 'text_only_90': 3,
+        // 프리미엄 플랜 (레벨 10-12, 원고만 플랜보다 무조건 상위)
+        'premium_30': 10, 'premium_60': 11, 'premium_90': 12
     };
 </script>
 
@@ -1157,13 +1181,7 @@
         updatePremiumButton(count);
     }
 
-    // 플랜 계층 구조 정의 (백엔드와 동일)
-    const planHierarchy = {
-        // 원고만 플랜 (레벨 1-3)
-        'text_only_30': 1, 'text_only_60': 2, 'text_only_90': 3,
-        // 프리미엄 플랜 (레벨 10-12, 원고만 플랜보다 무조건 상위)
-        'premium_30': 10, 'premium_60': 11, 'premium_90': 12
-    };
+    // (중복 정의 제거됨) planHierarchy는 상단에서 var로 선행 정의됨
 
     // 원고만 플랜 버튼 동적 업데이트
     function updateTextOnlyButton(count) {
@@ -1279,7 +1297,7 @@
     });
 
     // --------------------
-    // 개별 크레딧 구매 UI
+    // 개별 {{ purchase_label }} 구매 UI
     // --------------------
     const CREDIT_UNIT_PRICE = 2900;
     const qtyInput = document.getElementById('creditQuantity');
@@ -1287,12 +1305,14 @@
     
     if (qtyInput && totalSpan) {
         function updateCreditTotal() {
-            const q = Math.max(1, parseInt(qtyInput.value || '1', 10));
-            qtyInput.value = q;
+            const forceSingle = (!window.userAuthenticated) || (window.currentUsername === 'test_payment');
+            const desired = parseInt((qtyInput?.value) || '1', 10);
+            const q = forceSingle ? 1 : Math.max(1, desired);
+            if (qtyInput) qtyInput.value = q;
             const total = q * CREDIT_UNIT_PRICE;
             totalSpan.textContent = total.toLocaleString();
         }
-        qtyInput.addEventListener('input', updateCreditTotal);
+        if (qtyInput) qtyInput.addEventListener('input', updateCreditTotal);
         updateCreditTotal();
     }
 
@@ -1310,18 +1330,22 @@
                            window.innerWidth <= 768;
             
             try {
-                const quantity = Math.max(1, parseInt((document.getElementById('creditQuantity')?.value) || '1', 10));
+                const forceSingle = (!window.userAuthenticated) || (window.currentUsername === 'test_payment');
+                const qtyEl = document.getElementById('creditQuantity');
+                const quantityRaw = parseInt((qtyEl?.value) || '1', 10);
+                const quantity = forceSingle ? 1 : Math.max(1, quantityRaw);
                 const totalAmount = quantity * CREDIT_UNIT_PRICE;
                 
                 // 확인 메시지
-                if (!confirm(`크레딧 ${quantity}개를 ${totalAmount.toLocaleString()}원에 구매하시겠습니까?\n\n구매한 크레딧은 30일 후 자동 소멸됩니다.`)) {
+                const label = (!window.userAuthenticated || window.currentUsername === 'test_payment') ? '작성권' : '크레딧';
+                if (!confirm(`${label} ${quantity}개를 ${totalAmount.toLocaleString()}원에 구매하시겠습니까?\n\n구매한 ${label}은 30일 후 자동 소멸됩니다.`)) {
                     return;
                 }
                 
                 btnPurchaseCredits.disabled = true;
                 btnPurchaseCredits.textContent = '결제 준비중...';
 
-                console.log('크레딧 구매 준비 요청:', { quantity, totalAmount });
+                console.log('단건 구매 준비 요청:', { quantity, totalAmount });
 
                 // 1단계: 결제 준비
                 const prepareRes = await fetch('/payments/credits/purchase/prepare', {
@@ -1330,9 +1354,9 @@
                     body: JSON.stringify({ quantity })
                 });
                 
-                console.log('크레딧 구매 준비 응답:', prepareRes.status);
+                console.log('단건 구매 준비 응답:', prepareRes.status);
                 const prepareData = await prepareRes.json();
-                console.log('크레딧 구매 준비 응답 데이터:', prepareData);
+                console.log('단건 구매 준비 응답 데이터:', prepareData);
                 
                 if (!prepareData.success) {
                     throw new Error(prepareData.error || '결제 준비에 실패했습니다.');
@@ -1385,15 +1409,16 @@
                         })
                     });
                     
-                    console.log('크레딧 구매 확정 응답:', confirmRes.status);
+                    console.log('단건 구매 확정 응답:', confirmRes.status);
                     const confirmData = await confirmRes.json();
-                    console.log('크레딧 구매 확정 응답 데이터:', confirmData);
+                    console.log('단건 구매 확정 응답 데이터:', confirmData);
                     
                     if (!confirmData.success) {
                         throw new Error(confirmData.error || '결제 확인에 실패했습니다.');
                     }
                     
-                    alert(`결제가 완료되었습니다! 🎉\n\n✅ 크레딧 ${confirmData.quantity}개가 지급되었습니다.\n💰 결제 금액: ${confirmData.total_amount.toLocaleString()}원\n⏰ 만료일: 결제일로부터 30일 후\n\n현재 크레딧 잔액: ${confirmData.balance}개`);
+                    const label2 = (!window.userAuthenticated || window.currentUsername === 'test_payment') ? '작성권' : '크레딧';
+                    alert(`결제가 완료되었습니다! 🎉\n\n✅ ${label2} ${confirmData.quantity}개가 지급되었습니다.\n💰 결제 금액: ${confirmData.total_amount.toLocaleString()}원\n⏰ 만료일: 결제일로부터 30일 후\n\n현재 ${label2} 잔액: ${confirmData.balance}개`);
                     
                     // 네비게이션 크레딧 뱃지 업데이트
                     if (typeof confirmData.balance === 'number') {
@@ -1410,11 +1435,11 @@
                 }
                 
             } catch (e) {
-                console.error('크레딧 구매 오류:', e);
+                console.error('단건 구매 오류:', e);
                 alert(`구매 처리 중 오류가 발생했습니다:\n${e.message || String(e)}`);
             } finally {
                 btnPurchaseCredits.disabled = false;
-                btnPurchaseCredits.textContent = '크레딧 구매하기';
+                btnPurchaseCredits.textContent = (!window.userAuthenticated || window.currentUsername === 'test_payment') ? '작성권 구매하기' : '크레딧 구매하기';
             }
         });
     }
