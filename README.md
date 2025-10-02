@@ -56,12 +56,15 @@ alzal_blog/
 │   │   ├── generated_images/      # AI 생성 이미지 및 GIF (제외됨)
 │   │   ├── images/               # 서비스 이미지 자산
 │   │   └── js/                   # JavaScript 파일
-│   │       └── ai_writer.js      # AI 작성기 프론트엔드 스크립트
+│   │       ├── ai_writer.js      # AI 작성기 프론트엔드 스크립트
+│   │       └── notice_popup.js   # 팝업 공지 프론트 스크립트
 │   │
 │   ├── templates/                 # Jinja2 템플릿 파일
 │   │   ├── base.html             # 기본 레이아웃 템플릿 (TailwindCSS, 디자인 시스템)
 │   │   ├── admin/                # 관리자 페이지 템플릿
 │   │   │   ├── base.html         # 관리자 전용 레이아웃 (사이드바, Chart.js)
+│   │   │   ├── popup_notices.html    # 공지 팝업 목록/토글/삭제
+│   │   │   ├── edit_popup_notice.html# 공지 팝업 생성/수정 (Summernote)
 │   │   │   ├── dashboard.html    # 관리자 대시보드 (통계, 차트)
 │   │   │   ├── users.html        # 사용자 관리 (승인/거부, 크레딧 지급)
 │   │   │   ├── contents.html     # AI 콘텐츠 관리 (다운로드, 내보내기)
@@ -556,11 +559,18 @@ alzal_blog/
 - 크레딧 지급 및 모니터링
 - 구독/결제 관리
 - 고객지원 티켓 관리
+- 공지 팝업 관리 (CRUD, 이미지 업로드, 기간/우선순위, 활성/비활성 토글)
 
 ### 고객지원
 - 헬프센터 (FAQ/문서)
 - 문의 티켓 시스템
 - 관리자-사용자 간 댓글 소통
+
+### 팝업 공지 시스템
+- 관리자: 관리자 > 공지 팝업 메뉴에서 생성/수정/삭제/토글
+- 필드: 제목, 내용(에디터), 이미지(URL/업로드), 시작/종료일시, 우선순위, 활성
+- 프론트: `app/static/js/notice_popup.js`가 `/api/popup-notices/active`로 활성 공지를 요청하여 모달로 표시
+- 사용자: ‘일주일간 보지 않기’, ‘닫기’ 버튼 제공 (localStorage/쿠키로 7일간 숨김)
 
 ## 🚀 설치 및 실행
 
@@ -605,6 +615,7 @@ python app.py
 - **결제**: 포트원 V2 (토스페이먼츠)
 - **이메일**: SMTP
 - **파일 저장**: 로컬 스토리지
+- **팝업**: 전역 JS 로더(notice_popup.js) + 관리자 CRUD
 
 ## 📝 라이선스
 

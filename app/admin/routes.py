@@ -16,6 +16,7 @@ from app.models import (
     SupportArticle,
     SupportTicket,
     SupportTicketComment,
+    PopupNotice,
 )
 from app import db
 from app.utils.markdown_helper import safe_markdown
@@ -25,6 +26,10 @@ import io
 from datetime import datetime, timedelta
 from sqlalchemy import func, case, distinct
 import re
+import os
+import uuid
+from werkzeug.utils import secure_filename
+from datetime import datetime
 
 def admin_required(f):
     """관리자 권한 확인 데코레이터"""
@@ -1196,6 +1201,187 @@ def admin_ticket_detail(ticket_id):
         return redirect(url_for('admin.admin_ticket_detail', ticket_id=t.id))
     comments = SupportTicketComment.query.filter_by(ticket_id=t.id).order_by(SupportTicketComment.created_at.asc()).all()
     return render_template('admin/admin_ticket_detail.html', ticket=t, comments=comments)
+
+
+# =============================
+# 공지 팝업 관리 (관리자)
+# =============================
+
+def _parse_datetime_local(value: str):
+    if not value:
+        return None
+    try:
+        # HTML input type=datetime-local 형식: YYYY-MM-DDTHH:MM
+        return datetime.strptime(value, '%Y-%m-%dT%H:%M')
+    except Exception:
+        return None
+
+
+@bp.route('/popup-notices')
+@login_required
+@admin_required
+def popup_notices():
+    """팝업 공지 목록"""
+    notices = PopupNotice.query.order_by(PopupNotice.priority.desc(), PopupNotice.created_at.desc()).all()
+    return render_template('admin/popup_notices.html', notices=notices)
+
+
+@bp.route('/popup-notices/new', methods=['GET', 'POST'])
+@login_required
+@admin_required
+def new_popup_notice():
+    if request.method == 'POST':
+        title = (request.form.get('title') or '').strip()
+        content = (request.form.get('content') or '').strip() or None
+        priority = request.form.get('priority', type=int) or 0
+        is_active = request.form.get('is_active') == 'on'
+        start_at = _parse_datetime_local(request.form.get('start_at'))
+        end_at = _parse_datetime_local(request.form.get('end_at'))
+        image_url = (request.form.get('image_url') or '').strip() or None
+
+        if not title:
+            flash('제목은 필수입니다.', 'error')
+            return render_template('admin/edit_popup_notice.html', mode='create', notice=None)
+
+        # 이미지 파일 업로드가 있으면 우선 저장
+        file = request.files.get('image_file')
+        if file and file.filename:
+            filename = secure_filename(file.filename)
+            ext = os.path.splitext(filename)[1].lower()
+            if ext not in {'.png', '.jpg', '.jpeg', '.gif', '.webp'}:
+                flash('이미지 파일은 png/jpg/jpeg/gif/webp만 허용됩니다.', 'error')
+                return render_template('admin/edit_popup_notice.html', mode='create', notice=None)
+            year = datetime.utcnow().strftime('%Y')
+            month = datetime.utcnow().strftime('%m')
+            upload_dir = os.path.join('app', 'static', 'uploads', 'notices', year, month)
+            os.makedirs(upload_dir, exist_ok=True)
+            saved_name = f"{datetime.utcnow().strftime('%Y%m%d%H%M%S')}_{uuid.uuid4().hex[:10]}{ext}"
+            save_path = os.path.join(upload_dir, saved_name)
+            file.save(save_path)
+            image_url = f"/static/uploads/notices/{year}/{month}/{saved_name}"
+
+        n = PopupNotice(
+            title=title,
+            content=content,
+            image_url=image_url,
+            priority=priority,
+            is_active=is_active,
+            start_at=start_at,
+            end_at=end_at,
+        )
+        try:
+            db.session.add(n)
+            db.session.commit()
+            flash('팝업 공지가 생성되었습니다.', 'success')
+            return redirect(url_for('admin.popup_notices'))
+        except Exception as e:
+            db.session.rollback()
+            flash(f'생성 실패: {e}', 'error')
+    return render_template('admin/edit_popup_notice.html', mode='create', notice=None)
+
+
+@bp.route('/popup-notices/<int:notice_id>/edit', methods=['GET', 'POST'])
+@login_required
+@admin_required
+def edit_popup_notice(notice_id):
+    n = PopupNotice.query.get_or_404(notice_id)
+    if request.method == 'POST':
+        title = (request.form.get('title') or '').strip()
+        content = (request.form.get('content') or '').strip() or None
+        priority = request.form.get('priority', type=int) or 0
+        is_active = request.form.get('is_active') == 'on'
+        start_at = _parse_datetime_local(request.form.get('start_at'))
+        end_at = _parse_datetime_local(request.form.get('end_at'))
+        image_url = (request.form.get('image_url') or '').strip() or None
+
+        if not title:
+            flash('제목은 필수입니다.', 'error')
+            return render_template('admin/edit_popup_notice.html', mode='edit', notice=n)
+
+        file = request.files.get('image_file')
+        if file and file.filename:
+            filename = secure_filename(file.filename)
+            ext = os.path.splitext(filename)[1].lower()
+            if ext not in {'.png', '.jpg', '.jpeg', '.gif', '.webp'}:
+                flash('이미지 파일은 png/jpg/jpeg/gif/webp만 허용됩니다.', 'error')
+                return render_template('admin/edit_popup_notice.html', mode='edit', notice=n)
+            year = datetime.utcnow().strftime('%Y')
+            month = datetime.utcnow().strftime('%m')
+            upload_dir = os.path.join('app', 'static', 'uploads', 'notices', year, month)
+            os.makedirs(upload_dir, exist_ok=True)
+            saved_name = f"{datetime.utcnow().strftime('%Y%m%d%H%M%S')}_{uuid.uuid4().hex[:10]}{ext}"
+            save_path = os.path.join(upload_dir, saved_name)
+            file.save(save_path)
+            image_url = f"/static/uploads/notices/{year}/{month}/{saved_name}"
+
+        n.title = title
+        n.content = content
+        n.image_url = image_url
+        n.priority = priority
+        n.is_active = is_active
+        n.start_at = start_at
+        n.end_at = end_at
+        try:
+            db.session.commit()
+            flash('팝업 공지가 수정되었습니다.', 'success')
+            return redirect(url_for('admin.popup_notices'))
+        except Exception as e:
+            db.session.rollback()
+            flash(f'수정 실패: {e}', 'error')
+    return render_template('admin/edit_popup_notice.html', mode='edit', notice=n)
+
+
+@bp.route('/popup-notices/<int:notice_id>/delete', methods=['POST'])
+@login_required
+@admin_required
+def delete_popup_notice(notice_id):
+    n = PopupNotice.query.get_or_404(notice_id)
+    try:
+        db.session.delete(n)
+        db.session.commit()
+        flash('삭제되었습니다.', 'success')
+    except Exception as e:
+        db.session.rollback()
+        flash(f'삭제 실패: {e}', 'error')
+    return redirect(url_for('admin.popup_notices'))
+
+
+@bp.route('/popup-notices/<int:notice_id>/toggle', methods=['POST'])
+@login_required
+@admin_required
+def toggle_popup_notice(notice_id):
+    try:
+        n = PopupNotice.query.get_or_404(notice_id)
+        n.is_active = not n.is_active
+        db.session.commit()
+        return jsonify({'success': True, 'is_active': n.is_active})
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'message': str(e)}), 400
+
+
+@bp.route('/popup-notices/upload-image', methods=['POST'])
+@login_required
+@admin_required
+def upload_popup_image():
+    file = request.files.get('file')
+    if not file or not file.filename:
+        return jsonify({'success': False, 'message': '업로드할 파일이 없습니다.'}), 400
+    ext = os.path.splitext(file.filename)[1].lower()
+    if ext not in {'.png', '.jpg', '.jpeg', '.gif', '.webp'}:
+        return jsonify({'success': False, 'message': '이미지 파일만 업로드할 수 있습니다.'}), 400
+    try:
+        year = datetime.utcnow().strftime('%Y')
+        month = datetime.utcnow().strftime('%m')
+        upload_dir = os.path.join('app', 'static', 'uploads', 'notices', year, month)
+        os.makedirs(upload_dir, exist_ok=True)
+        saved_name = f"{datetime.utcnow().strftime('%Y%m%d%H%M%S')}_{uuid.uuid4().hex[:12]}{ext}"
+        save_path = os.path.join(upload_dir, saved_name)
+        file.save(save_path)
+        url = f"/static/uploads/notices/{year}/{month}/{saved_name}"
+        return jsonify({'success': True, 'url': url})
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
 
 
 # ---------- Admin API (결제/구독 관리) ----------

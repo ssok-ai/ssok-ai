@@ -344,6 +344,13 @@
             <nav class="px-4 pb-4">
                 <ul class="space-y-2">
                                          <li>
+                        <a href="{{ url_for('admin.popup_notices') }}" 
+                           class="nav-item flex items-center px-4 py-3 {% if request.endpoint in ['admin.popup_notices','admin.new_popup_notice','admin.edit_popup_notice'] %}active{% endif %}">
+                            <i class="fas fa-bullhorn nav-icon mr-3"></i>
+                            <span>공지 팝업</span>
+                        </a>
+                    </li>
+                    <li>
                          <a href="{{ url_for('admin.index') }}" 
                             class="nav-item flex items-center px-4 py-3 {% if request.endpoint == 'admin.index' %}active{% endif %}">
                              <i class="fas fa-tachometer-alt nav-icon mr-3"></i>

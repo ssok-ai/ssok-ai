@@ -1,0 +1,80 @@
+{% extends 'admin/base.html' %}
+
+{% block page_title %}공지 팝업{% endblock %}
+{% block page_description %}사이트 전역 팝업 공지를 관리합니다.{% endblock %}
+
+{% block admin_content %}
+<div class="mb-6 flex items-center justify-between">
+    <h2 class="text-xl font-semibold">팝업 공지 목록</h2>
+    <a href="{{ url_for('admin.new_popup_notice') }}" class="btn btn-primary"><i class="fas fa-plus mr-1"></i>새 공지</a>
+    </div>
+
+<div class="card p-4">
+    <div class="overflow-x-auto">
+        <table class="table w-full">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>활성</th>
+                    <th>우선순위</th>
+                    <th>제목</th>
+                    <th>기간</th>
+                    <th>이미지</th>
+                    <th>수정</th>
+                    <th>삭제</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for n in notices %}
+                <tr>
+                    <td class="text-sm text-gray-700">{{ n.id }}</td>
+                    <td>
+                        <button class="status-badge {{ 'status-active' if n.is_active else 'status-inactive' }}" onclick="toggleNotice({{ n.id }}, this)">
+                            {{ '활성' if n.is_active else '비활성' }}
+                        </button>
+                    </td>
+                    <td class="text-sm">{{ n.priority }}</td>
+                    <td class="text-sm font-medium">{{ n.title }}</td>
+                    <td class="text-xs text-gray-600">
+                        {% if n.start_at %}{{ n.start_at.strftime('%Y-%m-%d %H:%M') }}{% else %}-{% endif %}
+                        ~
+                        {% if n.end_at %}{{ n.end_at.strftime('%Y-%m-%d %H:%M') }}{% else %}-{% endif %}
+                    </td>
+                    <td>
+                        {% if n.image_url %}
+                        <img src="{{ n.image_url }}" alt="thumb" class="w-14 h-10 object-cover rounded">
+                        {% else %}-{% endif %}
+                    </td>
+                    <td>
+                        <a href="{{ url_for('admin.edit_popup_notice', notice_id=n.id) }}" class="btn btn-secondary btn-sm"><i class="fas fa-edit"></i></a>
+                    </td>
+                    <td>
+                        <form method="post" action="{{ url_for('admin.delete_popup_notice', notice_id=n.id) }}" onsubmit="return confirm('삭제하시겠습니까?');">
+                            <button type="submit" class="btn btn-danger btn-sm"><i class="fas fa-trash"></i></button>
+                        </form>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+async function toggleNotice(id, btn) {
+    try {
+        const res = await fetch(`/admin/popup-notices/${id}/toggle`, { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok || !data.success) throw new Error(data.message || '토글 실패');
+        const isActive = !!data.is_active;
+        btn.textContent = isActive ? '활성' : '비활성';
+        btn.classList.toggle('status-active', isActive);
+        btn.classList.toggle('status-inactive', !isActive);
+    } catch (e) {
+        alert(e.message);
+    }
+}
+</script>
+{% endblock %}
+
+

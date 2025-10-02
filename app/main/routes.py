@@ -1,8 +1,9 @@
 from flask import render_template, request, jsonify
 from flask_login import current_user
 from app.main import bp
-from app.models import Post, Category, Tag, Subscription
+from app.models import Post, Category, Tag, Subscription, PopupNotice
 from app import db
+from datetime import datetime
 
 @bp.route('/')
 def index():
@@ -163,3 +164,33 @@ def api_posts():
         'has_prev': posts.has_prev,
         'has_next': posts.has_next
     }) 
+
+
+@bp.route('/api/popup-notices/active')
+def api_active_popup_notices():
+    """활성 팝업 공지 조회 API (기한/활성/우선순위 반영)
+
+    Query params:
+    - limit: 최대 개수 (기본 1)
+    """
+    try:
+        limit = max(1, int(request.args.get('limit', 1)))
+    except Exception:
+        limit = 1
+
+    now = datetime.utcnow()
+    q = PopupNotice.query.filter(
+        PopupNotice.is_active == True,
+    )
+    # 기간 필터 (start_at/end_at이 비어 있으면 무시)
+    q = q.filter(
+        (PopupNotice.start_at == None) | (PopupNotice.start_at <= now)
+    ).filter(
+        (PopupNotice.end_at == None) | (PopupNotice.end_at >= now)
+    ).order_by(PopupNotice.priority.desc(), PopupNotice.created_at.desc())
+
+    rows = q.limit(limit).all()
+    return jsonify({
+        'success': True,
+        'notices': [n.to_dict() for n in rows]
+    })

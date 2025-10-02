@@ -573,3 +573,46 @@ class SupportTicketComment(db.Model):
             'created_at': self.created_at.isoformat(),
         }
 
+
+class PopupNotice(db.Model):
+    """사이트 전역 팝업 공지 모델"""
+    __tablename__ = 'popup_notices'
+
+    id = db.Column(db.Integer, primary_key=True)
+    title = db.Column(db.String(150), nullable=False, index=True)
+    content = db.Column(db.Text, nullable=True)  # HTML (Summernote)
+    image_url = db.Column(db.String(255), nullable=True)
+    is_active = db.Column(db.Boolean, nullable=False, default=True, index=True)
+    priority = db.Column(db.Integer, nullable=False, default=0, index=True)
+    start_at = db.Column(db.DateTime, nullable=True, index=True)
+    end_at = db.Column(db.DateTime, nullable=True, index=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    def __repr__(self):
+        return f'<PopupNotice {self.id} {self.title}>'
+
+    def is_currently_active(self, now=None):
+        from datetime import datetime as _dt
+        now = now or _dt.utcnow()
+        if not self.is_active:
+            return False
+        if self.start_at and now < self.start_at:
+            return False
+        if self.end_at and now > self.end_at:
+            return False
+        return True
+
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'title': self.title,
+            'content': self.content,
+            'image_url': self.image_url,
+            'is_active': self.is_active,
+            'priority': self.priority,
+            'start_at': self.start_at.isoformat() if self.start_at else None,
+            'end_at': self.end_at.isoformat() if self.end_at else None,
+            'created_at': self.created_at.isoformat() if self.created_at else None,
+            'updated_at': self.updated_at.isoformat() if self.updated_at else None,
+        }
