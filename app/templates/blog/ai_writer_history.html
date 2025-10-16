@@ -975,7 +975,7 @@ class AIWriterHistory {
                                 <button class="copy-image-url text-green-500 hover:text-green-700 transition-colors duration-200 text-xs md:text-sm" data-url="${img}" title="URL 복사">
                                     <i class="fas fa-link mr-1"></i>URL 복사
                                 </button>
-                                <button class="make-gif-from-image text-orange-500 hover:text-orange-700 transition-colors duration-200 text-xs md:text-sm" data-url="${img}" title="이 이미지로 GIF 만들기 (2 크레딧 소모)">
+                                <button class="make-gif-from-image text-orange-500 hover:text-orange-700 transition-colors duration-200 text-xs md:text-sm" data-url="${img}" title="이 이미지로 GIF 만들기 (1 크레딧 소모)">
                                     <i class="fas fa-film mr-1"></i>GIF
                                 </button>
                     </div>
@@ -1008,7 +1008,7 @@ class AIWriterHistory {
                         return;
                     }
                     // 크레딧 소모 확인
-                    if (!confirm('GIF 생성에 2 크레딧이 소모됩니다. 계속하시겠습니까?')) {
+                    if (!confirm('GIF 생성에 1 크레딧이 소모됩니다. 계속하시겠습니까?')) {
                         return;
                     }
 
@@ -1028,7 +1028,7 @@ class AIWriterHistory {
                         });
                         const result = await res.json();
                         if (result.success) {
-                            const message = `GIF가 생성되어 이미지 목록에 추가되었습니다. (2 크레딧 사용, 잔여: ${result.remaining_credits})`;
+                            const message = `GIF가 생성되어 이미지 목록에 추가되었습니다. (1 크레딧 사용, 잔여: ${result.remaining_credits})`;
                             this.showAlert(message, 'success');
                                                     // 최신 content로 UI 갱신
                         this.showContentDetail(result.content);

@@ -109,7 +109,7 @@ alzal_blog/
 │   └── utils/                     # 유틸리티 모듈
 │       ├── __init__.py           # 유틸리티 패키지 초기화
 │       ├── ai_generator.py       # Gemini AI 기반 콘텐츠 생성 엔진
-│       ├── ai_generator_video_util.py  # Veo AI 비디오/GIF 생성 유틸리티
+│       ├── ai_generator_video_util.py  # Sora 우선 + Veo 폴백 비디오/GIF 유틸리티
 │       ├── content_cleanup.py    # AI 콘텐츠 만료 정리 스케줄러
 │       ├── credits.py           # 크레딧 버킷 시스템 관리
 │       ├── email_utils.py       # SMTP 이메일 발송 유틸리티
@@ -236,7 +236,7 @@ alzal_blog/
 - `list_contents()`: 콘텐츠 목록 조회
 - `regenerate_content()`: 콘텐츠 재생성
 - `regenerate_image()`: 단일 이미지 재생성 (0.1 크레딧)
-- `gif_from_image()`: 이미지에서 GIF 생성 (Veo3, 2 크레딧)
+- `gif_from_image()`: 이미지에서 GIF 생성 (Sora→Veo→로컬 폴백, 1 크레딧)
 - `download_images_zip()`: 이미지 ZIP 다운로드
 - `history()`: 생성 히스토리 페이지
 - `autofill_from_youtube()`: 유튜브 링크로 1단계 자동 채움
@@ -474,7 +474,7 @@ alzal_blog/
 **주요 기능**: 백그라운드 작업을 통한 AI 글 작성, 이미지 생성, 진행 상태 추적
 
 #### app/utils/ai_generator_video_util.py  
-**역할**: Veo AI를 사용한 비디오/GIF 생성 유틸리티
+**역할**: Sora 우선 호출 → 실패 시 Veo → 실패 시 로컬 Ken Burns 폴백으로 비디오/GIF 생성
 **함수들**:
 - `generate_gif_from_image_with_veo()`: 이미지에서 Veo 영상 생성 후 GIF 변환
 - `_resolve_local_image_path()`: 이미지 URL을 로컬 경로로 변환
@@ -528,7 +528,7 @@ alzal_blog/
 ### AI 콘텐츠 생성
 - Gemini AI 기반 블로그 글 자동 작성
 - 유튜브/블로그 링크에서 자동 콘텐츠 추출
-- AI 이미지 생성 및 GIF 애니메이션 생성 (Veo3)
+- AI 이미지 생성 및 GIF 애니메이션 생성 (Sora 우선 + Veo 폴백)
 - 세션 기반 단계별 작성 프로세스
 - 크레딧 기반 사용량 관리
 
@@ -550,7 +550,7 @@ alzal_blog/
 - 버킷 기반 FIFO 만료 관리
 - 30일 만료 정책
 - 구독/구매별 크레딧 지급
-- 사용량별 차감 (글 작성: 1, 이미지 재생성: 0.1, GIF 생성: 2)
+- 사용량별 차감 (글 작성: 1, 이미지 재생성: 0.1, GIF 생성: 1)
 
 ### 관리자 기능
 - 종합 대시보드 (사용자, 콘텐츠, 결제 통계)
