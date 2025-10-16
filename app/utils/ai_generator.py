@@ -768,7 +768,7 @@ class AIContentGenerator:
             director_photo_path = (request_data or {}).get('director_photo_path') or ''
             
             images = []
-            imagen_model_name = "imagen-3.0-generate-002"  # Imagen 모델명
+            imagen_model_name = "imagen-4.0-generate-001"  # Imagen 모델명
             gemini_image_gen_model_name = "gemini-2.5-flash-image-preview"  # 텍스트+이미지 합성 지원 모델 
 
             # 이미지 프롬프트 리스트를 사용하여 이미지 생성 (동시 최대 10개)

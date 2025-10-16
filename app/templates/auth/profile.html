@@ -112,6 +112,49 @@
             </div>
         </div>
         
+        <!-- 구독 정보 -->
+        <div class="info-section">
+            <h2 class="text-xl font-bold text-gray-900 mb-4">
+                <i class="fas fa-sync-alt text-red-500 mr-2"></i>내 구독
+            </h2>
+            {% if current_subscription %}
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                    <div class="info-label">플랜</div>
+                    <div class="info-value">{{ current_subscription.plan_name }} ({{ current_subscription.plan_code }})</div>
+                </div>
+                <div>
+                    <div class="info-label">상태</div>
+                    <div class="info-value">
+                        <span class="inline-block px-2 py-1 rounded-full text-xs font-medium
+                            {% if current_subscription.status == 'active' %}bg-green-100 text-green-800
+                            {% elif current_subscription.status == 'payment_failed' %}bg-red-100 text-red-800
+                            {% elif current_subscription.status == 'cancelled' %}bg-gray-100 text-gray-800
+                            {% else %}bg-yellow-100 text-yellow-800{% endif %}">
+                            {{ current_subscription.status }}
+                        </span>
+                    </div>
+                </div>
+                <div>
+                    <div class="info-label">월 금액</div>
+                    <div class="info-value">{{ "{:,}".format(current_subscription.amount) }}원</div>
+                </div>
+                <div>
+                    <div class="info-label">다음 결제일</div>
+                    <div class="info-value">
+                        {% if current_subscription.next_billing_at %}
+                            {{ current_subscription.next_billing_at.strftime('%Y-%m-%d') }}
+                        {% else %}
+                            -
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+            {% else %}
+            <div class="text-gray-500">활성화된 구독이 없습니다.</div>
+            {% endif %}
+        </div>
+
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
             <!-- 기본 정보 -->
             <div class="info-section">
@@ -242,7 +285,43 @@
             <a href="{{ url_for('ai_writer.history') }}" class="btn-secondary">
                 <i class="fas fa-history mr-2"></i>히스토리
             </a>
+            {% if current_subscription and current_subscription.status == 'active' %}
+            <button id="btnCancelSubscription" class="btn-secondary" data-sub-id="{{ current_subscription.id }}">
+                <i class="fas fa-ban mr-2"></i>구독 취소
+            </button>
+            {% endif %}
         </div>
     </div>
 </div>
+
+{% block scripts %}
+{{ super() }}
+<script>
+(function(){
+    const btn = document.getElementById('btnCancelSubscription');
+    if (!btn || btn.dataset.bound === '1') return;
+    btn.dataset.bound = '1';
+    btn.addEventListener('click', async function(e){
+        e.preventDefault();
+        e.stopPropagation();
+        const subId = this.getAttribute('data-sub-id');
+        if (!subId) return;
+        if (!confirm('정말로 구독을 취소하시겠습니까? 다음 결제부터 중단됩니다.')) return;
+        try {
+            this.disabled = true;
+            this.style.opacity = '0.7';
+            const res = await fetch(`/payments/subscription/cancel/${subId}`, { method: 'POST', headers: { 'Content-Type': 'application/json' } });
+            const data = await res.json();
+            if (!data.success) throw new Error(data.error || '구독 취소에 실패했습니다.');
+            alert('구독이 취소되었습니다.');
+            window.location.reload();
+        } catch (e) {
+            alert(e.message || '구독 취소 처리 중 오류가 발생했습니다.');
+            this.disabled = false;
+            this.style.opacity = '';
+        }
+    });
+})();
+</script>
+{% endblock %}
 {% endblock %} 

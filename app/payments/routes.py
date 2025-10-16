@@ -24,12 +24,19 @@ logger.setLevel(logging.DEBUG)
 # 포트원 설정
 PORTONE_STORE_ID = os.environ.get('PORTONE_STORE_ID', 'store-83c00d04-681f-42f5-9407-47b352217561')
 PORTONE_API_SECRET = os.environ.get('PORTONE_API_SECRET', 'HANRJfja3s99wdqfE57TZ2pPGk20GYyrVX23RPMwKNHtwdjV8w4V8qJGuK4ldraXzpw3ETZHyBXuPU6N')
+# 단건 결제 채널키 (크레딧 결제)
 PORTONE_CHANNEL_KEY = os.environ.get('PORTONE_CHANNEL_KEY', 'channel-key-7aca37b3-6774-47d0-b57b-9cd7940ea6de')
+# 정기결제(빌링키) 채널키
+PORTONE_BILLING_CHANNEL_KEY = os.environ.get('PORTONE_BILLING_CHANNEL_KEY', 'channel-key-71e6a202-3f10-4b99-a63c-b4b269cceeb8')
+# 토스페이먼츠 MID (정기결제 채널)
+PORTONE_TOSSPAYMENTS_MID = os.environ.get('PORTONE_TOSSPAYMENTS_MID', 'bill_im_ss69up')
 
 # 포트원 설정 로깅
 logger.info(f"포트원 설정 - Store ID: {PORTONE_STORE_ID}")
 logger.info(f"포트원 설정 - API Secret: {PORTONE_API_SECRET[:10]}..." if PORTONE_API_SECRET else "포트원 설정 - API Secret: 없음")
 logger.info(f"포트원 설정 - Channel Key: {PORTONE_CHANNEL_KEY}")
+logger.info(f"포트원 설정 - Billing Channel Key: {PORTONE_BILLING_CHANNEL_KEY}")
+logger.info(f"포트원 설정 - TossPayments MID: {PORTONE_TOSSPAYMENTS_MID}")
 
 # 플랜 정보
 PLANS = {
@@ -115,7 +122,7 @@ def initiate_subscription():
             'billing_key_request_id': billing_key_request_id,
             'plan_info': plan_info,
             'store_id': PORTONE_STORE_ID,
-            'channel_key': PORTONE_CHANNEL_KEY
+            'channel_key': PORTONE_BILLING_CHANNEL_KEY
         }
         
         logger.info(f"구독 시작 응답 데이터: {response_data}")
@@ -163,7 +170,8 @@ def billing_key_direct():
         billing_profile = BillingProfile(
             user_id=current_user.id,
             provider='tosspayments',
-            channel_key=PORTONE_CHANNEL_KEY,
+            channel_key=PORTONE_BILLING_CHANNEL_KEY,
+            mid=PORTONE_TOSSPAYMENTS_MID,
             customer_id=f"user_{current_user.id}",
             billing_key=billing_key,
             status='active'
@@ -250,8 +258,8 @@ def billing_key_callback():
         billing_profile = BillingProfile(
             user_id=current_user.id,
             provider='tosspayments',
-            channel_key=PORTONE_CHANNEL_KEY,
-            mid=billing_data.get('merchant_id'),
+            channel_key=PORTONE_BILLING_CHANNEL_KEY,
+            mid=(billing_data.get('merchant_id') or PORTONE_TOSSPAYMENTS_MID),
             customer_id=str(current_user.id),
             billing_key=billing_data.get('billing_key'),
             status='active'
@@ -442,7 +450,6 @@ def cancel_subscription(subscription_id):
             'success': True,
             'message': '구독이 취소되었습니다.'
         })
-        
     except Exception as e:
         db.session.rollback()
         logger.error(f"구독 취소 오류: {str(e)}")
@@ -450,6 +457,35 @@ def cancel_subscription(subscription_id):
             'success': False,
             'error': '구독 취소 중 오류가 발생했습니다.'
         }), 500
+@payments_bp.route('/subscription/reactivate/<int:subscription_id>', methods=['POST'])
+@login_required
+def reactivate_subscription(subscription_id):
+    """만료일 전(= next_billing_at >= now)에는 재구독(재활성화) 가능"""
+    try:
+        subscription = Subscription.query.filter_by(
+            id=subscription_id,
+            user_id=current_user.id
+        ).first()
+
+        if not subscription:
+            return jsonify({'success': False, 'error': '구독을 찾을 수 없습니다.'}), 404
+
+        # 만료일 확인: 만료 전이면 재활성화 허용
+        now = datetime.utcnow()
+        if not subscription.next_billing_at or subscription.next_billing_at < now:
+            return jsonify({'success': False, 'error': '이미 만료된 구독입니다. 새로 구독을 시작해 주세요.'}), 400
+
+        # 상태만 active로 복구
+        if subscription.status != 'active':
+            subscription.status = 'active'
+            subscription.updated_at = datetime.utcnow()
+            db.session.commit()
+
+        return jsonify({'success': True, 'message': '구독이 재활성화되었습니다.'})
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f"구독 재활성화 오류: {e}")
+        return jsonify({'success': False, 'error': '구독 재활성화 중 오류가 발생했습니다.'}), 500
 
 @payments_bp.route('/subscriptions')
 @login_required

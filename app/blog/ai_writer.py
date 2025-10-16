@@ -38,15 +38,18 @@ def index():
         user_id=current_user.id
     ).order_by(AIGeneratedContent.created_at.desc()).limit(10).all()
     
-    has_active_subscription = Subscription.query.filter_by(
-        user_id=current_user.id,
-        status='active'
+    # 구독 만료일(다음 결제일) 전까지는 취소 상태여도 기능 사용 허용
+    now = datetime.utcnow()
+    has_valid_subscription_window = Subscription.query.filter(
+        Subscription.user_id == current_user.id,
+        Subscription.next_billing_at.isnot(None),
+        Subscription.next_billing_at >= now
     ).first() is not None
     # 단건 결제 내역 여부 (purchase_grant 트랜잭션 존재)
     has_one_off_purchase = CreditTransaction.query.filter_by(
         user_id=current_user.id, reason='purchase_grant'
     ).first() is not None
-    can_use_gif = has_active_subscription or has_one_off_purchase
+    can_use_gif = has_valid_subscription_window or has_one_off_purchase
 
     # 현재 사용자의 크레딧 정보 가져오기
     user_credits = get_available_credits(current_user.id)
@@ -54,7 +57,7 @@ def index():
     return render_template('blog/ai_writer.html', 
                          recent_sessions=recent_sessions, 
                          recent_contents=recent_contents,
-                         has_active_subscription=has_active_subscription,
+                         has_active_subscription=has_valid_subscription_window,
                          can_use_gif=can_use_gif,
                          user_credits=user_credits)
 
@@ -502,10 +505,15 @@ def gif_from_image(content_id):
             user_id=current_user.id
         ).first_or_404()
 
-        # 접근 가드: 활성 구독 또는 단건 결제 내역 보유
-        is_subscriber = Subscription.query.filter_by(user_id=current_user.id, status='active').first() is not None
+        # 접근 가드: 다음 결제일 내(만료 전) 또는 단건 결제 보유자는 허용
+        now = datetime.utcnow()
+        in_subscription_window = Subscription.query.filter(
+            Subscription.user_id == current_user.id,
+            Subscription.next_billing_at.isnot(None),
+            Subscription.next_billing_at >= now
+        ).first() is not None
         has_one_off_purchase = CreditTransaction.query.filter_by(user_id=current_user.id, reason='purchase_grant').first() is not None
-        if not (is_subscriber or has_one_off_purchase):
+        if not (in_subscription_window or has_one_off_purchase):
             return jsonify({
                 'success': False,
                 'error': 'GIF 생성은 구독 또는 크레딧 구매 후 이용 가능합니다. 먼저 크레딧을 구매하세요.',
@@ -794,11 +802,13 @@ def download_images_zip(content_id):
 @login_required
 def history():
     """생성 히스토리 페이지"""
-    has_active_subscription = Subscription.query.filter_by(
-        user_id=current_user.id,
-        status='active'
+    now = datetime.utcnow()
+    has_valid_subscription_window = Subscription.query.filter(
+        Subscription.user_id == current_user.id,
+        Subscription.next_billing_at.isnot(None),
+        Subscription.next_billing_at >= now
     ).first() is not None
-    return render_template('blog/ai_writer_history.html', has_active_subscription=has_active_subscription)
+    return render_template('blog/ai_writer_history.html', has_active_subscription=has_valid_subscription_window)
 
 
 # -------------------------

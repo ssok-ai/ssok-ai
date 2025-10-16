@@ -594,6 +594,11 @@ DB_PASSWORD=your-db-password
 GEMINI_API_KEY=your-gemini-api-key
 PORTONE_STORE_ID=your-portone-store-id
 PORTONE_API_SECRET=your-portone-api-secret
+# 단건 결제(크레딧 구매) 채널키
+PORTONE_CHANNEL_KEY=your-oneoff-channel-key
+# 정기결제(빌링) 채널키 및 토스페이먼츠 MID
+PORTONE_BILLING_CHANNEL_KEY=channel-key-71e6a202-3f10-4b99-a63c-b4b269cceeb8
+PORTONE_TOSSPAYMENTS_MID=bill_im_ss69up
 ```
 
 ### 데이터베이스 초기화

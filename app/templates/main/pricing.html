@@ -6,44 +6,7 @@
 
 {% set purchase_label = '작성권' if (not current_user.is_authenticated) or (current_user.is_authenticated and current_user.username == 'test_payment') else '크레딧' %}
 
-<!-- 접근 제어 스크립트: 테스트 계정 외에는 개별 크레딧 섹션만 노출 -->
-<script>
-(function() {
-    // 허용된 테스트 계정 목록
-    const allowedTestAccounts = ['test_payment'];
 
-    // 현재 로그인된 사용자명 (서버에서 삽입)
-    let currentUsername = null;
-    {% if current_user.is_authenticated %}
-    currentUsername = '{{ current_user.username }}';
-    {% endif %}
-
-    const isAllowed = allowedTestAccounts.includes(currentUsername);
-
-    // 허용되지 않은 계정: 개별 크레딧 섹션(#buy-credits)만 표시
-    if (!isAllowed) {
-        // 초기 스타일 즉시 주입하여 깜빡임 방지
-        const style = document.createElement('style');
-        style.textContent = `section { display: none !important; } section#buy-credits { display: block !important; }`;
-        document.head.appendChild(style);
-
-        document.addEventListener('DOMContentLoaded', function() {
-            const sections = document.querySelectorAll('section');
-            sections.forEach(section => {
-                if (section.id !== 'buy-credits') {
-                    section.style.display = 'none';
-                } else {
-                    section.style.display = '';
-                }
-            });
-            const credits = document.getElementById('buy-credits');
-            if (credits) {
-                credits.scrollIntoView({ behavior: 'smooth' });
-            }
-        });
-    }
-})();
-</script>
 <!-- Hero Section (모바일 최적화) -->
 <section class="gradient-hero text-white py-16 sm:py-20">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -64,6 +27,7 @@
     </div>
 </section>
 
+{% if current_user.is_authenticated and current_user.username == 'test_payment' %}
 <section>
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <!-- PG사 확인용 테스트 계정 정보 -->
@@ -93,6 +57,7 @@
         </div>
     </div>
 </section>
+{% endif %}
 
 <!-- Cost Comparison Section (모바일 최적화) -->
 <section class="py-12 sm:py-16 bg-white">
@@ -243,6 +208,23 @@
                 <div class="text-xs sm:text-sm text-orange-100 mt-1">오늘 자정까지 할인 유지</div>
             </div>
         </div>
+
+        <!-- 재구독 배너: 구독 취소 후 만료일까지 표시 -->
+        {% if current_user.is_authenticated and current_subscription and within_paid_through and current_subscription.status != 'active' %}
+        <div class="mb-6 sm:mb-8">
+            <div class="bg-gradient-to-r from-yellow-100 to-orange-100 border border-yellow-300 text-yellow-900 rounded-xl p-4 sm:p-5 flex items-center justify-between">
+                <div class="mr-3 sm:mr-4">
+                    <div class="font-bold text-sm sm:text-base">구독이 취소되었습니다</div>
+                    <div class="text-xs sm:text-sm">만료일 전까지는 서비스를 계속 이용할 수 있습니다. 재구독하면 즉시 활성화됩니다.</div>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button id="btnResubscribe" data-sub-id="{{ current_subscription.id }}" class="px-3 sm:px-4 py-2 bg-orange-500 text-white rounded-lg hover:bg-orange-600 text-sm">
+                        재구독하기
+                    </button>
+                </div>
+            </div>
+        </div>
+        {% endif %}
 
         <!-- 2개 카드 레이아웃 (모바일 최적화) -->
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 max-w-3xl mx-auto">
@@ -711,27 +693,66 @@
 <!-- 포트원 V2 SDK -->
 <script src="https://cdn.portone.io/v2/browser-sdk.js"></script>
 
+<!-- 초기 상태(JSON) 주입: Jinja → JSON으로 안전 주입 -->
+<script id="pricing-init" type="application/json">
+{{ {
+  "userAuthenticated": current_user.is_authenticated,
+  "currentUsername": (current_user.username if current_user.is_authenticated else None),
+  "currentSubscription": ({
+    "planCode": current_subscription.plan_code,
+    "planName": current_subscription.plan_name,
+    "amount": current_subscription.amount
+  } if (current_user.is_authenticated and current_subscription) else None),
+  "currentUser": ({
+    "fullName": (current_user.full_name or current_user.username) if current_user.is_authenticated else None,
+    "email": (current_user.email if current_user.is_authenticated else None)
+  } if current_user.is_authenticated else None)
+} | tojson }}
+</script>
+
+<script>
+// 재구독 버튼 동작
+document.addEventListener('DOMContentLoaded', function() {
+    const btn = document.getElementById('btnResubscribe');
+    if (!btn) return;
+    if (btn.dataset.bound === '1') return; btn.dataset.bound = '1';
+    btn.addEventListener('click', async function(e){
+        e.preventDefault(); e.stopPropagation();
+        const subId = this.getAttribute('data-sub-id');
+        if (!subId) return;
+        this.disabled = true; this.textContent = '처리중...';
+        try {
+            const res = await fetch(`/payments/subscription/reactivate/${subId}`, { method: 'POST', headers: { 'Content-Type': 'application/json' } });
+            const data = await res.json();
+            if (!data.success) throw new Error(data.error || '재구독에 실패했습니다.');
+            alert('구독이 재활성화되었습니다.');
+            window.location.reload();
+        } catch (err) {
+            alert(err.message || '재구독 처리 중 오류가 발생했습니다.');
+        } finally {
+            this.disabled = false; this.textContent = '재구독하기';
+        }
+    });
+});
+</script>
+
 <!-- 사용자 인증 상태를 JavaScript로 전달 -->
 <script>
-    window.userAuthenticated = {% if current_user.is_authenticated %}true{% else %}false{% endif %};
-    window.currentUsername = {% if current_user.is_authenticated %}'{{ current_user.username }}'{% else %}null{% endif %};
-    {% if current_user.is_authenticated and current_subscription %}
-    window.currentSubscription = {
-        planCode: '{{ current_subscription.plan_code }}',
-        planName: '{{ current_subscription.plan_name }}',
-        amount: {{ current_subscription.amount }}
-    };
-    {% else %}
-    window.currentSubscription = null;
-    {% endif %}
-    {% if current_user.is_authenticated %}
-    window.currentUser = {
-        fullName: '{{ current_user.full_name or current_user.username }}',
-        email: '{{ current_user.email }}'
-    };
-    {% else %}
-    window.currentUser = null;
-    {% endif %}
+    (function(){
+        try {
+            const el = document.getElementById('pricing-init');
+            const data = JSON.parse(el ? el.textContent : '{}');
+            window.userAuthenticated = !!data.userAuthenticated;
+            window.currentUsername = data.currentUsername || null;
+            window.currentSubscription = data.currentSubscription || null;
+            window.currentUser = data.currentUser || null;
+        } catch (e) {
+            window.userAuthenticated = false;
+            window.currentUsername = null;
+            window.currentSubscription = null;
+            window.currentUser = null;
+        }
+    })();
     
     // 템플릿에서 버튼 HTML 생성
     window.buttonTemplates = {
@@ -933,7 +954,7 @@
     // 포트원 V2 결제 설정
     const PORTONE_STORE_ID = 'store-83c00d04-681f-42f5-9407-47b352217561';
     const PORTONE_CHANNEL_KEY = 'channel-key-7aca37b3-6774-47d0-b57b-9cd7940ea6de'; // 단건 결제용
-    const PORTONE_BILLING_CHANNEL_KEY = 'channel-key-542cf125-ad9e-48f7-a58e-3af57f66c891'; // 빌링(정기결제)용
+    const PORTONE_BILLING_CHANNEL_KEY = 'channel-key-71e6a202-3f10-4b99-a63c-b4b269cceeb8'; // 빌링(정기결제)용
 
     // 구독 시작 함수
     async function subscribeToPlan(planType, defaultCount) {
@@ -985,8 +1006,14 @@
                 throw new Error(result.error || '구독 시작에 실패했습니다.');
             }
 
-            // 빌링키 발급 진행
-            await issueBillingKey(result.billing_key_request_id, planCode, result.plan_info);
+            // 빌링키 발급 진행 (서버에서 받은 store/channel 사용)
+            await issueBillingKey(
+                result.billing_key_request_id,
+                planCode,
+                result.plan_info,
+                result.store_id,
+                result.channel_key
+            );
 
         } catch (error) {
             console.error('구독 시작 오류:', error);
@@ -1066,7 +1093,7 @@
     }
 
     // 빌링키 발급 함수
-    async function issueBillingKey(billingKeyRequestId, planCode, planInfo) {
+    async function issueBillingKey(billingKeyRequestId, planCode, planInfo, storeId, channelKey) {
         try {
             console.log('포트원 빌링키 발급 요청 시작:', billingKeyRequestId);
             
@@ -1075,9 +1102,9 @@
             
             // 포트원 빌링키 발급 요청
             const response = await PortOne.requestIssueBillingKey({
-                storeId: PORTONE_STORE_ID,
+                storeId: storeId || PORTONE_STORE_ID,
                 billingKeyMethod: 'CARD',
-                channelKey: PORTONE_BILLING_CHANNEL_KEY, // 빌링 전용 채널키 사용
+                channelKey: channelKey || PORTONE_BILLING_CHANNEL_KEY, // 서버값 우선, 없으면 기본값
                 billingKeyId: billingKeyRequestId,
                 orderName: `${planInfo.name} 정기결제 등록`,
                 customer: {

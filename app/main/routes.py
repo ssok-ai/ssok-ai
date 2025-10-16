@@ -46,20 +46,23 @@ def pricing():
     current_subscription = None
     available_upgrades = []
     
-    # 로그인된 사용자의 현재 구독 정보 확인
+    # 로그인된 사용자의 구독(최신 1건) 확인
     if current_user.is_authenticated:
-        current_subscription = Subscription.query.filter_by(
-            user_id=current_user.id, 
-            status='active'
-        ).first()
+        latest_sub = Subscription.query.filter_by(user_id=current_user.id).order_by(Subscription.created_at.desc()).first()
+        now = datetime.utcnow()
+        # 만료 전(=next_billing_at >= now)이면 재구독 가능 창으로 간주
+        within_paid_through = bool(latest_sub and latest_sub.next_billing_at and latest_sub.next_billing_at >= now)
+        # 화면 표시는 최신 구독을 그대로 전달
+        current_subscription = latest_sub
         
-        # 현재 구독이 있으면 업그레이드 가능한 플랜들 계산
-        if current_subscription:
-            available_upgrades = _get_available_upgrades(current_subscription.plan_code)
+        # 현재 활성 상태면 업그레이드 가능한 플랜 계산
+        if latest_sub and latest_sub.status == 'active':
+            available_upgrades = _get_available_upgrades(latest_sub.plan_code)
     
     return render_template('main/pricing.html', 
                          current_subscription=current_subscription,
-                         available_upgrades=available_upgrades)
+                         available_upgrades=available_upgrades,
+                         within_paid_through=within_paid_through if current_user.is_authenticated else False)
 
 def _get_available_upgrades(current_plan_code):
     """현재 플랜에서 업그레이드 가능한 플랜들을 반환"""

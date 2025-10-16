@@ -2,6 +2,7 @@ from flask import render_template, request, redirect, url_for, flash, session, j
 from flask_login import login_user, logout_user, login_required, current_user
 from app.auth import bp
 from app.models import User, SystemSetting, CreditTransaction, EmailVerificationToken
+from app.models import Subscription
 from app import db
 from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.utils import secure_filename
@@ -298,12 +299,20 @@ def profile():
     posts_count = current_user.posts.count() if hasattr(current_user, 'posts') else 0
     comments_count = current_user.comments.count() if hasattr(current_user, 'comments') else 0
     
+    # 현재 활성 구독 정보 (가장 최근 생성 기준)
+    current_subscription = None
+    try:
+        current_subscription = Subscription.query.filter_by(user_id=current_user.id).order_by(Subscription.created_at.desc()).first()
+    except Exception:
+        current_subscription = None
+
     return render_template('auth/profile.html', 
                          user=current_user,
                          ai_sessions_count=ai_sessions_count,
                          ai_contents_count=ai_contents_count,
                          posts_count=posts_count,
-                         comments_count=comments_count)
+                         comments_count=comments_count,
+                         current_subscription=current_subscription)
 
 @bp.route('/profile/edit', methods=['GET', 'POST'])
 @login_required
