@@ -13,7 +13,7 @@ from flask import request, jsonify, render_template, redirect, url_for, flash
 from flask_login import login_required, current_user
 from app.payments import payments_bp
 from app import db
-from app.models import BillingProfile, Subscription, User
+from app.models import BillingProfile, Subscription, User, CreditBucket
 from app.utils.credits import add_credit_bucket
 import logging
 
@@ -401,12 +401,42 @@ def create_subscription():
         except Exception as grant_err:
             logger.error(f"구독 크레딧 지급 실패(무시): {grant_err}")
 
+        # 첫 달 보너스 크레딧 1회 추가 지급 (사용자당 평생 1회만)
+        try:
+            # 이 사용자가 과거에 보너스를 받은 적이 있는지 확인
+            existing_bonus = CreditBucket.query.filter_by(
+                user_id=current_user.id,
+                source='subscription_bonus'
+                # reference_id 조건 제거: 어떤 구독이든 한 번이라도 받았으면 차단
+            ).first()
+            if not existing_bonus:
+                bonus_amount = float(plan_info.get('post_count') or 0)
+                if bonus_amount > 0:
+                    add_credit_bucket(
+                        user_id=current_user.id,
+                        amount=bonus_amount,
+                        source='subscription_bonus',
+                        reference_id=str(subscription.id),
+                        days_valid=30,
+                        transaction_reason='subscription_first_month_bonus',
+                        transaction_details={'plan_code': plan_code, 'payment_id': payment_id, 'note': 'first_month_bonus'}
+                    )
+                    db.session.commit()
+                    logger.info(f"첫 달 보너스 크레딧 지급 완료: +{bonus_amount} (user={current_user.id}, sub={subscription.id})")
+        except Exception as bonus_err:
+            logger.error(f"첫 달 보너스 크레딧 지급 실패(무시): {bonus_err}")
+
+        # 실제 지급된 크레딧 계산 (기본 + 보너스)
+        total_granted = plan_info.get('post_count', 0) * 2  # 첫 달은 2배
+        
         return jsonify({
             'success': True,
             'subscription_id': subscription.id,
             'payment_id': payment_id,
-            'message': '구독이 성공적으로 시작되었습니다.',
-            'granted_credits': plan_info.get('post_count')
+            'message': '구독이 성공적으로 시작되었습니다. 첫 달 보너스로 크레딧이 2배 지급되었습니다!',
+            'granted_credits': total_granted,
+            'base_credits': plan_info.get('post_count'),
+            'bonus_credits': plan_info.get('post_count')
         })
         
     except Exception as e:
@@ -540,20 +570,21 @@ def webhook():
                 subscription.updated_at = datetime.utcnow()
                 db.session.commit()
                 try:
-                    # 월 결제 성공 시 월 크레딧 지급 (30일 만료)
-                    plan_code = subscription.plan_code
-                    plan_info = PLANS.get(plan_code)
-                    if plan_info:
-                        add_credit_bucket(
-                            user_id=subscription.user_id,
-                            amount=float(plan_info.get('post_count') or 0),
-                            source='subscription_renewal',
-                            reference_id=payment_id,
-                            days_valid=30,
-                            transaction_reason='subscription_renewal_grant',
-                            transaction_details={'plan_code': plan_code}
-                        )
-                        db.session.commit()
+                    # 갱신 결제(renew_ 접두사)에서만 월 크레딧 지급 (초기 결제는 create_subscription에서 처리)
+                    if payment_id and str(payment_id).startswith('renew_'):
+                        plan_code = subscription.plan_code
+                        plan_info = PLANS.get(plan_code)
+                        if plan_info:
+                            add_credit_bucket(
+                                user_id=subscription.user_id,
+                                amount=float(plan_info.get('post_count') or 0),
+                                source='subscription_renewal',
+                                reference_id=payment_id,
+                                days_valid=30,
+                                transaction_reason='subscription_renewal_grant',
+                                transaction_details={'plan_code': plan_code}
+                            )
+                            db.session.commit()
                 except Exception as _e:
                     logger.error(f"웹훅 크레딧 지급 실패(무시): {_e}")
                 

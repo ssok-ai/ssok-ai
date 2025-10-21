@@ -107,9 +107,9 @@ def register():
             flash('비밀번호는 최소 6자 이상이어야 합니다.', 'error')
             return render_template('auth/register.html')
         
-        # 초대코드 검증
+        # 초대코드 검증 (선택사항)
         valid_invite_code = "SSOKAI_SUCCESS_JOIN_1205987"
-        approval_status = 'pending'
+        approval_status = 'approved'  # 기본값: 바로 승인
         business_card_path = None
         
         if invite_code:
@@ -119,7 +119,7 @@ def register():
                 flash('잘못된 초대코드입니다.', 'error')
                 return render_template('auth/register.html')
         elif business_card:
-            # 명함 업로드 처리
+            # 명함 업로드 처리 (선택사항)
             if business_card.filename and business_card.filename.lower().endswith(('.png', '.jpg', '.jpeg')):
                 filename = secure_filename(f"{username}_{business_card.filename}")
                 upload_dir = os.path.join('app', 'static', 'business_cards')
@@ -127,12 +127,12 @@ def register():
                 business_card_path = os.path.join(upload_dir, filename)
                 business_card.save(business_card_path)
                 business_card_path = f'/static/business_cards/{filename}'
+                # 명함 업로드 시에는 관리자 승인 필요
+                approval_status = 'pending'
             else:
                 flash('명함은 PNG, JPG 파일만 업로드 가능합니다.', 'error')
                 return render_template('auth/register.html')
-        else:
-            flash('초대코드를 입력하거나 명함을 업로드해주세요.', 'error')
-            return render_template('auth/register.html')
+        # 초대코드와 명함이 모두 없어도 가입 가능 (기본 승인 상태 유지)
         
         # 중복 확인
         if User.query.filter_by(username=username).first():
