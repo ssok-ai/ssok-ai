@@ -50,7 +50,7 @@
 
             <!-- CTA 버튼 (모바일 최적화) -->
             <div class="flex flex-col gap-4 sm:gap-6 justify-center items-center pt-8 sm:pt-6">
-                <a href="{% if current_user.is_authenticated %}{{ url_for('blog.ai_writer') }}{% else %}{{ url_for('auth.register') }}{% endif %}" class="btn-gradient group w-full sm:w-auto text-center">
+                <a href="{% if current_user.is_authenticated %}{{ url_for('ai_writer.index') }}{% else %}{{ url_for('auth.register') }}{% endif %}" class="btn-gradient group w-full sm:w-auto text-center">
                     <i class="fas fa-rocket group-hover:animate-bounce"></i>
                     <span class="relative z-10 text-base sm:text-lg">무료로 체험하기</span>
                     <i class="fas fa-arrow-right group-hover:translate-x-1 transition-transform relative z-10"></i>
@@ -820,7 +820,7 @@
                 <i class="fas fa-lightbulb text-orange-200"></i>
                 의료법 가이드까지 걱정 없이
             </span>
-            <a href="{% if current_user.is_authenticated %}{{ url_for('blog.ai_writer') }}{% else %}{{ url_for('auth.register') }}{% endif %}" class="block mt-2 sm:mt-3 text-lg sm:text-xl lg:text-3xl xl:text-4xl text-white font-black hover:text-orange-200 transition-colors duration-200 cursor-pointer">
+            <a href="{% if current_user.is_authenticated %}{{ url_for('ai_writer.index') }}{% else %}{{ url_for('auth.register') }}{% endif %}" class="block mt-2 sm:mt-3 text-lg sm:text-xl lg:text-3xl xl:text-4xl text-white font-black hover:text-orange-200 transition-colors duration-200 cursor-pointer">
                 <span class="border-b-2 sm:border-b-4 border-cyan-300 pb-1">무료로</span> 체험해보세요
             </a>
         </div>
@@ -847,7 +847,7 @@
             </p>
             <!-- CTA buttons row (모바일 최적화) -->
             <div class="flex flex-col gap-4 sm:gap-6 lg:gap-8 justify-center items-center px-4">
-                <a href="{% if current_user.is_authenticated %}{{ url_for('blog.ai_writer') }}{% else %}{{ url_for('auth.register') }}{% endif %}" class="btn-gradient group text-base sm:text-lg lg:text-xl px-8 sm:px-16 lg:px-24 py-4 sm:py-6 lg:py-7 rounded-full w-full sm:w-auto">
+                <a href="{% if current_user.is_authenticated %}{{ url_for('ai_writer.index') }}{% else %}{{ url_for('auth.register') }}{% endif %}" class="btn-gradient group text-base sm:text-lg lg:text-xl px-8 sm:px-16 lg:px-24 py-4 sm:py-6 lg:py-7 rounded-full w-full sm:w-auto">
                     <i class="fas fa-rocket text-lg sm:text-xl lg:text-2xl group-hover:animate-bounce"></i>
                     <span class="relative z-10">무료 체험 시작</span>
                     <i class="fas fa-arrow-right group-hover:translate-x-2 transition-transform text-lg sm:text-xl relative z-10"></i>
