@@ -8,6 +8,7 @@ import requests
 import base64
 import json
 from datetime import datetime, timedelta
+import math
 from flask import request, jsonify, render_template, redirect, url_for, flash
 from flask_login import login_required, current_user
 from app.payments import payments_bp
@@ -829,6 +830,38 @@ def upgrade_subscription():
                     'success': False,
                     'error': f"업그레이드 결제가 실패했습니다: {payment_result.get('failure', {}).get('reason', '알 수 없는 오류')}"
                 }), 400
+            else:
+                # 결제 성공 시: 크레딧 차액 지급 (새 플랜 건수 - 기존 플랜 건수)
+                try:
+                    old_plan_info = PLANS.get(current_subscription.plan_code, {})
+                    extra_posts = int(new_plan_info.get('post_count', 0)) - int(old_plan_info.get('post_count', 0))
+                    if extra_posts > 0:
+                        # 남은 기간만큼만 유효하도록 만료일을 next_billing_at 기준으로 계산
+                        days_valid = 30
+                        try:
+                            if current_subscription.next_billing_at:
+                                remaining_seconds = (current_subscription.next_billing_at - datetime.utcnow()).total_seconds()
+                                days_valid = max(1, int(math.ceil(remaining_seconds / 86400.0)))
+                        except Exception:
+                            days_valid = 30
+                        add_credit_bucket(
+                            user_id=current_user.id,
+                            amount=float(extra_posts),
+                            source='subscription_upgrade',
+                            reference_id=str(current_subscription.id),
+                            days_valid=days_valid,
+                            transaction_reason='subscription_upgrade_grant',
+                            transaction_details={
+                                'from_plan': current_subscription.plan_code,
+                                'to_plan': new_plan_code,
+                                'price_difference': price_difference,
+                                'payment_id': payment_id,
+                                'days_valid': days_valid
+                            }
+                        )
+                        logger.info(f"업그레이드 차액 크레딧 지급: +{extra_posts} (유효 {days_valid}일)")
+                except Exception as grant_err:
+                    logger.error(f"업그레이드 크레딧 차액 지급 실패(무시): {grant_err}")
         
         # 기존 구독 업데이트
         current_subscription.plan_code = new_plan_code
