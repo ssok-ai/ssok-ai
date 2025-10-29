@@ -350,10 +350,32 @@ def create_subscription():
         
         if response.status_code != 200:
             logger.error(f"결제 요청 실패: {response.status_code}, {response.text}")
-            return jsonify({
-                'success': False,
-                'error': '결제 처리에 실패했습니다.'
-            }), 400
+            
+            # 응답 파싱 시도하여 상세 오류 정보 추출
+            try:
+                error_data = response.json()
+                pg_message = error_data.get('pgMessage', '')
+                pg_code = error_data.get('pgCode', '')
+                error_type = error_data.get('type', '')
+                
+                error_msg = '결제 처리에 실패했습니다.'
+                if pg_message:
+                    error_msg = f"{pg_message}"
+                
+                logger.error(f"[결제 실패] pgCode: {pg_code}, pgMessage: {pg_message}, type: {error_type}")
+                
+                return jsonify({
+                    'success': False,
+                    'error': error_msg,
+                    'pg_code': pg_code,
+                    'pg_message': pg_message,
+                    'error_type': error_type
+                }), 400
+            except:
+                return jsonify({
+                    'success': False,
+                    'error': '결제 처리에 실패했습니다.'
+                }), 400
         
         payment_result = response.json()
         logger.info(f"파싱된 결제 응답: {payment_result}")
@@ -361,9 +383,23 @@ def create_subscription():
         # 포트원 빌링키 결제 응답 구조 확인
         payment_info = payment_result.get('payment', {})
         if not payment_info.get('paidAt'):
+            failure_info = payment_result.get('failure', {})
+            reason = failure_info.get('reason', '알 수 없는 오류')
+            pg_message = failure_info.get('pgMessage', '')
+            pg_code = failure_info.get('pgCode', '')
+            
+            error_msg = f"결제가 실패했습니다: {reason}"
+            if pg_message:
+                error_msg = f"{pg_message}"
+            
+            logger.error(f"[결제 미완료] reason: {reason}, pgCode: {pg_code}, pgMessage: {pg_message}")
+            
             return jsonify({
                 'success': False,
-                'error': f"결제가 실패했습니다: {payment_result.get('failure', {}).get('reason', '알 수 없는 오류')}"
+                'error': error_msg,
+                'pg_code': pg_code,
+                'pg_message': pg_message,
+                'reason': reason
             }), 400
         
         # 구독 생성
