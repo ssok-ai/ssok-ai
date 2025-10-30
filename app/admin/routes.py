@@ -248,11 +248,39 @@ def contents():
 def credits():
     """크래딧 관리 페이지"""
     default_signup_credits = _get_int_setting('default_signup_credits', 5)
-    users = User.query.order_by(User.created_at.desc()).all()
+    
+    # 페이징 및 검색 파라미터
+    page = request.args.get('page', 1, type=int)
+    per_page = request.args.get('per_page', 10, type=int)
+    search = request.args.get('search', '').strip()
+    
+    # 사용자 쿼리
+    query = User.query
+    
+    # 검색 필터
+    if search:
+        query = query.filter(
+            db.or_(
+                User.username.like(f'%{search}%'),
+                User.email.like(f'%{search}%'),
+                User.full_name.like(f'%{search}%')
+            )
+        )
+    
+    # 페이징
+    pagination = query.order_by(User.created_at.desc()).paginate(
+        page=page,
+        per_page=per_page,
+        error_out=False
+    )
+    
     return render_template(
         'admin/credits.html',
         default_signup_credits=default_signup_credits,
-        users=users,
+        users=pagination.items,
+        pagination=pagination,
+        search=search,
+        per_page=per_page,
     )
 
 
@@ -592,6 +620,7 @@ def get_user_detail(user_id):
                 'is_active': user.is_active,
                 'approval_status': user.approval_status,
                 'business_card_path': user.business_card_path,
+                'credits': user.credits or 0,
                 'created_at': user.created_at.strftime('%Y년 %m월 %d일'),
                 'ai_sessions_count': len(user.ai_sessions),
                 'ai_contents_count': len(user.ai_contents),

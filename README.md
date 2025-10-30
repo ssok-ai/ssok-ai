@@ -257,10 +257,12 @@ alzal_blog/
 - `edit_prompt()`: 프롬프트 수정
 - `users()`: 사용자 관리
 - `contents()`: AI 콘텐츠 관리
-- `credits()`: 크레딧 관리 페이지
+- `credits()`: 크레딧 관리 페이지 (페이징, 검색 기능 포함)
 - `update_credit_settings()`: 기본 크레딧 설정 업데이트
 - `api_credit_metrics()`: 크레딧 지표 API
 - `api_expire_overdue_buckets()`: 만료된 크레딧 버킷 처리
+- `api_user_buckets()`: 사용자별 크레딧 버킷 조회 API
+- `api_user_credit_transactions()`: 사용자별 크레딧 거래내역 조회 API
 - `grant_credits()`: 사용자에게 크레딧 지급
 - `toggle_user_status()`: 사용자 활성/비활성 토글
 - `approve_user()`: 사용자 승인 (기본 크레딧 지급)
@@ -414,6 +416,9 @@ alzal_blog/
 - 크레딧 시스템 관리
 - 버킷별 만료 현황 및 사용 통계
 - 사용자별 크레딧 내역 조회
+- 사용자별 크레딧 히스토리 팝업 (지급내역, 사용현황, 버킷 상태, 거래 내역)
+- 사용자 목록 페이징 처리 (10/20/50/100개 단위)
+- 사용자 검색 기능 (이름, 이메일, ID)
 
 **categories.html / edit_category.html**
 - 블로그 카테고리 관리 (CRUD)

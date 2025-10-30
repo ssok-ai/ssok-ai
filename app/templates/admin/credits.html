@@ -36,6 +36,38 @@
           <span class="text-sm text-gray-500">클릭 한 번으로 즉시 지급</span>
         </div>
 
+        <!-- 검색 및 필터 -->
+        <div class="mb-4 flex items-center justify-between gap-4">
+          <form method="get" action="{{ url_for('admin.credits') }}" class="flex items-center gap-2 flex-1">
+            <div class="relative flex-1 max-w-md">
+              <input type="text" 
+                     name="search" 
+                     value="{{ search or '' }}" 
+                     placeholder="이름, 이메일, ID로 검색..." 
+                     class="w-full pl-10 pr-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-gray-900 focus:border-transparent">
+              <i class="fas fa-search absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400"></i>
+            </div>
+            <select name="per_page" 
+                    onchange="this.form.submit()" 
+                    class="px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-gray-900 focus:border-transparent">
+              <option value="10" {% if per_page == 10 %}selected{% endif %}>10개</option>
+              <option value="20" {% if per_page == 20 %}selected{% endif %}>20개</option>
+              <option value="50" {% if per_page == 50 %}selected{% endif %}>50개</option>
+              <option value="100" {% if per_page == 100 %}selected{% endif %}>100개</option>
+            </select>
+            <button type="submit" class="btn btn-secondary">
+              <i class="fas fa-search"></i>
+              <span>검색</span>
+            </button>
+            {% if search %}
+            <a href="{{ url_for('admin.credits') }}" class="btn btn-secondary">
+              <i class="fas fa-times"></i>
+              <span>초기화</span>
+            </a>
+            {% endif %}
+          </form>
+        </div>
+
         <div class="overflow-x-auto">
           <table class="table w-full">
             <thead>
@@ -43,10 +75,11 @@
                 <th>사용자</th>
                 <th>이메일</th>
                 <th>보유 크레딧</th>
-                <th>지급</th>
+                <th>작업</th>
               </tr>
             </thead>
             <tbody>
+              {% if users %}
               {% for user in users %}
               <tr>
                 <td>
@@ -72,13 +105,95 @@
                     <button class="btn btn-primary text-sm px-3 py-1" onclick="grantCredits({{ user.id }})">
                       <span>지급</span>
                     </button>
+                    <button class="btn btn-secondary px-4 py-1" onclick="openCreditHistory({{ user.id }}, '{{ user.username }}', '{{ user.full_name or user.username }}')">
+                      <i class="fas fa-history text-base"></i>
+                    </button>
                   </div>
                 </td>
               </tr>
               {% endfor %}
+              {% else %}
+              <tr>
+                <td colspan="4" class="text-center py-8 text-gray-500">
+                  {% if search %}
+                  <i class="fas fa-search text-3xl mb-2"></i>
+                  <div class="text-lg font-medium">검색 결과가 없습니다</div>
+                  <div class="text-sm mt-1">다른 검색어로 다시 시도해보세요</div>
+                  {% else %}
+                  <i class="fas fa-users text-3xl mb-2"></i>
+                  <div class="text-lg font-medium">사용자가 없습니다</div>
+                  {% endif %}
+                </td>
+              </tr>
+              {% endif %}
             </tbody>
           </table>
         </div>
+
+        <!-- 페이징 -->
+        {% if pagination and pagination.pages > 1 %}
+        <div class="mt-6 flex items-center justify-between">
+          <div class="text-sm text-gray-600">
+            {% set end_item = pagination.page * pagination.per_page %}
+            {% if end_item > pagination.total %}{% set end_item = pagination.total %}{% endif %}
+            총 {{ pagination.total }}명 중 {{ ((pagination.page - 1) * pagination.per_page) + 1 }} - {{ end_item }}명 표시
+          </div>
+          <nav class="flex items-center space-x-2">
+            <!-- 이전 페이지 -->
+            {% if pagination.has_prev %}
+            <a href="{{ url_for('admin.credits', page=pagination.prev_num, per_page=per_page, search=search or '') }}" 
+               class="px-3 py-2 border border-gray-200 rounded-lg text-sm hover:bg-gray-50 transition-colors">
+              <i class="fas fa-chevron-left"></i>
+            </a>
+            {% else %}
+            <span class="px-3 py-2 border border-gray-200 rounded-lg text-sm text-gray-400 cursor-not-allowed">
+              <i class="fas fa-chevron-left"></i>
+            </span>
+            {% endif %}
+
+            <!-- 페이지 번호 -->
+            {% set start_page = [1, pagination.page - 2]|max %}
+            {% set end_page = [pagination.pages, pagination.page + 2]|min %}
+            
+            {% if start_page > 1 %}
+            <a href="{{ url_for('admin.credits', page=1, per_page=per_page, search=search or '') }}" 
+               class="px-3 py-2 border border-gray-200 rounded-lg text-sm hover:bg-gray-50 transition-colors">1</a>
+            {% if start_page > 2 %}
+            <span class="px-2 text-gray-400">...</span>
+            {% endif %}
+            {% endif %}
+
+            {% for p in range(start_page, end_page + 1) %}
+            {% if p == pagination.page %}
+            <span class="px-3 py-2 bg-gray-900 text-white rounded-lg text-sm font-medium">{{ p }}</span>
+            {% else %}
+            <a href="{{ url_for('admin.credits', page=p, per_page=per_page, search=search or '') }}" 
+               class="px-3 py-2 border border-gray-200 rounded-lg text-sm hover:bg-gray-50 transition-colors">{{ p }}</a>
+            {% endif %}
+            {% endfor %}
+
+            {% if end_page < pagination.pages %}
+            {% if end_page < pagination.pages - 1 %}
+            <span class="px-2 text-gray-400">...</span>
+            {% endif %}
+            <a href="{{ url_for('admin.credits', page=pagination.pages, per_page=per_page, search=search or '') }}" 
+               class="px-3 py-2 border border-gray-200 rounded-lg text-sm hover:bg-gray-50 transition-colors">{{ pagination.pages }}</a>
+            {% endif %}
+
+            <!-- 다음 페이지 -->
+            {% if pagination.has_next %}
+            <a href="{{ url_for('admin.credits', page=pagination.next_num, per_page=per_page, search=search or '') }}" 
+               class="px-3 py-2 border border-gray-200 rounded-lg text-sm hover:bg-gray-50 transition-colors">
+              <i class="fas fa-chevron-right"></i>
+            </a>
+            {% else %}
+            <span class="px-3 py-2 border border-gray-200 rounded-lg text-sm text-gray-400 cursor-not-allowed">
+              <i class="fas fa-chevron-right"></i>
+            </span>
+            {% endif %}
+          </nav>
+        </div>
+        {% endif %}
       </div>
     </div>
   </div>
@@ -112,6 +227,122 @@
         <h3 class="font-semibold mb-2">거래내역 (최근 50건)</h3>
         <div id="txs" class="text-sm text-gray-700">ID를 입력해 조회하세요.</div>
       </div>
+    </div>
+  </div>
+</div>
+
+<!-- 크레딧 히스토리 팝업 -->
+<div id="creditHistoryModal" class="hidden fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
+  <div class="relative top-20 mx-auto p-5 border w-11/12 max-w-5xl shadow-lg rounded-md bg-white">
+    <div class="flex items-center justify-between mb-4 pb-4 border-b">
+      <div>
+        <h3 class="text-xl font-bold text-gray-900" id="historyModalTitle">크레딧 히스토리</h3>
+        <p class="text-sm text-gray-500 mt-1" id="historyModalSubtitle"></p>
+      </div>
+      <button onclick="closeCreditHistory()" class="text-gray-400 hover:text-gray-600 transition-colors">
+        <i class="fas fa-times text-2xl"></i>
+      </button>
+    </div>
+
+    <!-- 요약 통계 -->
+    <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+      <div class="bg-blue-50 rounded-lg p-4">
+        <div class="text-sm text-blue-600 mb-1">현재 보유</div>
+        <div class="text-2xl font-bold text-blue-700" id="historyCurrentCredits">-</div>
+      </div>
+      <div class="bg-green-50 rounded-lg p-4">
+        <div class="text-sm text-green-600 mb-1">총 지급</div>
+        <div class="text-2xl font-bold text-green-700" id="historyTotalGrants">-</div>
+      </div>
+      <div class="bg-red-50 rounded-lg p-4">
+        <div class="text-sm text-red-600 mb-1">총 사용</div>
+        <div class="text-2xl font-bold text-red-700" id="historyTotalUsage">-</div>
+      </div>
+      <div class="bg-purple-50 rounded-lg p-4">
+        <div class="text-sm text-purple-600 mb-1">만료 예정 (7일)</div>
+        <div class="text-2xl font-bold text-purple-700" id="historyExpiring">-</div>
+      </div>
+    </div>
+
+    <!-- 탭 메뉴 -->
+    <div class="border-b border-gray-200 mb-6">
+      <nav class="flex space-x-8">
+        <button onclick="switchHistoryTab('buckets')" id="tab-buckets" class="credit-history-tab py-4 px-1 border-b-2 border-gray-900 font-medium text-sm text-gray-900">
+          버킷 현황
+        </button>
+        <button onclick="switchHistoryTab('transactions')" id="tab-transactions" class="credit-history-tab py-4 px-1 border-b-2 border-transparent font-medium text-sm text-gray-500 hover:text-gray-700 hover:border-gray-300">
+          거래 내역
+        </button>
+      </nav>
+    </div>
+
+    <!-- 버킷 현황 탭 -->
+    <div id="historyBucketsTab" class="tab-content">
+      <div class="mb-4 flex items-center justify-between">
+        <h4 class="font-semibold text-gray-900">크레딧 버킷 (만료 임박 순)</h4>
+        <label class="flex items-center text-sm text-gray-600">
+          <input type="checkbox" id="includeBucketExpired" onchange="loadCreditHistory()" class="mr-2 rounded">
+          만료된 버킷 포함
+        </label>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="table w-full">
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>소스</th>
+              <th>참조 ID</th>
+              <th>지급일</th>
+              <th>총량</th>
+              <th>사용</th>
+              <th>잔여</th>
+              <th>만료일</th>
+              <th>상태</th>
+            </tr>
+          </thead>
+          <tbody id="historyBucketsBody">
+            <tr><td colspan="9" class="text-center text-gray-500 py-8">로딩 중...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 거래 내역 탭 -->
+    <div id="historyTransactionsTab" class="tab-content hidden">
+      <div class="mb-4 flex items-center justify-between">
+        <h4 class="font-semibold text-gray-900">거래 내역 (최근 100건)</h4>
+        <div class="flex items-center space-x-2">
+          <select id="transactionTypeFilter" onchange="loadCreditHistory()" class="px-3 py-1 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-gray-900">
+            <option value="">전체</option>
+            <option value="grant">지급</option>
+            <option value="usage">사용</option>
+          </select>
+        </div>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="table w-full">
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>일시</th>
+              <th>구분</th>
+              <th>사유</th>
+              <th>금액</th>
+              <th>상세</th>
+            </tr>
+          </thead>
+          <tbody id="historyTransactionsBody">
+            <tr><td colspan="6" class="text-center text-gray-500 py-8">로딩 중...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 닫기 버튼 -->
+    <div class="mt-6 flex justify-end">
+      <button onclick="closeCreditHistory()" class="btn btn-secondary">
+        <span>닫기</span>
+      </button>
     </div>
   </div>
 </div>
@@ -191,6 +422,307 @@ async function expireOverdue() {
 }
 
 document.addEventListener('DOMContentLoaded', loadMetrics);
+
+// 크레딧 히스토리 팝업
+let currentHistoryUserId = null;
+
+function openCreditHistory(userId, username, fullName) {
+  currentHistoryUserId = userId;
+  document.getElementById('historyModalTitle').textContent = `${fullName} (@${username}) 크레딧 히스토리`;
+  document.getElementById('historyModalSubtitle').textContent = `User ID: ${userId}`;
+  document.getElementById('creditHistoryModal').classList.remove('hidden');
+  document.body.style.overflow = 'hidden';
+  
+  // 탭 초기화
+  switchHistoryTab('buckets');
+  loadCreditHistory();
+}
+
+function closeCreditHistory() {
+  document.getElementById('creditHistoryModal').classList.add('hidden');
+  document.body.style.overflow = 'auto';
+  currentHistoryUserId = null;
+}
+
+function switchHistoryTab(tab) {
+  // 탭 버튼 스타일 변경
+  const tabs = document.querySelectorAll('.credit-history-tab');
+  tabs.forEach(t => {
+    t.classList.remove('border-gray-900', 'text-gray-900');
+    t.classList.add('border-transparent', 'text-gray-500');
+  });
+  document.getElementById(`tab-${tab}`).classList.remove('border-transparent', 'text-gray-500');
+  document.getElementById(`tab-${tab}`).classList.add('border-gray-900', 'text-gray-900');
+  
+  // 탭 컨텐츠 전환
+  document.getElementById('historyBucketsTab').classList.toggle('hidden', tab !== 'buckets');
+  document.getElementById('historyTransactionsTab').classList.toggle('hidden', tab !== 'transactions');
+}
+
+async function loadCreditHistory() {
+  if (!currentHistoryUserId) return;
+  
+  try {
+    // 사용자 정보 및 통계 로드
+    await loadHistoryStats();
+    
+    // 버킷 정보 로드
+    await loadHistoryBuckets();
+    
+    // 거래 내역 로드
+    await loadHistoryTransactions();
+  } catch (e) {
+    console.error('히스토리 로드 실패:', e);
+  }
+}
+
+async function loadHistoryStats() {
+  try {
+    // 사용자 현재 크레딧
+    const userResponse = await fetch(`/admin/api/users/${currentHistoryUserId}`);
+    const userData = await userResponse.json();
+    if (userData.success) {
+      document.getElementById('historyCurrentCredits').textContent = (userData.user.credits || 0).toLocaleString();
+    }
+    
+    // 거래 내역에서 통계 계산
+    const txResponse = await fetch(`/admin/api/credits/users/${currentHistoryUserId}/transactions?limit=1000`);
+    const txData = await txResponse.json();
+    if (txData.success) {
+      let totalGrants = 0;
+      let totalUsage = 0;
+      
+      txData.transactions.forEach(tx => {
+        if (tx.amount > 0) {
+          totalGrants += tx.amount;
+        } else {
+          totalUsage += Math.abs(tx.amount);
+        }
+      });
+      
+      document.getElementById('historyTotalGrants').textContent = totalGrants.toLocaleString();
+      document.getElementById('historyTotalUsage').textContent = totalUsage.toLocaleString();
+    }
+    
+    // 만료 예정 크레딧 계산
+    const includeExpired = document.getElementById('includeBucketExpired')?.checked || false;
+    const bucketsResponse = await fetch(`/admin/api/credits/users/${currentHistoryUserId}/buckets?include_expired=${includeExpired ? '1' : '0'}`);
+    const bucketsData = await bucketsResponse.json();
+    if (bucketsData.success) {
+      const now = new Date();
+      const sevenDaysLater = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+      
+      let expiring = 0;
+      bucketsData.buckets.forEach(bucket => {
+        if (bucket.status === 'active' && bucket.expires_at) {
+          const expiryDate = new Date(bucket.expires_at);
+          if (expiryDate > now && expiryDate <= sevenDaysLater) {
+            expiring += bucket.remaining;
+          }
+        }
+      });
+      
+      document.getElementById('historyExpiring').textContent = expiring.toLocaleString();
+    }
+  } catch (e) {
+    console.error('통계 로드 실패:', e);
+  }
+}
+
+async function loadHistoryBuckets() {
+  const tbody = document.getElementById('historyBucketsBody');
+  tbody.innerHTML = '<tr><td colspan="8" class="text-center text-gray-500 py-8">로딩 중...</td></tr>';
+  
+  try {
+    const includeExpired = document.getElementById('includeBucketExpired').checked;
+    const response = await fetch(`/admin/api/credits/users/${currentHistoryUserId}/buckets?include_expired=${includeExpired ? '1' : '0'}`);
+    const data = await response.json();
+    
+    if (!data.success || !data.buckets || data.buckets.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="9" class="text-center text-gray-500 py-8">버킷 내역이 없습니다.</td></tr>';
+      return;
+    }
+    
+    const now = new Date();
+    let html = '';
+    data.buckets.forEach(bucket => {
+      const expiryDate = bucket.expires_at ? new Date(bucket.expires_at) : null;
+      
+      // 실제 만료 여부 확인 (현재 시간 기준)
+      const isActuallyExpired = expiryDate && expiryDate < now;
+      // DB 상태가 expired이거나 실제로 만료일이 지난 경우
+      const isExpired = bucket.status === 'expired' || isActuallyExpired;
+      // 7일 내 만료 예정 (아직 만료되지 않은 경우)
+      const isExpiringSoon = expiryDate && !isActuallyExpired && expiryDate <= new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+      
+      let statusBadge = '';
+      // 실제 만료 상태 우선 체크
+      if (isActuallyExpired) {
+        statusBadge = '<span class="px-2 py-1 text-xs font-medium bg-red-100 text-red-800 rounded">만료</span>';
+      } else if (bucket.status === 'active') {
+        if (isExpiringSoon) {
+          statusBadge = '<span class="px-2 py-1 text-xs font-medium bg-yellow-100 text-yellow-800 rounded">곧 만료</span>';
+        } else {
+          statusBadge = '<span class="px-2 py-1 text-xs font-medium bg-green-100 text-green-800 rounded">활성</span>';
+        }
+      } else if (bucket.status === 'expired') {
+        statusBadge = '<span class="px-2 py-1 text-xs font-medium bg-red-100 text-red-800 rounded">만료</span>';
+      } else {
+        statusBadge = '<span class="px-2 py-1 text-xs font-medium bg-gray-100 text-gray-800 rounded">' + bucket.status + '</span>';
+      }
+      
+      const sourceLabel = getSourceLabel(bucket.source);
+      const createdDate = bucket.created_at ? new Date(bucket.created_at) : null;
+      const createdDateStr = createdDate ? createdDate.toLocaleString('ko-KR') : '-';
+      const expiryDateStr = expiryDate ? expiryDate.toLocaleString('ko-KR') : '-';
+      
+      html += `
+        <tr class="${isExpired ? 'opacity-50' : ''}">
+          <td class="font-mono text-sm">#${bucket.id}</td>
+          <td>${sourceLabel}</td>
+          <td class="text-sm text-gray-600">${bucket.reference_id || '-'}</td>
+          <td class="text-sm text-gray-700">${createdDateStr}</td>
+          <td class="font-semibold">${bucket.amount_total.toFixed(1)}</td>
+          <td class="text-red-600">${bucket.amount_used.toFixed(1)}</td>
+          <td class="font-semibold text-blue-600">${bucket.remaining.toFixed(1)}</td>
+          <td class="text-sm ${isExpiringSoon ? 'text-yellow-600 font-semibold' : ''}">${expiryDateStr}</td>
+          <td>${statusBadge}</td>
+        </tr>
+      `;
+    });
+    
+    tbody.innerHTML = html;
+  } catch (e) {
+    tbody.innerHTML = '<tr><td colspan="9" class="text-center text-red-500 py-8">로드 실패</td></tr>';
+    console.error('버킷 로드 실패:', e);
+  }
+}
+
+async function loadHistoryTransactions() {
+  const tbody = document.getElementById('historyTransactionsBody');
+  tbody.innerHTML = '<tr><td colspan="6" class="text-center text-gray-500 py-8">로딩 중...</td></tr>';
+  
+  try {
+    const response = await fetch(`/admin/api/credits/users/${currentHistoryUserId}/transactions?limit=100`);
+    const data = await response.json();
+    
+    if (!data.success || !data.transactions || data.transactions.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="6" class="text-center text-gray-500 py-8">거래 내역이 없습니다.</td></tr>';
+      return;
+    }
+    
+    const typeFilter = document.getElementById('transactionTypeFilter').value;
+    let transactions = data.transactions;
+    
+    // 필터 적용
+    if (typeFilter === 'grant') {
+      transactions = transactions.filter(tx => tx.amount > 0);
+    } else if (typeFilter === 'usage') {
+      transactions = transactions.filter(tx => tx.amount < 0);
+    }
+    
+    if (transactions.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="6" class="text-center text-gray-500 py-8">필터링된 내역이 없습니다.</td></tr>';
+      return;
+    }
+    
+    let html = '';
+    transactions.forEach(tx => {
+      const date = new Date(tx.created_at);
+      const dateStr = date.toLocaleString('ko-KR');
+      const isGrant = tx.amount > 0;
+      const reasonLabel = getReasonLabel(tx.reason);
+      
+      let amountHtml = '';
+      if (isGrant) {
+        amountHtml = `<span class="font-semibold text-green-600">+${tx.amount.toFixed(1)}</span>`;
+      } else {
+        amountHtml = `<span class="font-semibold text-red-600">${tx.amount.toFixed(1)}</span>`;
+      }
+      
+      let detailsHtml = '-';
+      if (tx.details) {
+        try {
+          const details = typeof tx.details === 'string' ? JSON.parse(tx.details) : tx.details;
+          const detailParts = [];
+          if (details.content_id) detailParts.push(`콘텐츠 #${details.content_id}`);
+          if (details.session_id) detailParts.push(`세션 #${details.session_id}`);
+          if (details.action) detailParts.push(details.action);
+          if (detailParts.length > 0) {
+            detailsHtml = detailParts.join(', ');
+          }
+        } catch (e) {
+          detailsHtml = tx.details;
+        }
+      }
+      
+      html += `
+        <tr>
+          <td class="font-mono text-sm">#${tx.id}</td>
+          <td class="text-sm">${dateStr}</td>
+          <td>
+            ${isGrant 
+              ? '<span class="px-2 py-1 text-xs font-medium bg-green-100 text-green-800 rounded">지급</span>' 
+              : '<span class="px-2 py-1 text-xs font-medium bg-red-100 text-red-800 rounded">사용</span>'
+            }
+          </td>
+          <td>${reasonLabel}</td>
+          <td>${amountHtml}</td>
+          <td class="text-sm text-gray-600">${detailsHtml}</td>
+        </tr>
+      `;
+    });
+    
+    tbody.innerHTML = html;
+  } catch (e) {
+    tbody.innerHTML = '<tr><td colspan="6" class="text-center text-red-500 py-8">로드 실패</td></tr>';
+    console.error('거래 내역 로드 실패:', e);
+  }
+}
+
+function getSourceLabel(source) {
+  const labels = {
+    'signup': '회원가입',
+    'admin_grant': '관리자 지급',
+    'subscription': '구독',
+    'subscription_bonus': '구독 보너스',
+    'purchase': '크레딧 구매',
+    'refund': '환불',
+    'promotion': '프로모션'
+  };
+  return labels[source] || source;
+}
+
+function getReasonLabel(reason) {
+  const labels = {
+    'signup': '회원가입',
+    'admin_grant': '관리자 지급',
+    'subscription_charge': '구독 결제',
+    'subscription_bonus': '구독 보너스',
+    'credit_purchase': '크레딧 구매',
+    'ai_content_generation': 'AI 콘텐츠 생성',
+    'ai_image_regeneration': '이미지 재생성',
+    'ai_gif_generation': 'GIF 생성',
+    'refund': '환불',
+    'promotion': '프로모션',
+    'manual_adjustment': '수동 조정'
+  };
+  return labels[reason] || reason;
+}
+
+// ESC 키로 모달 닫기
+document.addEventListener('keydown', function(event) {
+  if (event.key === 'Escape' && !document.getElementById('creditHistoryModal').classList.contains('hidden')) {
+    closeCreditHistory();
+  }
+});
+
+// 모달 외부 클릭시 닫기
+document.getElementById('creditHistoryModal')?.addEventListener('click', function(event) {
+  if (event.target === this) {
+    closeCreditHistory();
+  }
+});
 </script>
 {% endblock %}
 
