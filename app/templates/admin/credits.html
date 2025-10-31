@@ -644,12 +644,36 @@ async function loadHistoryTransactions() {
       if (tx.details) {
         try {
           const details = typeof tx.details === 'string' ? JSON.parse(tx.details) : tx.details;
-          const detailParts = [];
-          if (details.content_id) detailParts.push(`콘텐츠 #${details.content_id}`);
-          if (details.session_id) detailParts.push(`세션 #${details.session_id}`);
-          if (details.action) detailParts.push(details.action);
-          if (detailParts.length > 0) {
-            detailsHtml = detailParts.join(', ');
+          
+          // details.feature로 상세 항목 판별
+          const feature = details.feature || '';
+          const content_id = details.content_id || '';
+          
+          // feature별 상세 텍스트 매핑
+          const featureMap = {
+            'ai_writer_generate': '블로그 글 생성',
+            'ai_writer_generate_or_regenerate': '블로그 글 생성',
+            'image_regeneration': '이미지 재생성',
+            'gif_generation': 'GIF 생성',
+          };
+          
+          if (feature) {
+            detailsHtml = featureMap[feature] || feature;
+            if (content_id) {
+              detailsHtml += ` (콘텐츠 #${content_id})`;
+            }
+          } else if (details.note) {
+            detailsHtml = details.note;
+          } else if (content_id) {
+            detailsHtml = `콘텐츠 #${content_id}`;
+          } else {
+            // 기존 로직 유지 (하위 호환성)
+            const detailParts = [];
+            if (details.session_id) detailParts.push(`세션 #${details.session_id}`);
+            if (details.action) detailParts.push(details.action);
+            if (detailParts.length > 0) {
+              detailsHtml = detailParts.join(', ');
+            }
           }
         } catch (e) {
           detailsHtml = tx.details;
@@ -695,8 +719,19 @@ function getSourceLabel(source) {
 
 function getReasonLabel(reason) {
   const labels = {
-    'signup': '회원가입',
+    // 지급
+    'signup_bonus': '가입 보너스',
+    'approval_bonus': '승인 보너스',
     'admin_grant': '관리자 지급',
+    'purchase_grant': '크레딧 구매',
+    'subscription_grant': '구독 지급',
+    'subscription_first_month_bonus': '구독 첫 달 보너스',
+    'subscription_renewal_grant': '구독 갱신',
+    'subscription_upgrade_grant': '플랜 업그레이드',
+    // 사용 (details.feature로 상세 구분)
+    'usage': '사용',
+    // 하위 호환성을 위한 기존 값들
+    'signup': '회원가입',
     'subscription_charge': '구독 결제',
     'subscription_bonus': '구독 보너스',
     'credit_purchase': '크레딧 구매',

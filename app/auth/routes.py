@@ -1,7 +1,7 @@
 from flask import render_template, request, redirect, url_for, flash, session, jsonify, current_app, make_response
 from flask_login import login_user, logout_user, login_required, current_user
 from app.auth import bp
-from app.models import User, SystemSetting, CreditTransaction, EmailVerificationToken
+from app.models import User, SystemSetting, CreditTransaction, EmailVerificationToken, CreditBucket
 from app.models import Subscription
 from app import db
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -10,6 +10,7 @@ from datetime import datetime, timedelta
 import secrets
 import os
 from app.utils.email_verification import send_verification_email
+from app.utils.credits import get_available_credits
 
 @bp.route('/login', methods=['GET', 'POST'])
 def login():
@@ -306,13 +307,17 @@ def profile():
     except Exception:
         current_subscription = None
 
+    # 크레딧 정보 추가
+    user_credits = get_available_credits(current_user.id)
+
     return render_template('auth/profile.html', 
                          user=current_user,
                          ai_sessions_count=ai_sessions_count,
                          ai_contents_count=ai_contents_count,
                          posts_count=posts_count,
                          comments_count=comments_count,
-                         current_subscription=current_subscription)
+                         current_subscription=current_subscription,
+                         user_credits=user_credits)
 
 @bp.route('/profile/edit', methods=['GET', 'POST'])
 @login_required
@@ -412,4 +417,116 @@ def check_email():
     if user:
         return jsonify({'available': False, 'message': '이미 사용 중인 이메일입니다.'})
     
-    return jsonify({'available': True, 'message': '사용 가능한 이메일입니다.'}) 
+    return jsonify({'available': True, 'message': '사용 가능한 이메일입니다.'})
+
+@bp.route('/api/credit-history')
+@login_required
+def get_credit_history():
+    """사용자의 크레딧 거래 내역 조회"""
+    try:
+        # 크레딧 트랜잭션 조회 (최근 100건)
+        transactions = CreditTransaction.query.filter_by(
+            user_id=current_user.id
+        ).order_by(CreditTransaction.created_at.desc()).limit(100).all()
+        
+        # 크레딧 버킷 조회 (활성 버킷)
+        buckets = CreditBucket.query.filter_by(
+            user_id=current_user.id
+        ).order_by(CreditBucket.created_at.desc()).all()
+        
+        # 현재 보유 크레딧
+        available_credits = get_available_credits(current_user.id)
+        
+        # 트랜잭션 데이터 변환
+        transaction_list = []
+        for tx in transactions:
+            # reason에 따른 한글 설명
+            reason_map = {
+                # 지급
+                'signup_bonus': '가입 보너스',
+                'approval_bonus': '승인 보너스',
+                'admin_grant': '관리자 지급',
+                'purchase_grant': '크레딧 구매',
+                'subscription_grant': '구독 지급',
+                'subscription_first_month_bonus': '구독 첫 달 보너스',
+                'subscription_renewal_grant': '구독 갱신',
+                'subscription_upgrade_grant': '플랜 업그레이드',
+                # 사용 (details.feature로 상세 구분)
+                'usage': '사용',
+            }
+            
+            reason_text = reason_map.get(tx.reason, tx.reason)
+            
+            # details에서 추가 정보 추출
+            detail_text = ''
+            if tx.details:
+                if isinstance(tx.details, dict):
+                    # usage인 경우 details.feature로 상세 항목 판별
+                    feature = tx.details.get('feature', '')
+                    content_id = tx.details.get('content_id', '')
+                    
+                    # feature별 상세 텍스트 매핑
+                    feature_map = {
+                        'ai_writer_generate': '블로그 글 생성',
+                        'ai_writer_generate_or_regenerate': '블로그 글 생성',
+                        'image_regeneration': '이미지 재생성',
+                        'gif_generation': 'GIF 생성',
+                    }
+                    
+                    if feature:
+                        detail_text = feature_map.get(feature, feature)
+                        if content_id:
+                            detail_text += f' (콘텐츠 #{content_id})'
+                    elif 'note' in tx.details:
+                        detail_text = tx.details['note']
+                    elif 'content_id' in tx.details:
+                        detail_text = f'콘텐츠 #{content_id}'
+            
+            transaction_list.append({
+                'id': tx.id,
+                'amount': float(tx.amount),
+                'reason': tx.reason,
+                'reason_text': reason_text,
+                'detail_text': detail_text,
+                'created_at': tx.created_at.strftime('%Y-%m-%d %H:%M:%S'),
+                'admin_id': tx.admin_id
+            })
+        
+        # 버킷 데이터 변환
+        bucket_list = []
+        now = datetime.utcnow()
+        for bucket in buckets:
+            remaining = max(0.0, float(bucket.amount_total or 0.0) - float(bucket.amount_used or 0.0))
+            is_expired = bucket.expires_at <= now if bucket.expires_at else False
+            
+            source_map = {
+                'purchase': '단건 구매',
+                'subscription': '구독',
+                'admin_grant': '관리자 지급',
+                'signup_bonus': '가입 보너스',
+            }
+            
+            bucket_list.append({
+                'id': bucket.id,
+                'source': source_map.get(bucket.source, bucket.source),
+                'amount_total': float(bucket.amount_total),
+                'amount_used': float(bucket.amount_used),
+                'remaining': remaining,
+                'expires_at': bucket.expires_at.strftime('%Y-%m-%d %H:%M:%S') if bucket.expires_at else None,
+                'status': bucket.status,
+                'is_expired': is_expired,
+                'created_at': bucket.created_at.strftime('%Y-%m-%d %H:%M:%S')
+            })
+        
+        return jsonify({
+            'success': True,
+            'available_credits': available_credits,
+            'transactions': transaction_list,
+            'buckets': bucket_list
+        })
+        
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'error': str(e)
+        }), 500 

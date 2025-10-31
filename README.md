@@ -196,11 +196,15 @@ alzal_blog/
 - `register()`: 회원가입 처리 (초대코드/명함 업로드, 이메일 인증)
 - `verify_email()`: 이메일 인증 링크 처리
 - `logout()`: 로그아웃 처리 (쿠키 삭제)
-- `profile()`: 사용자 프로필 페이지
+- `profile()`: 사용자 프로필 페이지 (크레딧 정보 포함)
 - `edit_profile()`: 프로필 수정
 - `change_password()`: 비밀번호 변경
 - `check_username()`: ID 중복 확인 API
 - `check_email()`: 이메일 중복 확인 API
+- `get_credit_history()`: 크레딧 거래 내역 및 버킷 정보 조회 API
+  - 지급 reason: signup_bonus(가입), approval_bonus(승인), admin_grant(관리자), purchase_grant(구매), subscription_grant(구독), subscription_first_month_bonus(첫 달 보너스), subscription_renewal_grant(갱신), subscription_upgrade_grant(업그레이드)
+  - 사용 reason: usage (일반 사용, details.feature로 구체적 항목 구분)
+  - 사용 상세 feature: ai_writer_generate(블로그 생성), ai_writer_generate_or_regenerate(블로그 생성), image_regeneration(이미지 재생성), gif_generation(GIF 생성)
 
 #### app/blog/routes.py
 **역할**: 블로그 게시글 및 댓글 관리 라우트
@@ -355,6 +359,8 @@ alzal_blog/
 **profile.html / edit_profile.html**
 - 사용자 프로필 조회 및 수정
 - 통계 정보 (AI 세션, 콘텐츠, 게시글, 댓글 수)
+- 보유 크레딧 표시 및 크레딧 히스토리 모달
+- 크레딧 거래 내역 (지급/사용) 및 크레딧 버킷 조회
 - 비밀번호 변경 폼
 
 #### 블로그 템플릿 (app/templates/blog/)

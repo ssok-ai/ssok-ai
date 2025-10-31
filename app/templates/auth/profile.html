@@ -108,6 +108,12 @@
                 <div class="text-right">
                     <p class="text-sm opacity-75">가입일</p>
                     <p class="text-lg font-semibold">{{ user.created_at.strftime('%Y년 %m월 %d일') }}</p>
+                    <div class="mt-3">
+                        <button id="creditInfoBtn" class="px-3 py-1 rounded-full bg-gradient-to-r from-orange-100 to-orange-200 text-orange-800 text-sm font-medium border border-orange-300 shadow-sm hover:from-orange-200 hover:to-orange-300 transition-all cursor-pointer">
+                            <i class="fas fa-coins mr-1 text-orange-600"></i>
+                            보유 크레딧: <span class="font-bold">{{ user_credits or 0 }}</span>
+                        </button>
+                    </div>
                 </div>
             </div>
         </div>
@@ -294,6 +300,97 @@
     </div>
 </div>
 
+<!-- 크레딧 히스토리 모달 -->
+<div id="creditHistoryModal" class="fixed inset-0 bg-black bg-opacity-50 hidden z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-lg shadow-xl max-w-4xl w-full max-h-[90vh] overflow-hidden">
+        <div class="px-6 py-4 border-b border-gray-200 flex items-center justify-between">
+            <h3 class="text-xl font-bold text-gray-900">
+                <i class="fas fa-history text-blue-500 mr-2"></i>크레딧 히스토리
+            </h3>
+            <button id="closeCreditModal" class="text-gray-400 hover:text-gray-600 transition-colors">
+                <i class="fas fa-times text-2xl"></i>
+            </button>
+        </div>
+        
+        <div class="p-6 overflow-y-auto" style="max-height: calc(90vh - 140px);">
+            <!-- 현재 보유 크레딧 -->
+            <div class="mb-6 p-4 bg-gradient-to-r from-orange-50 to-orange-100 rounded-lg border border-orange-200">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="text-sm text-orange-700 font-medium">현재 보유 크레딧</p>
+                        <p class="text-3xl font-bold text-orange-600 mt-1">
+                            <i class="fas fa-coins mr-2"></i>
+                            <span id="modalAvailableCredits">0</span>
+                        </p>
+                    </div>
+                    <div class="text-right">
+                        <p class="text-xs text-orange-600">크레딧은 지급일로부터 30일간 유효합니다</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 탭 버튼 -->
+            <div class="mb-4 border-b border-gray-200">
+                <div class="flex space-x-4">
+                    <button class="tab-btn active px-4 py-2 font-medium text-blue-600 border-b-2 border-blue-600" data-tab="transactions">
+                        거래 내역
+                    </button>
+                    <button class="tab-btn px-4 py-2 font-medium text-gray-500 hover:text-gray-700" data-tab="buckets">
+                        크레딧 버킷
+                    </button>
+                </div>
+            </div>
+
+            <!-- 거래 내역 탭 -->
+            <div id="transactionsTab" class="tab-content">
+                <div class="mb-4">
+                    <p class="text-sm text-gray-600">최근 100건의 거래 내역입니다</p>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="min-w-full divide-y divide-gray-200">
+                        <thead class="bg-gray-50">
+                            <tr>
+                                <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">일시</th>
+                                <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">구분</th>
+                                <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">사유</th>
+                                <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">상세</th>
+                                <th class="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">금액</th>
+                            </tr>
+                        </thead>
+                        <tbody id="transactionsList" class="bg-white divide-y divide-gray-200">
+                            <tr>
+                                <td colspan="5" class="px-4 py-8 text-center text-gray-500">
+                                    <i class="fas fa-spinner fa-spin text-2xl mb-2"></i>
+                                    <p>로딩 중...</p>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- 크레딧 버킷 탭 -->
+            <div id="bucketsTab" class="tab-content hidden">
+                <div class="mb-4">
+                    <p class="text-sm text-gray-600">크레딧 지급 내역과 만료 정보입니다</p>
+                </div>
+                <div class="space-y-3" id="bucketsList">
+                    <div class="text-center py-8 text-gray-500">
+                        <i class="fas fa-spinner fa-spin text-2xl mb-2"></i>
+                        <p>로딩 중...</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="px-6 py-4 border-t border-gray-200 flex justify-end">
+            <button id="closeCreditModalBtn" class="px-4 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-colors">
+                닫기
+            </button>
+        </div>
+    </div>
+</div>
+
 {% block scripts %}
 {{ super() }}
 <script>
@@ -321,6 +418,204 @@
             this.style.opacity = '';
         }
     });
+})();
+
+// 크레딧 히스토리 모달 관련 코드
+(function() {
+    const modal = document.getElementById('creditHistoryModal');
+    const openBtn = document.getElementById('creditInfoBtn');
+    const closeBtns = [
+        document.getElementById('closeCreditModal'),
+        document.getElementById('closeCreditModalBtn')
+    ];
+    
+    // 모달 열기
+    if (openBtn) {
+        openBtn.addEventListener('click', async function() {
+            modal.classList.remove('hidden');
+            await loadCreditHistory();
+        });
+    }
+    
+    // 모달 닫기
+    closeBtns.forEach(btn => {
+        if (btn) {
+            btn.addEventListener('click', function() {
+                modal.classList.add('hidden');
+            });
+        }
+    });
+    
+    // 모달 외부 클릭 시 닫기
+    modal.addEventListener('click', function(e) {
+        if (e.target === modal) {
+            modal.classList.add('hidden');
+        }
+    });
+    
+    // 탭 전환
+    const tabBtns = document.querySelectorAll('.tab-btn');
+    tabBtns.forEach(btn => {
+        btn.addEventListener('click', function() {
+            const tabName = this.dataset.tab;
+            
+            // 모든 탭 버튼 비활성화
+            tabBtns.forEach(b => {
+                b.classList.remove('active', 'text-blue-600', 'border-blue-600', 'border-b-2');
+                b.classList.add('text-gray-500');
+            });
+            
+            // 현재 탭 버튼 활성화
+            this.classList.add('active', 'text-blue-600', 'border-blue-600', 'border-b-2');
+            this.classList.remove('text-gray-500');
+            
+            // 모든 탭 컨텐츠 숨기기
+            document.querySelectorAll('.tab-content').forEach(content => {
+                content.classList.add('hidden');
+            });
+            
+            // 현재 탭 컨텐츠 표시
+            const targetTab = tabName === 'transactions' ? 'transactionsTab' : 'bucketsTab';
+            document.getElementById(targetTab).classList.remove('hidden');
+        });
+    });
+    
+    // 크레딧 히스토리 로드
+    async function loadCreditHistory() {
+        try {
+            const response = await fetch('/auth/api/credit-history');
+            const data = await response.json();
+            
+            if (!data.success) {
+                throw new Error(data.error || '데이터 로드 실패');
+            }
+            
+            // 현재 보유 크레딧 업데이트
+            document.getElementById('modalAvailableCredits').textContent = data.available_credits || 0;
+            
+            // 거래 내역 테이블 렌더링
+            renderTransactions(data.transactions);
+            
+            // 크레딧 버킷 렌더링
+            renderBuckets(data.buckets);
+            
+        } catch (error) {
+            console.error('크레딧 히스토리 로드 실패:', error);
+            alert('크레딧 히스토리를 불러오는데 실패했습니다.');
+        }
+    }
+    
+    // 거래 내역 렌더링
+    function renderTransactions(transactions) {
+        const tbody = document.getElementById('transactionsList');
+        
+        if (!transactions || transactions.length === 0) {
+            tbody.innerHTML = `
+                <tr>
+                    <td colspan="5" class="px-4 py-8 text-center text-gray-500">
+                        거래 내역이 없습니다
+                    </td>
+                </tr>
+            `;
+            return;
+        }
+        
+        tbody.innerHTML = transactions.map(tx => {
+            const isPositive = tx.amount > 0;
+            const amountClass = isPositive ? 'text-green-600' : 'text-red-600';
+            const amountPrefix = isPositive ? '+' : '';
+            const typeText = isPositive ? '지급' : '사용';
+            const typeBadgeClass = isPositive ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800';
+            
+            return `
+                <tr class="hover:bg-gray-50">
+                    <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-900">
+                        ${tx.created_at}
+                    </td>
+                    <td class="px-4 py-3 whitespace-nowrap">
+                        <span class="px-2 py-1 text-xs font-medium rounded-full ${typeBadgeClass}">
+                            ${typeText}
+                        </span>
+                    </td>
+                    <td class="px-4 py-3 text-sm text-gray-900">
+                        ${tx.reason_text}
+                    </td>
+                    <td class="px-4 py-3 text-sm text-gray-600">
+                        ${tx.detail_text || '-'}
+                    </td>
+                    <td class="px-4 py-3 whitespace-nowrap text-sm text-right font-semibold ${amountClass}">
+                        ${amountPrefix}${tx.amount}
+                    </td>
+                </tr>
+            `;
+        }).join('');
+    }
+    
+    // 크레딧 버킷 렌더링
+    function renderBuckets(buckets) {
+        const container = document.getElementById('bucketsList');
+        
+        if (!buckets || buckets.length === 0) {
+            container.innerHTML = `
+                <div class="text-center py-8 text-gray-500">
+                    크레딧 버킷이 없습니다
+                </div>
+            `;
+            return;
+        }
+        
+        container.innerHTML = buckets.map(bucket => {
+            const isExpired = bucket.is_expired || bucket.status === 'expired';
+            const statusClass = isExpired ? 'bg-gray-100 border-gray-300' : 'bg-white border-blue-200';
+            const statusBadgeClass = isExpired ? 'bg-gray-200 text-gray-600' : 'bg-green-100 text-green-800';
+            const statusText = isExpired ? '만료됨' : '활성';
+            const usagePercent = bucket.amount_total > 0 ? (bucket.amount_used / bucket.amount_total * 100) : 0;
+            
+            return `
+                <div class="p-4 rounded-lg border ${statusClass}">
+                    <div class="flex items-center justify-between mb-3">
+                        <div>
+                            <span class="font-semibold text-gray-900">${bucket.source}</span>
+                            <span class="ml-2 px-2 py-1 text-xs font-medium rounded-full ${statusBadgeClass}">
+                                ${statusText}
+                            </span>
+                        </div>
+                        <div class="text-right">
+                            <p class="text-xs text-gray-500">생성일</p>
+                            <p class="text-sm text-gray-700">${bucket.created_at}</p>
+                        </div>
+                    </div>
+                    
+                    <div class="grid grid-cols-3 gap-4 mb-3">
+                        <div>
+                            <p class="text-xs text-gray-500">총 지급</p>
+                            <p class="text-lg font-bold text-gray-900">${bucket.amount_total}</p>
+                        </div>
+                        <div>
+                            <p class="text-xs text-gray-500">사용</p>
+                            <p class="text-lg font-bold text-red-600">${bucket.amount_used}</p>
+                        </div>
+                        <div>
+                            <p class="text-xs text-gray-500">잔여</p>
+                            <p class="text-lg font-bold text-blue-600">${bucket.remaining}</p>
+                        </div>
+                    </div>
+                    
+                    <div class="mb-2">
+                        <div class="w-full bg-gray-200 rounded-full h-2">
+                            <div class="bg-blue-600 h-2 rounded-full transition-all" style="width: ${usagePercent}%"></div>
+                        </div>
+                        <p class="text-xs text-gray-500 mt-1">${usagePercent.toFixed(1)}% 사용됨</p>
+                    </div>
+                    
+                    <div class="text-xs text-gray-600">
+                        <i class="far fa-clock mr-1"></i>
+                        만료일: ${bucket.expires_at || '없음'}
+                    </div>
+                </div>
+            `;
+        }).join('');
+    }
 })();
 </script>
 {% endblock %}
