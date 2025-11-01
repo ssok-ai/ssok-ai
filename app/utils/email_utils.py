@@ -41,3 +41,58 @@ def send_simple_email(to_email: str, subject: str, body: str) -> bool:
     except Exception as e:
         logger.error(f"이메일 발송 실패: {e}")
         return False
+
+
+def send_customer_inquiry_email(user_id: int, user_email: str, subject: str, category: str, priority: str, message: str) -> bool:
+    """고객 문의 메일을 담당자(들)에게 발송.
+    
+    Args:
+        user_id: 고객 ID
+        user_email: 고객 이메일
+        subject: 문의 제목
+        category: 카테고리
+        priority: 긨급도
+        message: 문의 내용
+    
+    환경변수:
+    - SUPPORT_EMAIL: 담당자 이메일 주소 (쉼표로 구분하여 여러 명 가능)
+      예: support@alzal.kr,admin@alzal.kr
+      기본값: support@alzal.kr
+    """
+    support_emails_raw = os.environ.get('SUPPORT_EMAIL', 'support@alzal.kr')
+    # 쉼표로 구분된 이메일 주소를 리스트로 변환하고 공백 제거
+    support_emails = [email.strip() for email in support_emails_raw.split(',') if email.strip()]
+    
+    email_subject = '[쏙AI] 고객센터 문의 접수되었습니다.'
+    
+    email_body = f"""고객센터에 새로운 문의가 접수되었습니다.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+고객 ID: {user_id}
+고객 이메일: {user_email}
+제목: {subject}
+카테고리: {category}
+긴급도: {priority}
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+문의 내용:
+{message}
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+본 메일은 쏙AI 고객센터 시스템에서 자동으로 발송되었습니다.
+"""
+    
+    # 여러 담당자에게 순차적으로 발송
+    success_count = 0
+    for support_email in support_emails:
+        try:
+            if send_simple_email(support_email, email_subject, email_body):
+                success_count += 1
+        except Exception as e:
+            logger.error(f"이메일 발송 실패 ({support_email}): {e}")
+    
+    # 최소 1명 이상에게 성공적으로 발송되었으면 True 반환
+    return success_count > 0

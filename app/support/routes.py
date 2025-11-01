@@ -3,6 +3,7 @@ from flask_login import login_required, current_user
 from app.support import bp
 from app.models import SupportArticle, SupportTicket, SupportTicketComment
 from app import db
+from app.utils.email_utils import send_customer_inquiry_email
 import re
 import os
 from datetime import datetime
@@ -38,6 +39,9 @@ def contact():
     if request.method == 'POST':
         subject = (request.form.get('subject') or '').strip()
         message = (request.form.get('message') or '').strip()
+        category = (request.form.get('category') or '일반').strip()
+        priority = (request.form.get('priority') or '보통').strip()
+        
         if not subject or not message:
             flash('제목과 내용을 입력해주세요.', 'error')
             return redirect(url_for('support.contact'))
@@ -45,6 +49,22 @@ def contact():
             ticket = SupportTicket(user_id=current_user.id, subject=subject, message=message, status='open')
             db.session.add(ticket)
             db.session.commit()
+            
+            # 담당자에게 메일 발송
+            try:
+                send_customer_inquiry_email(
+                    user_id=current_user.id,
+                    user_email=current_user.email,
+                    subject=subject,
+                    category=category,
+                    priority=priority,
+                    message=message
+                )
+            except Exception as email_error:
+                # 메일 발송 실패는 티켓 생성에 영향을 주지 않음
+                import logging
+                logging.getLogger(__name__).error(f'문의 메일 발송 실패: {email_error}')
+            
             flash('문의가 접수되었습니다. 빠르게 답변드리겠습니다.', 'success')
             return redirect(url_for('support.contact'))
         except Exception as e:
