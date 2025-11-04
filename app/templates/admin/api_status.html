@@ -1,0 +1,232 @@
+{% extends "admin/base.html" %}
+
+{% block title %}API 상태 - 관리자{% endblock %}
+
+{% block admin_content %}
+<div class="container mx-auto px-4 py-8">
+    <div class="mb-6 flex justify-between items-center">
+        <div>
+            <h1 class="text-3xl font-bold text-gray-900">API 상태</h1>
+            <p class="text-gray-600 mt-2">외부 API 연결 상태를 실시간으로 확인합니다.</p>
+        </div>
+        <button id="refreshBtn" class="bg-gray-900 hover:bg-black text-white px-6 py-2 rounded-lg flex items-center gap-2 transition-all">
+            <i class="fas fa-sync-alt" id="refreshIcon"></i>
+            <span>새로고침</span>
+        </button>
+    </div>
+
+    <!-- 마지막 확인 시간 -->
+    <div id="lastChecked" class="mb-4 text-sm text-gray-500"></div>
+
+    <!-- API 상태 카드들 -->
+    <div id="apiStatusContainer" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <!-- 로딩 상태 -->
+        <div class="col-span-full text-center py-12">
+            <i class="fas fa-spinner fa-spin text-4xl text-gray-400 mb-4"></i>
+            <p class="text-gray-500">API 상태를 확인하고 있습니다...</p>
+        </div>
+    </div>
+
+    <!-- 자동 갱신 옵션 -->
+    <div class="mt-6 flex items-center gap-3 p-4 bg-white rounded-lg border border-gray-200">
+        <input type="checkbox" id="autoRefresh" class="w-5 h-5 text-gray-900 rounded border-gray-300 focus:ring-gray-900">
+        <label for="autoRefresh" class="text-sm font-medium text-gray-700">
+            자동 갱신 활성화 (30초마다)
+        </label>
+    </div>
+</div>
+
+<script>
+let autoRefreshInterval = null;
+
+// API 상태 아이콘 및 색상 매핑
+function getStatusConfig(status) {
+    const configs = {
+        'connected': {
+            icon: 'fa-check-circle',
+            color: 'text-green-600',
+            bgColor: 'bg-green-50',
+            borderColor: 'border-green-200',
+            label: '연결됨',
+            labelColor: 'text-green-700'
+        },
+        'error': {
+            icon: 'fa-times-circle',
+            color: 'text-red-600',
+            bgColor: 'bg-red-50',
+            borderColor: 'border-red-200',
+            label: '오류',
+            labelColor: 'text-red-700'
+        },
+        'no_key': {
+            icon: 'fa-exclamation-circle',
+            color: 'text-gray-400',
+            bgColor: 'bg-gray-50',
+            borderColor: 'border-gray-200',
+            label: 'API 키 없음',
+            labelColor: 'text-gray-600'
+        },
+        'checking': {
+            icon: 'fa-spinner fa-spin',
+            color: 'text-blue-600',
+            bgColor: 'bg-blue-50',
+            borderColor: 'border-blue-200',
+            label: '확인 중...',
+            labelColor: 'text-blue-700'
+        }
+    };
+    return configs[status] || configs['checking'];
+}
+
+// API 상태 카드 생성
+function createApiCard(api) {
+    const config = getStatusConfig(api.status);
+    
+    // 모델 또는 엔드포인트 정보 표시
+    let modelInfo = '';
+    if (api.model) {
+        modelInfo = `<p class="text-xs text-gray-400 mt-1">모델: ${escapeHtml(api.model)}</p>`;
+    } else if (api.endpoint) {
+        modelInfo = `<p class="text-xs text-gray-400 mt-1">엔드포인트: ${escapeHtml(api.endpoint)}</p>`;
+    }
+    
+    let responseTimeHtml = '';
+    if (api.status === 'connected' && api.response_time) {
+        responseTimeHtml = `
+            <div class="flex items-center gap-2 text-sm text-gray-600">
+                <i class="fas fa-clock"></i>
+                <span>${api.response_time}ms</span>
+            </div>
+        `;
+    }
+    
+    let errorHtml = '';
+    if (api.error) {
+        errorHtml = `
+            <div class="mt-3 p-3 bg-red-50 rounded-lg border border-red-200">
+                <p class="text-xs text-red-700 font-mono break-words">${escapeHtml(api.error)}</p>
+            </div>
+        `;
+    }
+    
+    return `
+        <div class="card p-6 ${config.borderColor} ${config.bgColor} transition-all">
+            <div class="flex items-start justify-between mb-4">
+                <div class="flex-1">
+                    <h3 class="text-lg font-bold text-gray-900">${escapeHtml(api.name)}</h3>
+                    <p class="text-xs text-gray-500 font-mono mt-1">${escapeHtml(api.key_name)}</p>
+                    ${modelInfo}
+                </div>
+                <div class="text-3xl ${config.color}">
+                    <i class="fas ${config.icon}"></i>
+                </div>
+            </div>
+            
+            <div class="flex items-center justify-between">
+                <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold ${config.labelColor} bg-white border ${config.borderColor}">
+                    ${config.label}
+                </span>
+                ${responseTimeHtml}
+            </div>
+            
+            ${errorHtml}
+        </div>
+    `;
+}
+
+// HTML 이스케이프
+function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+}
+
+// API 상태 체크
+async function checkApiStatus() {
+    const container = document.getElementById('apiStatusContainer');
+    const refreshBtn = document.getElementById('refreshBtn');
+    const refreshIcon = document.getElementById('refreshIcon');
+    
+    // 버튼 비활성화 및 아이콘 회전
+    refreshBtn.disabled = true;
+    refreshIcon.classList.add('fa-spin');
+    
+    try {
+        const response = await fetch('/admin/api/check-apis');
+        const data = await response.json();
+        
+        if (data.success) {
+            // 카드 렌더링
+            container.innerHTML = data.apis.map(api => createApiCard(api)).join('');
+            
+            // 마지막 확인 시간 업데이트
+            const checkedAt = new Date(data.checked_at);
+            document.getElementById('lastChecked').textContent = 
+                `마지막 확인: ${checkedAt.toLocaleString('ko-KR')}`;
+        } else {
+            container.innerHTML = `
+                <div class="col-span-full text-center py-12">
+                    <i class="fas fa-exclamation-triangle text-4xl text-red-400 mb-4"></i>
+                    <p class="text-red-600">API 상태 확인 중 오류가 발생했습니다.</p>
+                </div>
+            `;
+        }
+    } catch (error) {
+        container.innerHTML = `
+            <div class="col-span-full text-center py-12">
+                <i class="fas fa-exclamation-triangle text-4xl text-red-400 mb-4"></i>
+                <p class="text-red-600">네트워크 오류가 발생했습니다: ${escapeHtml(error.message)}</p>
+            </div>
+        `;
+    } finally {
+        // 버튼 활성화 및 아이콘 정지
+        refreshBtn.disabled = false;
+        refreshIcon.classList.remove('fa-spin');
+    }
+}
+
+// 자동 갱신 토글
+function toggleAutoRefresh() {
+    const checkbox = document.getElementById('autoRefresh');
+    
+    if (checkbox.checked) {
+        // 자동 갱신 시작 (30초마다)
+        autoRefreshInterval = setInterval(checkApiStatus, 30000);
+        console.log('자동 갱신 활성화됨');
+    } else {
+        // 자동 갱신 중지
+        if (autoRefreshInterval) {
+            clearInterval(autoRefreshInterval);
+            autoRefreshInterval = null;
+            console.log('자동 갱신 비활성화됨');
+        }
+    }
+}
+
+// 이벤트 리스너
+document.addEventListener('DOMContentLoaded', () => {
+    // 초기 로드
+    checkApiStatus();
+    
+    // 새로고침 버튼
+    document.getElementById('refreshBtn').addEventListener('click', checkApiStatus);
+    
+    // 자동 갱신 체크박스
+    document.getElementById('autoRefresh').addEventListener('change', toggleAutoRefresh);
+});
+
+// 페이지 이탈 시 인터벌 정리
+window.addEventListener('beforeunload', () => {
+    if (autoRefreshInterval) {
+        clearInterval(autoRefreshInterval);
+    }
+});
+</script>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// 추가 스크립트가 필요한 경우 여기에 작성
+</script>
+{% endblock %}
+

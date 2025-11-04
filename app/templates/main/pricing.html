@@ -308,7 +308,7 @@
                             {% endif %}
                         {% else %}
                             <!-- 비로그인 또는 구독 없음 -->
-                            <button onclick="subscribeToPlan('text_only', 60)" 
+                            <button onclick="subscribeToPlan('text_only', 60, event)" 
                                     class="subscribe-btn w-full py-4 bg-gradient-to-r from-orange-500 to-red-500 text-white font-semibold rounded-lg hover:from-orange-600 hover:to-red-600 transition-all transform hover:scale-105 shadow-lg">
                                 <span class="btn-text">이 플랜으로 시작하기</span>
                                 <span class="btn-loading hidden">
@@ -401,7 +401,7 @@
                                 </div>
                             {% else %}
                                 <!-- 원고만 플랜 구독 중 - 프리미엄으로 업그레이드 가능 -->
-                                <button onclick="upgradeToPlan('premium', 60)" 
+                                <button onclick="upgradeToPlan('premium', 60, event)" 
                                         class="subscribe-btn w-full py-4 bg-gradient-to-r from-purple-500 to-blue-500 text-white font-semibold rounded-lg hover:from-purple-600 hover:to-blue-600 transition-all transform hover:scale-105 shadow-lg">
                                     <span class="btn-text">
                                         <i class="fas fa-arrow-up mr-2"></i>이 플랜으로 업그레이드
@@ -413,7 +413,7 @@
                             {% endif %}
                         {% else %}
                             <!-- 비로그인 또는 구독 없음 -->
-                            <button onclick="subscribeToPlan('premium', 60)" 
+                            <button onclick="subscribeToPlan('premium', 60, event)" 
                                     class="subscribe-btn w-full py-4 bg-gradient-to-r from-purple-500 to-blue-500 text-white font-semibold rounded-lg hover:from-purple-600 hover:to-blue-600 transition-all transform hover:scale-105 shadow-lg">
                                 <span class="btn-text">이 플랜으로 시작하기</span>
                                 <span class="btn-loading hidden">
@@ -686,6 +686,53 @@
     </div>
 </section>
 
+<!-- 프로모션 코드 입력 모달 -->
+<div id="promoModal" class="hidden fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl shadow-2xl max-w-md w-full p-6 sm:p-8">
+        <h3 class="text-xl sm:text-2xl font-bold text-gray-900 mb-4">프로모션 코드가 있으신가요?</h3>
+        <p class="text-sm text-gray-600 mb-6">프로모션 코드를 입력하시면 특별 혜택을 받으실 수 있습니다.</p>
+        
+        <!-- 프로모션 입력란 -->
+        <div class="mb-6">
+            <label class="block text-sm font-medium text-gray-700 mb-2">프로모션 코드</label>
+            <input type="text" id="promoCodeInput" 
+                   class="w-full px-4 py-3 border-2 border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-orange-500"
+                   placeholder="프로모션 코드 입력">
+            <p id="promoError" class="text-xs text-red-500 mt-2 hidden"></p>
+            <p id="promoSuccess" class="text-xs text-green-600 mt-2 hidden"></p>
+        </div>
+        
+        <!-- 버튼 그룹 -->
+        <div class="flex flex-col gap-3">
+            <button id="btnApplyPromo" 
+                    class="w-full py-3 bg-gradient-to-r from-orange-500 to-red-500 text-white font-semibold rounded-lg hover:from-orange-600 hover:to-red-600 transition-all">
+                프로모션 코드 입력
+            </button>
+            <button id="btnSkipPromo" 
+                    class="w-full py-3 bg-gray-100 text-gray-700 font-semibold rounded-lg hover:bg-gray-200 transition-all">
+                프로모션 코드가 없습니다
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- 프로모션 적용 완료 모달 -->
+<div id="promoSuccessModal" class="hidden fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl shadow-2xl max-w-md w-full p-6 sm:p-8">
+        <div class="text-center">
+            <div class="mx-auto w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mb-4">
+                <i class="fas fa-check text-green-500 text-2xl"></i>
+            </div>
+            <h3 class="text-xl sm:text-2xl font-bold text-gray-900 mb-3">프로모션 코드가 적용되었어요!</h3>
+            <div id="promoSuccessContent" class="text-sm text-gray-600 mb-6"></div>
+            <button id="btnStartPlan" 
+                    class="w-full py-3 bg-gradient-to-r from-orange-500 to-red-500 text-white font-bold rounded-lg hover:from-orange-600 hover:to-red-600 transition-all transform hover:scale-105 shadow-lg">
+                플랜 시작하기
+            </button>
+        </div>
+    </div>
+</div>
+
 {% endblock %}
 
 
@@ -777,6 +824,9 @@ document.addEventListener('DOMContentLoaded', function() {
         // 프리미엄 플랜 (레벨 10-12, 원고만 플랜보다 무조건 상위)
         'premium_30': 10, 'premium_60': 11, 'premium_90': 12
     };
+
+    // 프로모션 모달 제어용 전역 변수
+    window.pendingPlanAction = null; // {action: 'subscribe'|'upgrade', planType: 'text_only'|'premium', count: 30|60|90}
 </script>
 
 <script>
@@ -956,8 +1006,58 @@ document.addEventListener('DOMContentLoaded', function() {
     const PORTONE_CHANNEL_KEY = 'channel-key-7aca37b3-6774-47d0-b57b-9cd7940ea6de'; // 단건 결제용
     const PORTONE_BILLING_CHANNEL_KEY = 'channel-key-71e6a202-3f10-4b99-a63c-b4b269cceeb8'; // 빌링(정기결제)용
 
+    // 프로모션 확인 및 모달 제어 함수
+    async function checkAndShowPromoModal() {
+        try {
+            const response = await fetch('/check-promo');
+            const data = await response.json();
+            return data.has_promotion;
+        } catch (error) {
+            console.error('프로모션 확인 오류:', error);
+            return false;
+        }
+    }
+
+    function showPromoModal() {
+        document.getElementById('promoModal').classList.remove('hidden');
+        document.getElementById('promoCodeInput').value = '';
+        document.getElementById('promoError').classList.add('hidden');
+        document.getElementById('promoSuccess').classList.add('hidden');
+    }
+
+    function hidePromoModal() {
+        document.getElementById('promoModal').classList.add('hidden');
+    }
+
+    function showPromoSuccessModal(benefits) {
+        let benefitText = '<ul class="text-left space-y-2">';
+        
+        if (benefits.immediate_credits > 0) {
+            benefitText += `<li class="flex items-center"><i class="fas fa-check-circle text-green-500 mr-2"></i>${benefits.immediate_credits} 크레딧 즉시 지급</li>`;
+        }
+        if (benefits.unlimited_days > 0) {
+            benefitText += `<li class="flex items-center"><i class="fas fa-check-circle text-green-500 mr-2"></i>${benefits.unlimited_days}일 무제한 이용권</li>`;
+        }
+        if (benefits.double_initial_credits) {
+            benefitText += `<li class="flex items-center"><i class="fas fa-check-circle text-green-500 mr-2"></i>첫 결제 크레딧 2배</li>`;
+        }
+        if (benefits.double_monthly_credits) {
+            const monthText = benefits.double_months ? `${benefits.double_months}개월` : '무제한';
+            benefitText += `<li class="flex items-center"><i class="fas fa-check-circle text-green-500 mr-2"></i>월간 충전 2배 (${monthText})</li>`;
+        }
+        
+        benefitText += '</ul>';
+        
+        document.getElementById('promoSuccessContent').innerHTML = benefitText;
+        document.getElementById('promoSuccessModal').classList.remove('hidden');
+    }
+
+    function hidePromoSuccessModal() {
+        document.getElementById('promoSuccessModal').classList.add('hidden');
+    }
+
     // 구독 시작 함수
-    async function subscribeToPlan(planType, defaultCount) {
+    async function subscribeToPlan(planType, defaultCount, event) {
         // 로그인 체크
         if (!window.userAuthenticated) {
             alert('로그인이 필요한 서비스입니다.');
@@ -965,6 +1065,34 @@ document.addEventListener('DOMContentLoaded', function() {
             return;
         }
 
+        // 버튼 정보 저장
+        const btn = event ? event.target.closest('.subscribe-btn') : null;
+
+        // 프로모션 적용 여부 확인
+        const hasPromo = await checkAndShowPromoModal();
+        
+        if (!hasPromo) {
+            // 프로모션 없음 - 모달 표시
+            const countElement = document.getElementById(`${planType}-count`);
+            const count = countElement ? countElement.value : defaultCount;
+            
+            window.pendingPlanAction = {
+                action: 'subscribe',
+                planType: planType,
+                count: count,
+                button: btn
+            };
+            
+            showPromoModal();
+            return;
+        }
+        
+        // 프로모션 있음 - 바로 구독 진행
+        await proceedWithSubscription(planType, defaultCount, btn);
+    }
+
+    // 실제 구독 처리
+    async function proceedWithSubscription(planType, defaultCount, btn = null) {
         try {
             console.log('구독 시작 - 플랜 타입:', planType, '기본 건수:', defaultCount);
             
@@ -975,9 +1103,10 @@ document.addEventListener('DOMContentLoaded', function() {
             
             console.log('최종 플랜 코드:', planCode);
 
-            // 버튼 로딩 상태
-            const btn = event.target.closest('.subscribe-btn');
-            setButtonLoading(btn, true);
+            // 버튼 로딩 상태 (전달된 버튼이 있으면 사용)
+            if (btn) {
+                setButtonLoading(btn, true);
+            }
 
             // 구독 시작 요청
             const requestData = {
@@ -1020,14 +1149,46 @@ document.addEventListener('DOMContentLoaded', function() {
             alert(`구독 시작 중 오류가 발생했습니다: ${error.message}`);
             
             // 버튼 로딩 해제
-            document.querySelectorAll('.subscribe-btn').forEach(btn => {
+            if (btn) {
                 setButtonLoading(btn, false);
-            });
+            } else {
+                document.querySelectorAll('.subscribe-btn').forEach(b => {
+                    setButtonLoading(b, false);
+                });
+            }
         }
     }
 
     // 플랜 업그레이드 함수
-    async function upgradeToPlan(planType, defaultCount) {
+    async function upgradeToPlan(planType, defaultCount, event) {
+        // 버튼 정보 저장
+        const btn = event ? event.target.closest('.subscribe-btn') : null;
+
+        // 프로모션 적용 여부 확인
+        const hasPromo = await checkAndShowPromoModal();
+        
+        if (!hasPromo) {
+            // 프로모션 없음 - 모달 표시
+            const countElement = document.getElementById(`${planType}-count`);
+            const count = countElement ? countElement.value : defaultCount;
+            
+            window.pendingPlanAction = {
+                action: 'upgrade',
+                planType: planType,
+                count: count,
+                button: btn
+            };
+            
+            showPromoModal();
+            return;
+        }
+        
+        // 프로모션 있음 - 바로 업그레이드 진행
+        await proceedWithUpgrade(planType, defaultCount, btn);
+    }
+
+    // 실제 업그레이드 처리
+    async function proceedWithUpgrade(planType, defaultCount, btn = null) {
         try {
             console.log('플랜 업그레이드 - 플랜 타입:', planType, '기본 건수:', defaultCount);
             
@@ -1043,9 +1204,10 @@ document.addEventListener('DOMContentLoaded', function() {
                 return;
             }
 
-            // 버튼 로딩 상태
-            const btn = event.target.closest('.subscribe-btn');
-            setButtonLoading(btn, true);
+            // 버튼 로딩 상태 (전달된 버튼이 있으면 사용)
+            if (btn) {
+                setButtonLoading(btn, true);
+            }
 
             // 업그레이드 요청
             const requestData = {
@@ -1086,9 +1248,13 @@ document.addEventListener('DOMContentLoaded', function() {
             alert(`플랜 업그레이드 중 오류가 발생했습니다: ${error.message}`);
             
             // 버튼 로딩 해제
-            document.querySelectorAll('.subscribe-btn').forEach(btn => {
+            if (btn) {
                 setButtonLoading(btn, false);
-            });
+            } else {
+                document.querySelectorAll('.subscribe-btn').forEach(b => {
+                    setButtonLoading(b, false);
+                });
+            }
         }
     }
 
@@ -1227,7 +1393,7 @@ document.addEventListener('DOMContentLoaded', function() {
             } else if (selectedLevel > currentLevel) {
                 // 더 높은 레벨 플랜으로 업그레이드 가능
                 container.innerHTML = `
-                    <button onclick="upgradeToPlan('text_only', ${count})" 
+                    <button onclick="upgradeToPlan('text_only', ${count}, event)" 
                             class="subscribe-btn w-full py-4 bg-gradient-to-r from-orange-500 to-red-500 text-white font-semibold rounded-lg hover:from-orange-600 hover:to-red-600 transition-all transform hover:scale-105 shadow-lg">
                         <span class="btn-text">
                             <i class="fas fa-arrow-up mr-2"></i>이 플랜으로 업그레이드
@@ -1244,7 +1410,7 @@ document.addEventListener('DOMContentLoaded', function() {
         } else {
             // 비로그인 또는 구독 없음
             container.innerHTML = `
-                <button onclick="subscribeToPlan('text_only', ${count})" 
+                <button onclick="subscribeToPlan('text_only', ${count}, event)" 
                         class="subscribe-btn w-full py-4 bg-gradient-to-r from-orange-500 to-red-500 text-white font-semibold rounded-lg hover:from-orange-600 hover:to-red-600 transition-all transform hover:scale-105 shadow-lg">
                     <span class="btn-text">이 플랜으로 시작하기</span>
                     <span class="btn-loading hidden">
@@ -1272,7 +1438,7 @@ document.addEventListener('DOMContentLoaded', function() {
             } else if (selectedLevel > currentLevel) {
                 // 더 높은 레벨 플랜으로 업그레이드 가능
                 container.innerHTML = `
-                    <button onclick="upgradeToPlan('premium', ${count})" 
+                    <button onclick="upgradeToPlan('premium', ${count}, event)" 
                             class="subscribe-btn w-full py-4 bg-gradient-to-r from-purple-500 to-blue-500 text-white font-semibold rounded-lg hover:from-purple-600 hover:to-blue-600 transition-all transform hover:scale-105 shadow-lg">
                         <span class="btn-text">
                             <i class="fas fa-arrow-up mr-2"></i>이 플랜으로 업그레이드
@@ -1289,7 +1455,7 @@ document.addEventListener('DOMContentLoaded', function() {
         } else {
             // 비로그인 또는 구독 없음
             container.innerHTML = `
-                <button onclick="subscribeToPlan('premium', ${count})" 
+                <button onclick="subscribeToPlan('premium', ${count}, event)" 
                         class="subscribe-btn w-full py-4 bg-gradient-to-r from-purple-500 to-blue-500 text-white font-semibold rounded-lg hover:from-purple-600 hover:to-blue-600 transition-all transform hover:scale-105 shadow-lg">
                     <span class="btn-text">이 플랜으로 시작하기</span>
                     <span class="btn-loading hidden">
@@ -1470,6 +1636,96 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         });
     }
+
+    // 프로모션 모달 이벤트 리스너
+    document.addEventListener('DOMContentLoaded', function() {
+        // 프로모션 코드 입력 버튼
+        const btnApplyPromo = document.getElementById('btnApplyPromo');
+        if (btnApplyPromo) {
+            btnApplyPromo.addEventListener('click', async function() {
+                const code = document.getElementById('promoCodeInput').value.trim();
+                const errorEl = document.getElementById('promoError');
+                const successEl = document.getElementById('promoSuccess');
+                
+                errorEl.classList.add('hidden');
+                successEl.classList.add('hidden');
+                
+                if (!code) {
+                    errorEl.textContent = '프로모션 코드를 입력해주세요.';
+                    errorEl.classList.remove('hidden');
+                    return;
+                }
+                
+                this.disabled = true;
+                this.textContent = '확인 중...';
+                
+                try {
+                    const response = await fetch('/apply-promo', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ code: code })
+                    });
+                    
+                    const data = await response.json();
+                    
+                    if (data.success) {
+                        hidePromoModal();
+                        showPromoSuccessModal(data.benefits);
+                    } else {
+                        errorEl.textContent = data.error || '프로모션 코드 적용에 실패했습니다.';
+                        errorEl.classList.remove('hidden');
+                    }
+                } catch (error) {
+                    console.error('프로모션 적용 오류:', error);
+                    errorEl.textContent = '프로모션 적용 중 오류가 발생했습니다.';
+                    errorEl.classList.remove('hidden');
+                } finally {
+                    this.disabled = false;
+                    this.textContent = '프로모션 코드 입력';
+                }
+            });
+        }
+        
+        // 프로모션 건너뛰기 버튼
+        const btnSkipPromo = document.getElementById('btnSkipPromo');
+        if (btnSkipPromo) {
+            btnSkipPromo.addEventListener('click', function() {
+                hidePromoModal();
+                
+                if (window.pendingPlanAction) {
+                    const action = window.pendingPlanAction;
+                    
+                    if (action.action === 'subscribe') {
+                        proceedWithSubscription(action.planType, action.count, action.button);
+                    } else if (action.action === 'upgrade') {
+                        proceedWithUpgrade(action.planType, action.count, action.button);
+                    }
+                    
+                    window.pendingPlanAction = null;
+                }
+            });
+        }
+        
+        // 플랜 시작하기 버튼 (프로모션 적용 후)
+        const btnStartPlan = document.getElementById('btnStartPlan');
+        if (btnStartPlan) {
+            btnStartPlan.addEventListener('click', function() {
+                hidePromoSuccessModal();
+                
+                if (window.pendingPlanAction) {
+                    const action = window.pendingPlanAction;
+                    
+                    if (action.action === 'subscribe') {
+                        proceedWithSubscription(action.planType, action.count, action.button);
+                    } else if (action.action === 'upgrade') {
+                        proceedWithUpgrade(action.planType, action.count, action.button);
+                    }
+                    
+                    window.pendingPlanAction = null;
+                }
+            });
+        }
+    });
 
 </script>
 {% endblock %} 

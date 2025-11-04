@@ -111,11 +111,12 @@ alzal_blog/
 │       ├── ai_generator.py       # Gemini AI 기반 콘텐츠 생성 엔진
 │       ├── ai_generator_video_util.py  # Sora 우선 + Veo 폴백 비디오/GIF 유틸리티
 │       ├── content_cleanup.py    # AI 콘텐츠 만료 정리 스케줄러
-│       ├── credits.py           # 크레딧 버킷 시스템 관리
+│       ├── credits.py           # 크레딧 버킷 시스템 관리 (무제한 이용권 체크 포함)
 │       ├── email_utils.py       # SMTP 이메일 발송 유틸리티
 │       ├── email_verification.py # 이메일 인증 토큰 관리
 │       ├── markdown_helper.py   # 마크다운 렌더링 및 HTML 필터링
-│       └── subscription_scheduler.py  # 구독 자동 갱신 스케줄러
+│       ├── promotions.py        # 프로모션 시스템 유틸리티
+│       └── subscription_scheduler.py  # 구독 자동 갱신 스케줄러 (프로모션 배수 적용)
 │
 ├── migrations/                    # Alembic 데이터베이스 마이그레이션
 │   ├── alembic.ini               # Alembic 설정 파일
@@ -164,7 +165,7 @@ alzal_blog/
 #### app/models.py
 **역할**: SQLAlchemy 데이터베이스 모델 정의
 **주요 모델들**:
-- `User`: 사용자 정보 및 권한 관리 모델
+- `User`: 사용자 정보 및 권한 관리 모델 (무제한 이용권 만료일 포함)
 - `Post`: 블로그 게시글 모델
 - `Category`: 게시글 카테고리 모델  
 - `Tag`: 게시글 태그 모델
@@ -175,6 +176,8 @@ alzal_blog/
 - `Subscription`: 구독 관리 모델
 - `BillingProfile`: 결제 수단 프로파일 모델
 - `CreditBucket`: 크레딧 만료 관리 버킷 모델
+- `Promotion`: 프로모션 코드 마스터 모델
+- `UserPromotion`: 사용자별 프로모션 할당/사용 이력 모델
 - `SupportTicket`: 고객지원 문의 티켓 모델
 
 ### 블루프린트별 라우트
@@ -184,7 +187,9 @@ alzal_blog/
 **함수들**:
 - `index()`: 메인 페이지 (최신 게시글, 추천 게시글, 인기 카테고리)
 - `about()`: 소개 페이지
-- `pricing()`: 가격 페이지 (현재 구독 및 업그레이드 옵션)
+- `pricing()`: 가격 페이지 (현재 구독 및 업그레이드 옵션, 사용자 프로모션 정보 포함)
+- `check_promo()`: 프로모션 적용 여부 확인 API (GET)
+- `apply_promo()`: 프로모션 코드 적용 API (POST)
 - `search()`: 검색 페이지
 - `api_posts()`: 게시글 API (페이징, 카테고리 필터)
 - `_get_available_upgrades()`: 현재 플랜에서 업그레이드 가능한 플랜 계산
@@ -193,7 +198,10 @@ alzal_blog/
 **역할**: 사용자 인증 및 계정 관리 라우트
 **함수들**:
 - `login()`: 로그인 처리 (이메일 인증 확인, 승인 상태 확인)
-- `register()`: 회원가입 처리 (초대코드/명함 업로드, 이메일 인증)
+- `register()`: 회원가입 처리 (초대코드/명함 업로드, 프로모션 코드, 이메일 인증, 자동 크레딧 지급)
+  - 초대코드 입력 또는 초대코드/명함 미입력 시: 즉시 승인 (`approved`) → **회원가입 직후 signup_bonus 크레딧 자동 지급**
+  - 명함 업로드 시: 관리자 승인 대기 (`pending`) → 크레딧 미지급 (승인 후 별도 지급)
+  - **프로모션 코드 입력 시: 한국어/영문 지원, 즉시 혜택 지급 및 배수 정책 적용**
 - `verify_email()`: 이메일 인증 링크 처리
 - `logout()`: 로그아웃 처리 (쿠키 삭제)
 - `profile()`: 사용자 프로필 페이지 (크레딧 정보 포함)
@@ -202,7 +210,7 @@ alzal_blog/
 - `check_username()`: ID 중복 확인 API
 - `check_email()`: 이메일 중복 확인 API
 - `get_credit_history()`: 크레딧 거래 내역 및 버킷 정보 조회 API
-  - 지급 reason: signup_bonus(가입), approval_bonus(승인), admin_grant(관리자), purchase_grant(구매), subscription_grant(구독), subscription_first_month_bonus(첫 달 보너스), subscription_renewal_grant(갱신), subscription_upgrade_grant(업그레이드)
+  - 지급 reason: signup_bonus(회원가입 시 자동), approval_bonus(관리자 승인 시), admin_grant(관리자), purchase_grant(구매), subscription_grant(구독), subscription_first_month_bonus(첫 달 보너스), subscription_renewal_grant(갱신), subscription_upgrade_grant(업그레이드)
   - 사용 reason: usage (일반 사용, details.feature로 구체적 항목 구분)
   - 사용 상세 feature: ai_writer_generate(블로그 생성), ai_writer_generate_or_regenerate(블로그 생성), image_regeneration(이미지 재생성), gif_generation(GIF 생성)
 
@@ -285,6 +293,14 @@ alzal_blog/
 - `admin_ticket_detail()`: 관리자용 티켓 상세
 - `api_payments_metrics()`: 결제 지표 API
 - `api_cancel_subscription()`: 구독 취소 API
+- `promotions()`: 프로모션 목록 페이지
+- `new_promotion()`: 프로모션 생성
+- `edit_promotion()`: 프로모션 수정
+- `delete_promotion()`: 프로모션 삭제
+- `toggle_promotion()`: 프로모션 활성/비활성 토글
+- `api_promotion_detail()`: 프로모션 상세 API
+- `api_status()`: API 상태 확인 페이지
+- `check_apis()`: 외부 API 연결 테스트 (Anthropic Claude, Gemini, OpenAI Sora, RapidAPI, Jina Reader, Google Veo)
 - `_get_int_setting()`: 정수 설정값 조회
 - `_set_setting()`: 설정값 저장
 
@@ -294,14 +310,14 @@ alzal_blog/
 - `initiate_subscription()`: 정기결제 구독 시작
 - `billing_key_direct()`: 빌링키로 직접 빌링 프로파일 생성
 - `billing_key_callback()`: 빌링키 발급 완료 콜백
-- `create_subscription()`: 구독 생성 및 첫 결제 처리
+- `create_subscription()`: 구독 생성 및 첫 결제 처리 (프로모션 배수 적용)
 - `cancel_subscription()`: 구독 취소
 - `my_subscriptions()`: 내 구독 목록 조회
 - `webhook()`: 포트원 웹훅 처리
 - `get_plans()`: 플랜 정보 조회 API
 - `prepare_credit_purchase()`: 개별 크레딧 구매 준비 (결제 ID 생성)
 - `confirm_credit_purchase()`: 개별 크레딧 구매 확정 (포트원 검증 후 크레딧 지급)
-- `upgrade_subscription()`: 구독 플랜 업그레이드
+- `upgrade_subscription()`: 구독 플랜 업그레이드 (프로모션 배수 적용)
 - `get_portone_headers()`: 포트원 API 헤더 생성
 
 #### app/support/routes.py
@@ -354,6 +370,7 @@ alzal_blog/
 **register.html**
 - 단계별 UX 회원가입 (와디즈 번호 + 이메일/구글 → 회원정보)
 - 초대코드 또는 명함 업로드 인증 방식
+- **프로모션 코드 입력 (선택사항, 한국어/영문 지원)**
 - 실시간 ID/이메일 중복 확인
 
 **profile.html / edit_profile.html**
@@ -452,6 +469,12 @@ alzal_blog/
 - 관리자용 티켓 상세 페이지
 - 관리자 댓글 작성 및 상태 변경
 
+**api_status.html**
+- API 상태 확인 페이지
+- 외부 API 연결 상태 실시간 모니터링 (Anthropic Claude Sonnet 4, Gemini 2.5 Flash, OpenAI Sora-2, RapidAPI YouTube, Jina Reader, Google Veo 2.0)
+- 각 API별 모델명/엔드포인트, 응답 시간 측정 및 오류 메시지 표시
+- 자동 갱신 기능 (30초 간격)
+
 #### 결제 템플릿 (app/templates/payments/)
 
 **billing_key_success.html**
@@ -497,8 +520,19 @@ alzal_blog/
 **함수들**:
 - `get_available_credits()`: 가용 크레딧 조회 (만료 반영)
 - `add_credit_bucket()`: 크레딧 버킷 생성 및 트랜잭션 기록
-- `deduct_credits()`: 크레딧 차감 (FIFO 방식)
+- `deduct_credits()`: 크레딧 차감 (FIFO 방식, 무제한 이용권 체크 포함)
 - `_sync_available_credits()`: 버킷 기준 가용 크레딧 계산 및 동기화
+
+#### app/utils/promotions.py
+**역할**: 프로모션 시스템 유틸리티
+**함수들**:
+- `get_active_promotion()`: 코드로 유효한 프로모션 조회
+- `apply_promotion_to_user()`: 사용자에게 프로모션 할당 및 즉시 혜택 지급
+- `get_user_promotion()`: 사용자의 활성 프로모션 조회
+- `get_credit_multiplier()`: 크레딧 배수 계산 (첫 결제/월간 갱신)
+- `mark_initial_bonus_used()`: 첫 결제 배수 사용 완료 마킹
+- `increment_monthly_bonus_count()`: 월간 배수 사용 횟수 증가
+- `has_unlimited_access()`: 무제한 이용권 보유 여부 확인
 
 #### app/utils/content_cleanup.py
 **역할**: AI 콘텐츠 만료 정리 스케줄러
@@ -512,6 +546,7 @@ alzal_blog/
 **역할**: 구독 자동 갱신 스케줄러
 **함수들**:
 - `start_subscription_renewal_scheduler()`: 구독 갱신 스케줄러 시작
+- `_process_one()`: 개별 구독 갱신 처리 (프로모션 배수 적용)
 - `_charge_billing_key()`: 빌링키로 결제 요청
 - `_get_portone_headers()`: 포트원 API 헤더 생성
 
@@ -547,7 +582,9 @@ alzal_blog/
 ### 사용자 관리
 - 이메일 인증 기반 회원가입
 - 초대코드 또는 명함 업로드를 통한 승인 시스템
-- 관리자 승인 프로세스
+  - **초대코드 입력 또는 미입력**: 즉시 승인 및 가입 크레딧 자동 지급
+  - **명함 업로드**: 관리자 승인 대기 (승인 후 별도 크레딧 지급 가능)
+- 관리자 승인 프로세스 (명함 업로드 케이스)
 - 프로필 및 비밀번호 관리
 
 ### 결제 시스템
@@ -565,9 +602,13 @@ alzal_blog/
 ### 크레딧 시스템  
 - 버킷 기반 FIFO 만료 관리
 - 30일 만료 정책
-- 구독/구매별 크레딧 지급
+- 크레딧 지급 유형:
+  - **회원가입 보너스 (`signup_bonus`)**: 초대코드 입력 또는 초대코드/명함 미입력 시 회원가입 직후 자동 지급 (기본 5 크레딧, 시스템 설정 가능)
+  - **승인 보너스 (`approval_bonus`)**: 명함 업로드로 가입한 사용자를 관리자가 승인할 때 지급 가능
+  - **구독/구매별 크레딧**: 정기 구독 또는 단건 구매 시 지급
+  - **프로모션 크레딧 (`promotion_immediate`)**: 프로모션 코드 입력 시 즉시 지급
 - 사용량별 차감 (글 작성: 1, 이미지 재생성: 0.1, GIF 생성: 1)
- - 구독 첫 달 보너스: 최초 구독 결제 시 플랜 월 크레딧과 동일한 양이 추가로 1회 더 지급됩니다. 보너스 버킷은 `subscription_bonus` 소스로 30일 유효기간을 가지며, **사용자당 평생 1회만** 지급됩니다 (구독 취소 후 재구독 시에도 보너스 재지급 불가).
+- 무제한 이용권: 프로모션으로 부여된 무제한 이용권이 있는 경우, GIF 생성을 제외한 모든 기능을 크레딧 차감 없이 사용 가능
 
 ### 관리자 기능
 - 종합 대시보드 (사용자, 콘텐츠, 결제 통계)
@@ -577,6 +618,8 @@ alzal_blog/
 - 구독/결제 관리
 - 고객지원 티켓 관리
 - 공지 팝업 관리 (CRUD, 이미지 업로드, 기간/우선순위, 활성/비활성 토글)
+- **프로모션 관리 (CRUD, 즉시 혜택/배수 정책 설정)**
+- **API 상태 모니터링 (실시간 연결 테스트 및 응답 시간 측정)**
 
 ### 고객지원
 - 헬프센터 (FAQ/문서)
@@ -588,7 +631,37 @@ alzal_blog/
 - 관리자: 관리자 > 공지 팝업 메뉴에서 생성/수정/삭제/토글
 - 필드: 제목, 내용(에디터), 이미지(URL/업로드), 시작/종료일시, 우선순위, 활성
 - 프론트: `app/static/js/notice_popup.js`가 `/api/popup-notices/active`로 활성 공지를 요청하여 모달로 표시
-- 사용자: ‘일주일간 보지 않기’, ‘닫기’ 버튼 제공 (localStorage/쿠키로 7일간 숨김)
+- 사용자: '일주일간 보지 않기', '닫기' 버튼 제공 (localStorage/쿠키로 7일간 숨김)
+
+### 프로모션 시스템
+- **관리자**: 프로모션 코드 생성 및 관리 (코드, 이름, 설명, 활성 여부, 기간, 사용 한도)
+- **즉시 혜택**:
+  - 즉시 크레딧 지급: 코드 입력 시 즉시 지정된 크레딧 지급
+  - 무제한 이용권: 지정된 일수 동안 GIF 생성을 제외한 모든 기능 무제한 사용
+- **배수 정책**:
+  - 첫 결제 2배: 프로모션 코드를 입력한 사용자의 최초 구독 결제 시 크레딧 2배 지급 (1회 한정)
+  - 월간 충전 2배: 구독 갱신 및 업그레이드 시 크레딧 2배 지급 (무제한 또는 지정된 횟수만큼)
+- **사용자 적용 방법**:
+  - **회원가입 시 프로모션 코드 입력란에서 입력 (한국어/영문 모두 지원)**
+  - 가격 페이지에서 구독/업그레이드 버튼 클릭 시 프로모션 입력 팝업을 통해 입력 (프로모션 미적용 사용자만)
+  - 프로모션 적용 후 혜택 내역 확인 후 결제 진행
+- **적용 제한**: 사용자당 1개의 활성 프로모션만 적용 가능
+- **다국어 지원**: 프로모션 코드는 한국어와 영문 모두 지원 (utf8mb4 charset)
+
+### API 상태 모니터링
+- **실시간 연결 테스트**: 6개 외부 API의 연결 상태를 실시간으로 확인
+  - **Anthropic (Claude)**: Claude Sonnet 4 모델로 간단한 메시지 테스트
+  - **Google Gemini**: Gemini-2.5-Flash 모델로 콘텐츠 생성 테스트
+  - **OpenAI (Sora)**: Sora-2 영상 생성 API 연결 확인
+  - **RapidAPI (YouTube)**: YouTube 자막 추출 API 연결 확인
+  - **Jina Reader**: 블로그 콘텐츠 크롤링 API 연결 확인
+  - **Google Veo**: Veo-2.0 이미지→영상 생성 API 연결 확인 (Sora 실패 시 백업)
+- **상태 표시**: 연결됨(초록), 오류(빨강), API 키 없음(회색)
+- **응답 시간 측정**: 각 API의 응답 시간을 밀리초 단위로 표시
+- **모델 정보 표시**: 각 API에서 사용하는 실제 모델명 또는 엔드포인트 표시
+- **오류 메시지**: API 호출 실패 시 상세한 오류 메시지 제공
+- **자동 갱신**: 30초 간격으로 자동 상태 확인 (옵션)
+- **수동 새로고침**: 새로고침 버튼으로 즉시 상태 확인
 
 ## 🚀 설치 및 실행
 

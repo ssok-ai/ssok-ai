@@ -104,6 +104,8 @@ def deduct_credits(
     details: Optional[Dict] = None,
 ) -> float:
     """크레딧 차감(FIFO). 사용 가능한 버킷에서 만료 임박순으로 차감.
+    
+    무제한 이용권이 있는 경우 GIF 생성을 제외하고는 크레딧 차감하지 않음.
 
     Returns: 차감 후 잔여 users.credits
     Raises: ValueError if insufficient credits
@@ -114,6 +116,23 @@ def deduct_credits(
     user = User.query.get(user_id)
     if not user:
         raise ValueError('User not found')
+
+    # 무제한 이용권 체크 (GIF 생성은 제외)
+    feature = details.get('feature') if details else None
+    is_gif_generation = feature == 'gif_generation'
+    
+    if not is_gif_generation and user.has_unlimited_access():
+        # 무제한 이용권이 있으면 크레딧 차감 없이 트랜잭션만 기록 (amount=0)
+        new_balance = _sync_available_credits(user)
+        tx = CreditTransaction(
+            user_id=user_id,
+            amount=0.0,  # 무제한 이용권으로 차감 없음
+            reason=reason,
+            details={**(details or {}), 'unlimited_access_applied': True},
+        )
+        db.session.add(tx)
+        db.session.flush()
+        return new_balance
 
     # 만료 반영 후 잔여 확인
     available = _sync_available_credits(user)

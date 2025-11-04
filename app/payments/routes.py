@@ -422,58 +422,59 @@ def create_subscription():
         db.session.commit()
         
         logger.info(f"구독 생성 완료 - 사용자: {current_user.id}, 플랜: {plan_code}, 결제ID: {payment_id}")
-        # 구독 시작 시 월 크레딧 지급 (만료 30일)
+        
+        # 구독 시작 시 월 크레딧 지급 (프로모션 배수 적용)
         try:
+            from app.utils.promotions import get_credit_multiplier, mark_initial_bonus_used
+            
+            # 프로모션 배수 체크 (1 또는 2)
+            multiplier = get_credit_multiplier(user_id=current_user.id, is_initial=True)
+            base_credits = float(plan_info.get('post_count') or 0)
+            actual_amount = base_credits * multiplier
+            
             granted = add_credit_bucket(
                 user_id=current_user.id,
-                amount=float(plan_info.get('post_count') or 0),
+                amount=actual_amount,
                 source='subscription',
                 reference_id=str(subscription.id),
                 days_valid=30,
                 transaction_reason='subscription_grant',
-                transaction_details={'plan_code': plan_code, 'payment_id': payment_id}
+                transaction_details={
+                    'plan_code': plan_code,
+                    'payment_id': payment_id,
+                    'base_credits': base_credits,
+                    'multiplier': multiplier
+                }
             )
+            
+            # 프로모션 배수가 적용되었으면 마킹
+            if multiplier == 2:
+                mark_initial_bonus_used(current_user.id)
+                logger.info(f"프로모션 첫 결제 2배 적용: user={current_user.id}, credits={actual_amount}")
+            
             db.session.commit()
+            
+            message = '구독이 성공적으로 시작되었습니다!'
+            if multiplier == 2:
+                message = '구독이 성공적으로 시작되었습니다! 프로모션 혜택으로 크레딧이 2배 지급되었습니다!'
+            
+            return jsonify({
+                'success': True,
+                'subscription_id': subscription.id,
+                'payment_id': payment_id,
+                'message': message,
+                'granted_credits': actual_amount,
+                'base_credits': base_credits,
+                'multiplier': multiplier
+            })
+            
         except Exception as grant_err:
-            logger.error(f"구독 크레딧 지급 실패(무시): {grant_err}")
-
-        # 첫 달 보너스 크레딧 1회 추가 지급 (사용자당 평생 1회만)
-        try:
-            # 이 사용자가 과거에 보너스를 받은 적이 있는지 확인
-            existing_bonus = CreditBucket.query.filter_by(
-                user_id=current_user.id,
-                source='subscription_bonus'
-                # reference_id 조건 제거: 어떤 구독이든 한 번이라도 받았으면 차단
-            ).first()
-            if not existing_bonus:
-                bonus_amount = float(plan_info.get('post_count') or 0)
-                if bonus_amount > 0:
-                    add_credit_bucket(
-                        user_id=current_user.id,
-                        amount=bonus_amount,
-                        source='subscription_bonus',
-                        reference_id=str(subscription.id),
-                        days_valid=30,
-                        transaction_reason='subscription_first_month_bonus',
-                        transaction_details={'plan_code': plan_code, 'payment_id': payment_id, 'note': 'first_month_bonus'}
-                    )
-                    db.session.commit()
-                    logger.info(f"첫 달 보너스 크레딧 지급 완료: +{bonus_amount} (user={current_user.id}, sub={subscription.id})")
-        except Exception as bonus_err:
-            logger.error(f"첫 달 보너스 크레딧 지급 실패(무시): {bonus_err}")
-
-        # 실제 지급된 크레딧 계산 (기본 + 보너스)
-        total_granted = plan_info.get('post_count', 0) * 2  # 첫 달은 2배
-        
-        return jsonify({
-            'success': True,
-            'subscription_id': subscription.id,
-            'payment_id': payment_id,
-            'message': '구독이 성공적으로 시작되었습니다. 첫 달 보너스로 크레딧이 2배 지급되었습니다!',
-            'granted_credits': total_granted,
-            'base_credits': plan_info.get('post_count'),
-            'bonus_credits': plan_info.get('post_count')
-        })
+            logger.error(f"구독 크레딧 지급 실패: {grant_err}")
+            db.session.rollback()
+            return jsonify({
+                'success': False,
+                'error': '크레딧 지급 중 오류가 발생했습니다.'
+            }), 500
         
     except Exception as e:
         db.session.rollback()
@@ -898,11 +899,17 @@ def upgrade_subscription():
                     'error': f"업그레이드 결제가 실패했습니다: {payment_result.get('failure', {}).get('reason', '알 수 없는 오류')}"
                 }), 400
             else:
-                # 결제 성공 시: 크레딧 차액 지급 (새 플랜 건수 - 기존 플랜 건수)
+                # 결제 성공 시: 크레딧 차액 지급 (새 플랜 건수 - 기존 플랜 건수) + 프로모션 배수 적용
                 try:
+                    from app.utils.promotions import get_credit_multiplier, increment_monthly_bonus_count
+                    
                     old_plan_info = PLANS.get(current_subscription.plan_code, {})
                     extra_posts = int(new_plan_info.get('post_count', 0)) - int(old_plan_info.get('post_count', 0))
                     if extra_posts > 0:
+                        # 프로모션 배수 체크 (업그레이드는 월간 배수로 간주)
+                        multiplier = get_credit_multiplier(user_id=current_user.id, is_initial=False)
+                        actual_extra = float(extra_posts) * multiplier
+                        
                         # 남은 기간만큼만 유효하도록 만료일을 next_billing_at 기준으로 계산
                         days_valid = 30
                         try:
@@ -911,9 +918,10 @@ def upgrade_subscription():
                                 days_valid = max(1, int(math.ceil(remaining_seconds / 86400.0)))
                         except Exception:
                             days_valid = 30
+                        
                         add_credit_bucket(
                             user_id=current_user.id,
-                            amount=float(extra_posts),
+                            amount=actual_extra,
                             source='subscription_upgrade',
                             reference_id=str(current_subscription.id),
                             days_valid=days_valid,
@@ -923,10 +931,18 @@ def upgrade_subscription():
                                 'to_plan': new_plan_code,
                                 'price_difference': price_difference,
                                 'payment_id': payment_id,
-                                'days_valid': days_valid
+                                'days_valid': days_valid,
+                                'base_credits': extra_posts,
+                                'multiplier': multiplier
                             }
                         )
-                        logger.info(f"업그레이드 차액 크레딧 지급: +{extra_posts} (유효 {days_valid}일)")
+                        
+                        # 프로모션 배수가 적용되었으면 카운트 증가
+                        if multiplier == 2:
+                            increment_monthly_bonus_count(current_user.id)
+                            logger.info(f"업그레이드 프로모션 2배 적용: user={current_user.id}, credits={actual_extra}")
+                        
+                        logger.info(f"업그레이드 차액 크레딧 지급: +{actual_extra} (유효 {days_valid}일)")
                 except Exception as grant_err:
                     logger.error(f"업그레이드 크레딧 차액 지급 실패(무시): {grant_err}")
         

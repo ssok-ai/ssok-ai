@@ -1,9 +1,12 @@
 from flask import render_template, request, jsonify
-from flask_login import current_user
+from flask_login import current_user, login_required
 from app.main import bp
 from app.models import Post, Category, Tag, Subscription, PopupNotice
 from app import db
 from datetime import datetime
+import logging
+
+logger = logging.getLogger(__name__)
 
 @bp.route('/')
 def index():
@@ -45,9 +48,12 @@ def pricing():
     """가격 페이지"""
     current_subscription = None
     available_upgrades = []
+    user_promotion = None
     
     # 로그인된 사용자의 구독(최신 1건) 확인
     if current_user.is_authenticated:
+        from app.utils.promotions import get_user_promotion
+        
         latest_sub = Subscription.query.filter_by(user_id=current_user.id).order_by(Subscription.created_at.desc()).first()
         now = datetime.utcnow()
         # 만료 전(=next_billing_at >= now)이면 재구독 가능 창으로 간주
@@ -58,11 +64,15 @@ def pricing():
         # 현재 활성 상태면 업그레이드 가능한 플랜 계산
         if latest_sub and latest_sub.status == 'active':
             available_upgrades = _get_available_upgrades(latest_sub.plan_code)
+        
+        # 사용자의 활성 프로모션 조회
+        user_promotion = get_user_promotion(current_user.id)
     
     return render_template('main/pricing.html', 
                          current_subscription=current_subscription,
                          available_upgrades=available_upgrades,
-                         within_paid_through=within_paid_through if current_user.is_authenticated else False)
+                         within_paid_through=within_paid_through if current_user.is_authenticated else False,
+                         user_promotion=user_promotion)
 
 def _get_available_upgrades(current_plan_code):
     """현재 플랜에서 업그레이드 가능한 플랜들을 반환"""
@@ -103,6 +113,80 @@ def _get_available_upgrades(current_plan_code):
             })
     
     return available_upgrades
+
+@bp.route('/check-promo', methods=['GET'])
+@login_required
+def check_promo():
+    """프로모션 적용 여부 확인 API"""
+    from app.utils.promotions import get_user_promotion
+    
+    user_promotion = get_user_promotion(current_user.id)
+    
+    return jsonify({
+        'has_promotion': user_promotion is not None,
+        'promotion': user_promotion.to_dict() if user_promotion else None
+    })
+
+
+@bp.route('/apply-promo', methods=['POST'])
+@login_required
+def apply_promo():
+    """프로모션 코드 적용 API"""
+    from app.utils.promotions import get_active_promotion, apply_promotion_to_user, get_user_promotion
+    
+    try:
+        data = request.get_json()
+        promo_code = data.get('code', '').strip()
+        
+        if not promo_code:
+            return jsonify({
+                'success': False,
+                'error': '프로모션 코드를 입력해주세요.'
+            }), 400
+        
+        # 이미 프로모션이 적용되어 있는지 확인
+        existing = get_user_promotion(current_user.id)
+        if existing:
+            return jsonify({
+                'success': False,
+                'error': '이미 프로모션이 적용되어 있습니다.'
+            }), 400
+        
+        # 프로모션 유효성 확인
+        promotion = get_active_promotion(promo_code)
+        if not promotion:
+            return jsonify({
+                'success': False,
+                'error': '유효하지 않은 프로모션 코드입니다.'
+            }), 404
+        
+        # 프로모션 적용
+        success, message, benefits = apply_promotion_to_user(
+            user_id=current_user.id,
+            promotion_id=promotion.id,
+            code=promo_code
+        )
+        
+        if success:
+            return jsonify({
+                'success': True,
+                'message': message,
+                'benefits': benefits,
+                'promotion': promotion.to_dict()
+            })
+        else:
+            return jsonify({
+                'success': False,
+                'error': message
+            }), 400
+            
+    except Exception as e:
+        logger.error(f"프로모션 적용 오류: {e}")
+        return jsonify({
+            'success': False,
+            'error': '프로모션 적용 중 오류가 발생했습니다.'
+        }), 500
+
 
 @bp.route('/contact')
 def contact():

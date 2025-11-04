@@ -82,6 +82,53 @@ def start_subscription_renewal_scheduler(app, interval_seconds: int = 300, batch
                 sub.next_billing_at = now + timedelta(days=30)
                 sub.updated_at = datetime.utcnow()
                 db.session.commit()
+                
+                # 월간 크레딧 지급 (프로모션 배수 적용)
+                try:
+                    from app.models import Subscription as SubModel
+                    from app.utils.credits import add_credit_bucket
+                    from app.utils.promotions import get_credit_multiplier, increment_monthly_bonus_count
+                    
+                    # 플랜 정보 가져오기 (PLANS 딕셔너리는 payments 모듈에 있음)
+                    # 간단하게 plan_code 파싱하여 크레딧 수 계산
+                    plan_code = sub.plan_code
+                    plan_credits_map = {
+                        'text_only_30': 30, 'text_only_60': 60, 'text_only_90': 90,
+                        'premium_30': 30, 'premium_60': 60, 'premium_90': 90
+                    }
+                    base_credits = plan_credits_map.get(plan_code, 0)
+                    
+                    if base_credits > 0:
+                        # 프로모션 배수 체크
+                        multiplier = get_credit_multiplier(user_id=sub.user_id, is_initial=False)
+                        actual_amount = float(base_credits) * multiplier
+                        
+                        add_credit_bucket(
+                            user_id=sub.user_id,
+                            amount=actual_amount,
+                            source='subscription_renewal',
+                            reference_id=payment_id,
+                            days_valid=30,
+                            transaction_reason='subscription_renewal_grant',
+                            transaction_details={
+                                'plan_code': plan_code,
+                                'base_credits': base_credits,
+                                'multiplier': multiplier
+                            }
+                        )
+                        
+                        # 프로모션 배수가 적용되었으면 카운트 증가
+                        if multiplier == 2:
+                            increment_monthly_bonus_count(sub.user_id)
+                            logger.info(f"[renew] 프로모션 월간 2배 적용: user={sub.user_id}, credits={actual_amount}")
+                        
+                        db.session.commit()
+                        logger.info(f"[renew] 크레딧 지급 완료: user={sub.user_id}, amount={actual_amount}")
+                    
+                except Exception as credit_err:
+                    logger.error(f"[renew] 크레딧 지급 실패(무시): {credit_err}")
+                    db.session.rollback()
+                
                 logger.info(f"[renew] success sub={sub.id} next={sub.next_billing_at}")
             else:
                 sub.status = 'payment_failed'

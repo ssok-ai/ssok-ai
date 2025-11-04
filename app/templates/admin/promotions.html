@@ -1,0 +1,165 @@
+{% extends "admin/base.html" %}
+
+{% block title %}프로모션 관리{% endblock %}
+
+{% block admin_content %}
+<div class="container mx-auto px-4 py-8">
+    <div class="flex justify-between items-center mb-6">
+        <h1 class="text-3xl font-bold">프로모션 관리</h1>
+        <a href="{{ url_for('admin.new_promotion') }}" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded">
+            새 프로모션 추가
+        </a>
+    </div>
+
+    <!-- 검색 -->
+    <div class="mb-4">
+        <form method="GET" action="{{ url_for('admin.promotions') }}" class="flex gap-2">
+            <input type="text" name="search" value="{{ search }}" 
+                   placeholder="코드 또는 이름으로 검색" 
+                   class="flex-1 px-4 py-2 border rounded">
+            <button type="submit" class="bg-gray-600 hover:bg-gray-700 text-white px-6 py-2 rounded">
+                검색
+            </button>
+            {% if search %}
+            <a href="{{ url_for('admin.promotions') }}" class="bg-gray-400 hover:bg-gray-500 text-white px-6 py-2 rounded">
+                초기화
+            </a>
+            {% endif %}
+        </form>
+    </div>
+
+    <!-- 프로모션 목록 -->
+    <div class="bg-white shadow-md rounded-lg overflow-hidden">
+        <table class="min-w-full divide-y divide-gray-200">
+            <thead class="bg-gray-50">
+                <tr>
+                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">코드</th>
+                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">이름</th>
+                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">혜택</th>
+                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">기간</th>
+                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">사용 현황</th>
+                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">상태</th>
+                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">관리</th>
+                </tr>
+            </thead>
+            <tbody class="bg-white divide-y divide-gray-200">
+                {% for promo in promotions %}
+                <tr>
+                    <td class="px-6 py-4 whitespace-nowrap">
+                        <span class="font-mono text-sm font-semibold">{{ promo.code }}</span>
+                    </td>
+                    <td class="px-6 py-4">
+                        <div class="text-sm font-medium text-gray-900">{{ promo.name }}</div>
+                        {% if promo.description %}
+                        <div class="text-sm text-gray-500">{{ promo.description[:50] }}...</div>
+                        {% endif %}
+                    </td>
+                    <td class="px-6 py-4 text-sm">
+                        {% if promo.immediate_credits > 0 %}
+                        <div>즉시 크레딧: {{ promo.immediate_credits }}개</div>
+                        {% endif %}
+                        {% if promo.immediate_unlimited_days > 0 %}
+                        <div>무제한: {{ promo.immediate_unlimited_days }}일</div>
+                        {% endif %}
+                        {% if promo.double_initial_credits %}
+                        <div>첫 결제 2배</div>
+                        {% endif %}
+                        {% if promo.double_monthly_credits %}
+                        <div>월간 2배 {% if promo.double_months %}({{ promo.double_months }}회){% else %}(무제한){% endif %}</div>
+                        {% endif %}
+                    </td>
+                    <td class="px-6 py-4 text-sm">
+                        {% if promo.start_at %}
+                        <div>시작: {{ promo.start_at.strftime('%Y-%m-%d') }}</div>
+                        {% endif %}
+                        {% if promo.end_at %}
+                        <div>종료: {{ promo.end_at.strftime('%Y-%m-%d') }}</div>
+                        {% endif %}
+                    </td>
+                    <td class="px-6 py-4 text-sm">
+                        {{ promo.user_promotions.filter_by(status='active').count() }}명 사용중
+                        {% if promo.usage_limit %}
+                        / {{ promo.usage_limit }}명
+                        {% endif %}
+                    </td>
+                    <td class="px-6 py-4">
+                        <button onclick="togglePromotion({{ promo.id }})" 
+                                class="px-3 py-1 rounded text-sm toggle-btn-{{ promo.id }} {{ 'bg-green-100 text-green-800' if promo.active else 'bg-red-100 text-red-800' }}">
+                            {{ '활성' if promo.active else '비활성' }}
+                        </button>
+                    </td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm">
+                        <a href="{{ url_for('admin.edit_promotion', id=promo.id) }}" 
+                           class="text-blue-600 hover:text-blue-900 mr-3">수정</a>
+                        <form method="POST" action="{{ url_for('admin.delete_promotion', id=promo.id) }}" 
+                              class="inline" onsubmit="return confirm('정말 삭제하시겠습니까?');">
+                            <button type="submit" class="text-red-600 hover:text-red-900">삭제</button>
+                        </form>
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="7" class="px-6 py-4 text-center text-gray-500">
+                        프로모션이 없습니다.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <!-- 페이지네이션 -->
+    {% if pagination.pages > 1 %}
+    <div class="mt-6 flex justify-center">
+        <nav class="flex gap-2">
+            {% if pagination.has_prev %}
+            <a href="{{ url_for('admin.promotions', page=pagination.prev_num, search=search) }}" 
+               class="px-4 py-2 bg-gray-200 rounded hover:bg-gray-300">이전</a>
+            {% endif %}
+            
+            {% for page in pagination.iter_pages() %}
+                {% if page %}
+                    <a href="{{ url_for('admin.promotions', page=page, search=search) }}" 
+                       class="px-4 py-2 rounded {{ 'bg-blue-600 text-white' if page == pagination.page else 'bg-gray-200 hover:bg-gray-300' }}">
+                        {{ page }}
+                    </a>
+                {% else %}
+                    <span class="px-4 py-2">...</span>
+                {% endif %}
+            {% endfor %}
+            
+            {% if pagination.has_next %}
+            <a href="{{ url_for('admin.promotions', page=pagination.next_num, search=search) }}" 
+               class="px-4 py-2 bg-gray-200 rounded hover:bg-gray-300">다음</a>
+            {% endif %}
+        </nav>
+    </div>
+    {% endif %}
+</div>
+
+<script>
+function togglePromotion(id) {
+    if (!confirm('프로모션 상태를 변경하시겠습니까?')) return;
+    
+    fetch(`/admin/promotions/${id}/toggle`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        }
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            alert(data.message);
+            location.reload();
+        } else {
+            alert('오류: ' + data.error);
+        }
+    })
+    .catch(error => {
+        alert('오류가 발생했습니다: ' + error);
+    });
+}
+</script>
+{% endblock %}
+

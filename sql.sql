@@ -312,3 +312,50 @@ CREATE TABLE `users` (
   UNIQUE KEY `ix_users_username` (`username`),
   UNIQUE KEY `ix_users_email` (`email`)
 ) ENGINE=InnoDB AUTO_INCREMENT=266 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 프로모션 관련 컬럼 추가 (users 테이블에 unlimited_until 컬럼 추가)
+ALTER TABLE `users` 
+ADD COLUMN `unlimited_until` DATETIME NULL COMMENT '프로모션 무제한 이용권 만료일' AFTER `business_card_path`,
+ADD INDEX `idx_users_unlimited_until` (`unlimited_until`);
+
+-- 프로모션 마스터 (한국어/영문 코드 지원)
+CREATE TABLE `promotions` (
+  `id` INT NOT NULL AUTO_INCREMENT,
+  `code` VARCHAR(64) NOT NULL COMMENT '프로모션 코드 (한국어/영문 모두 지원)',
+  `name` VARCHAR(100) NOT NULL COMMENT '프로모션 이름',
+  `description` TEXT NULL COMMENT '설명',
+  `active` TINYINT(1) NOT NULL DEFAULT 1 COMMENT '활성화 여부',
+  `start_at` DATETIME NULL COMMENT '시작일',
+  `end_at` DATETIME NULL COMMENT '종료일',
+  `usage_limit` INT NULL  COMMENT '사용 한도 (NULL=무제한)',
+  -- 코드 적용 시 즉시 혜택
+  `immediate_credits` INT NOT NULL DEFAULT 0 COMMENT '즉시 혜택 크레딧',
+  `immediate_unlimited_days` INT NOT NULL DEFAULT 0 COMMENT '즉시 혜택 무제한 일수',
+  -- 배수 정책
+  `double_initial_credits` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '첫 결제 2배 여부 | 0=미적용, 1=적용',   -- 첫 결제 크레딧 *2
+  `double_monthly_credits` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '월 충전 2배 여부 | 0=미적용, 1=적용',   -- 월 충전 *2
+  `double_months` INT NULL COMMENT '월간 2배 적용 횟수 | NULL=무제한, 3=3회 제한',  -- 월 충전 *2 적용 개월 수. NULL이면 무제한
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_promotions_code` (`code`),
+  KEY `idx_promotions_active_period` (`active`, `start_at`, `end_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- 사용자별 프로모션 할당/사용 이력
+CREATE TABLE `user_promotions` (
+  `id` INT NOT NULL AUTO_INCREMENT,
+  `user_id` INT NOT NULL,
+  `promotion_id` INT NOT NULL,
+  `code` VARCHAR(64) NOT NULL,
+  `status` ENUM('active','expired','revoked') NOT NULL DEFAULT 'active',
+  `assigned_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `initial_bonus_applied` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '첫 결제 배수 사용 완료 | 0=미사용, 1=사용완료', -- 첫 결제 배수 사용 여부
+  `monthly_bonus_applied_count` INT NOT NULL DEFAULT 0 COMMENT '월간 배수 사용 횟수 | 0, 1, 2, 3...', -- 월 배수 사용 누적
+  `last_billing_bonus_at` DATETIME NULL COMMENT '마지막 월간 배수 적용 일시',
+  PRIMARY KEY (`id`),
+  KEY `idx_user_promotions_user` (`user_id`),
+  KEY `idx_user_promotions_promotion` (`promotion_id`),
+  CONSTRAINT `fk_user_promotions_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_user_promotions_promotion` FOREIGN KEY (`promotion_id`) REFERENCES `promotions` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;

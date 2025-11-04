@@ -21,6 +21,8 @@ class User(UserMixin, db.Model):
     # 승인 관련 필드
     approval_status = db.Column(db.String(20), default='pending', nullable=False, index=True)  # pending, approved, rejected
     business_card_path = db.Column(db.String(255), nullable=True)  # 명함 이미지 경로
+    # 무제한 이용권 만료일
+    unlimited_until = db.Column(db.DateTime, nullable=True, index=True)  # 프로모션 무제한 이용권
     created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
     
@@ -40,6 +42,12 @@ class User(UserMixin, db.Model):
     
     def __repr__(self):
         return f'<User {self.username}>'
+    
+    def has_unlimited_access(self):
+        """무제한 이용권이 유효한지 확인"""
+        if not self.unlimited_until:
+            return False
+        return self.unlimited_until > datetime.utcnow()
     
     def to_dict(self):
         """사용자 정보를 딕셔너리로 변환"""
@@ -571,6 +579,130 @@ class SupportTicketComment(db.Model):
             'content': self.content,
             'is_admin': self.is_admin,
             'created_at': self.created_at.isoformat(),
+        }
+
+
+class Promotion(db.Model):
+    """프로모션 코드 마스터"""
+    __tablename__ = 'promotions'
+    
+    id = db.Column(db.Integer, primary_key=True)
+    code = db.Column(db.String(64), nullable=False, unique=True, index=True)
+    name = db.Column(db.String(100), nullable=False)
+    description = db.Column(db.Text, nullable=True)
+    active = db.Column(db.Boolean, nullable=False, default=True, index=True)
+    start_at = db.Column(db.DateTime, nullable=True, index=True)
+    end_at = db.Column(db.DateTime, nullable=True, index=True)
+    usage_limit = db.Column(db.Integer, nullable=True)  # NULL이면 무제한
+    
+    # 즉시 혜택
+    immediate_credits = db.Column(db.Integer, nullable=False, default=0)
+    immediate_unlimited_days = db.Column(db.Integer, nullable=False, default=0)
+    
+    # 배수 정책
+    double_initial_credits = db.Column(db.Boolean, nullable=False, default=False)  # 첫 결제 2배
+    double_monthly_credits = db.Column(db.Boolean, nullable=False, default=False)  # 월 충전 2배
+    double_months = db.Column(db.Integer, nullable=True)  # 월간 2배 적용 횟수, NULL=무제한
+    
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
+    
+    # 관계
+    user_promotions = db.relationship('UserPromotion', backref='promotion', lazy='dynamic', cascade='all, delete-orphan')
+    
+    def __repr__(self):
+        return f'<Promotion {self.code}>'
+    
+    def is_valid(self, now=None):
+        """프로모션이 현재 유효한지 확인"""
+        if now is None:
+            now = datetime.utcnow()
+        
+        if not self.active:
+            return False
+        
+        if self.start_at and now < self.start_at:
+            return False
+        
+        if self.end_at and now > self.end_at:
+            return False
+        
+        # 사용 한도 체크
+        if self.usage_limit is not None:
+            used_count = UserPromotion.query.filter_by(promotion_id=self.id).count()
+            if used_count >= self.usage_limit:
+                return False
+        
+        return True
+    
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'code': self.code,
+            'name': self.name,
+            'description': self.description,
+            'active': self.active,
+            'start_at': self.start_at.isoformat() if self.start_at else None,
+            'end_at': self.end_at.isoformat() if self.end_at else None,
+            'usage_limit': self.usage_limit,
+            'immediate_credits': self.immediate_credits,
+            'immediate_unlimited_days': self.immediate_unlimited_days,
+            'double_initial_credits': self.double_initial_credits,
+            'double_monthly_credits': self.double_monthly_credits,
+            'double_months': self.double_months,
+            'created_at': self.created_at.isoformat(),
+            'updated_at': self.updated_at.isoformat(),
+        }
+
+
+class UserPromotion(db.Model):
+    """사용자별 프로모션 할당/사용 이력"""
+    __tablename__ = 'user_promotions'
+    
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False, index=True)
+    promotion_id = db.Column(db.Integer, db.ForeignKey('promotions.id'), nullable=False, index=True)
+    code = db.Column(db.String(64), nullable=False)
+    status = db.Column(db.String(20), nullable=False, default='active', index=True)  # active, expired, revoked
+    assigned_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    
+    # 배수 사용 추적
+    initial_bonus_applied = db.Column(db.Boolean, nullable=False, default=False)  # 첫 결제 배수 사용 완료
+    monthly_bonus_applied_count = db.Column(db.Integer, nullable=False, default=0)  # 월간 배수 사용 횟수
+    last_billing_bonus_at = db.Column(db.DateTime, nullable=True)  # 마지막 월간 배수 적용 일시
+    
+    # 관계
+    user = db.relationship('User', backref='user_promotions')
+    
+    def __repr__(self):
+        return f'<UserPromotion user={self.user_id} code={self.code}>'
+    
+    def can_apply_monthly_bonus(self):
+        """월간 배수 혜택을 적용할 수 있는지 확인"""
+        if not self.promotion:
+            return False
+        
+        if not self.promotion.double_monthly_credits:
+            return False
+        
+        # double_months가 NULL이면 무제한
+        if self.promotion.double_months is None:
+            return True
+        
+        # 사용 횟수 체크
+        return self.monthly_bonus_applied_count < self.promotion.double_months
+    
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'user_id': self.user_id,
+            'promotion_id': self.promotion_id,
+            'code': self.code,
+            'status': self.status,
+            'assigned_at': self.assigned_at.isoformat(),
+            'initial_bonus_applied': self.initial_bonus_applied,
+            'monthly_bonus_applied_count': self.monthly_bonus_applied_count,
+            'last_billing_bonus_at': self.last_billing_bonus_at.isoformat() if self.last_billing_bonus_at else None,
         }
 
 

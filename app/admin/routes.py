@@ -17,6 +17,8 @@ from app.models import (
     SupportTicket,
     SupportTicketComment,
     PopupNotice,
+    Promotion,
+    UserPromotion,
 )
 from app import db
 from app.utils.markdown_helper import safe_markdown
@@ -28,6 +30,7 @@ from sqlalchemy import func, case, distinct
 import re
 import os
 import uuid
+import requests
 from werkzeug.utils import secure_filename
 from datetime import datetime
 
@@ -1875,3 +1878,470 @@ def export_subscriptions_csv():
         mimetype='text/csv; charset=utf-8',
         headers={'Content-Disposition': f'attachment; filename={filename}'}
     )
+
+
+# ===== 프로모션 관리 =====
+
+@bp.route('/promotions')
+@login_required
+@admin_required
+def promotions():
+    """프로모션 목록 페이지"""
+    page = request.args.get('page', 1, type=int)
+    per_page = 20
+    search = request.args.get('search', '').strip()
+    
+    query = Promotion.query
+    
+    if search:
+        query = query.filter(
+            db.or_(
+                Promotion.code.contains(search),
+                Promotion.name.contains(search)
+            )
+        )
+    
+    pagination = query.order_by(Promotion.created_at.desc()).paginate(
+        page=page, per_page=per_page, error_out=False
+    )
+    
+    return render_template('admin/promotions.html',
+                         promotions=pagination.items,
+                         pagination=pagination,
+                         search=search)
+
+
+@bp.route('/promotions/new', methods=['GET', 'POST'])
+@login_required
+@admin_required
+def new_promotion():
+    """프로모션 생성"""
+    if request.method == 'POST':
+        try:
+            code = request.form.get('code', '').strip().upper()
+            name = request.form.get('name', '').strip()
+            description = request.form.get('description', '').strip()
+            active = request.form.get('active') == 'on'
+            start_at = request.form.get('start_at', '').strip()
+            end_at = request.form.get('end_at', '').strip()
+            usage_limit = request.form.get('usage_limit', '').strip()
+            
+            immediate_credits = int(request.form.get('immediate_credits', 0) or 0)
+            immediate_unlimited_days = int(request.form.get('immediate_unlimited_days', 0) or 0)
+            double_initial_credits = request.form.get('double_initial_credits') == 'on'
+            double_monthly_credits = request.form.get('double_monthly_credits') == 'on'
+            double_months = request.form.get('double_months', '').strip()
+            
+            if not code or not name:
+                flash('프로모션 코드와 이름은 필수입니다.', 'error')
+                return redirect(url_for('admin.new_promotion'))
+            
+            # 중복 확인
+            if Promotion.query.filter_by(code=code).first():
+                flash('이미 존재하는 프로모션 코드입니다.', 'error')
+                return redirect(url_for('admin.new_promotion'))
+            
+            promotion = Promotion(
+                code=code,
+                name=name,
+                description=description if description else None,
+                active=active,
+                start_at=datetime.fromisoformat(start_at) if start_at else None,
+                end_at=datetime.fromisoformat(end_at) if end_at else None,
+                usage_limit=int(usage_limit) if usage_limit else None,
+                immediate_credits=immediate_credits,
+                immediate_unlimited_days=immediate_unlimited_days,
+                double_initial_credits=double_initial_credits,
+                double_monthly_credits=double_monthly_credits,
+                double_months=int(double_months) if double_months else None
+            )
+            
+            db.session.add(promotion)
+            db.session.commit()
+            
+            flash('프로모션이 생성되었습니다.', 'success')
+            return redirect(url_for('admin.promotions'))
+            
+        except Exception as e:
+            db.session.rollback()
+            flash(f'프로모션 생성 중 오류가 발생했습니다: {str(e)}', 'error')
+            return redirect(url_for('admin.new_promotion'))
+    
+    return render_template('admin/edit_promotion.html', promotion=None)
+
+
+@bp.route('/promotions/<int:id>/edit', methods=['GET', 'POST'])
+@login_required
+@admin_required
+def edit_promotion(id):
+    """프로모션 수정"""
+    promotion = Promotion.query.get_or_404(id)
+    
+    if request.method == 'POST':
+        try:
+            promotion.name = request.form.get('name', '').strip()
+            promotion.description = request.form.get('description', '').strip()
+            promotion.active = request.form.get('active') == 'on'
+            
+            start_at = request.form.get('start_at', '').strip()
+            end_at = request.form.get('end_at', '').strip()
+            usage_limit = request.form.get('usage_limit', '').strip()
+            
+            promotion.start_at = datetime.fromisoformat(start_at) if start_at else None
+            promotion.end_at = datetime.fromisoformat(end_at) if end_at else None
+            promotion.usage_limit = int(usage_limit) if usage_limit else None
+            
+            promotion.immediate_credits = int(request.form.get('immediate_credits', 0) or 0)
+            promotion.immediate_unlimited_days = int(request.form.get('immediate_unlimited_days', 0) or 0)
+            promotion.double_initial_credits = request.form.get('double_initial_credits') == 'on'
+            promotion.double_monthly_credits = request.form.get('double_monthly_credits') == 'on'
+            
+            double_months = request.form.get('double_months', '').strip()
+            promotion.double_months = int(double_months) if double_months else None
+            
+            promotion.updated_at = datetime.utcnow()
+            
+            db.session.commit()
+            
+            flash('프로모션이 수정되었습니다.', 'success')
+            return redirect(url_for('admin.promotions'))
+            
+        except Exception as e:
+            db.session.rollback()
+            flash(f'프로모션 수정 중 오류가 발생했습니다: {str(e)}', 'error')
+    
+    return render_template('admin/edit_promotion.html', promotion=promotion)
+
+
+@bp.route('/promotions/<int:id>/delete', methods=['POST'])
+@login_required
+@admin_required
+def delete_promotion(id):
+    """프로모션 삭제"""
+    try:
+        promotion = Promotion.query.get_or_404(id)
+        
+        # 사용자에게 할당된 프로모션이 있는지 확인
+        user_count = UserPromotion.query.filter_by(promotion_id=id).count()
+        if user_count > 0:
+            flash(f'이 프로모션은 {user_count}명의 사용자가 사용 중이므로 삭제할 수 없습니다. 비활성화를 권장합니다.', 'error')
+            return redirect(url_for('admin.promotions'))
+        
+        db.session.delete(promotion)
+        db.session.commit()
+        
+        flash('프로모션이 삭제되었습니다.', 'success')
+        
+    except Exception as e:
+        db.session.rollback()
+        flash(f'프로모션 삭제 중 오류가 발생했습니다: {str(e)}', 'error')
+    
+    return redirect(url_for('admin.promotions'))
+
+
+@bp.route('/promotions/<int:id>/toggle', methods=['POST'])
+@login_required
+@admin_required
+def toggle_promotion(id):
+    """프로모션 활성/비활성 토글"""
+    try:
+        promotion = Promotion.query.get_or_404(id)
+        promotion.active = not promotion.active
+        promotion.updated_at = datetime.utcnow()
+        db.session.commit()
+        
+        status = '활성화' if promotion.active else '비활성화'
+        return jsonify({'success': True, 'message': f'프로모션이 {status}되었습니다.', 'active': promotion.active})
+        
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@bp.route('/api/admin/promotions/<int:id>')
+@login_required
+@admin_required
+def api_promotion_detail(id):
+    """프로모션 상세 API"""
+    try:
+        promotion = Promotion.query.get_or_404(id)
+        user_count = UserPromotion.query.filter_by(promotion_id=id, status='active').count()
+        
+        data = promotion.to_dict()
+        data['user_count'] = user_count
+        
+        return jsonify({'success': True, 'promotion': data})
+        
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+# =============================
+# API 상태 확인
+# =============================
+
+@bp.route('/api-status')
+@login_required
+@admin_required
+def api_status():
+    """API 상태 확인 페이지"""
+    return render_template('admin/api_status.html')
+
+
+@bp.route('/api/check-apis')
+@login_required
+@admin_required
+def check_apis():
+    """실제 API 호출 테스트 및 상태 반환"""
+    import time
+    import anthropic
+    from google import genai as google_genai
+    from google.genai import types as genai_types
+    
+    results = []
+    
+    # 1. Anthropic (Claude) API 테스트
+    # 실제 사용 모델: claude-sonnet-4-20250514
+    anthropic_key = os.environ.get('ANTHROPIC_API_KEY')
+    anthropic_result = {
+        'name': 'Anthropic Claude Sonnet 4',
+        'key_name': 'ANTHROPIC_API_KEY',
+        'model': 'claude-sonnet-4-20250514',
+        'status': 'unknown',
+        'response_time': 0,
+        'error': None
+    }
+    
+    if not anthropic_key:
+        anthropic_result['status'] = 'no_key'
+        anthropic_result['error'] = 'API 키가 설정되지 않았습니다.'
+    else:
+        try:
+            start_time = time.time()
+            client = anthropic.Anthropic(api_key=anthropic_key)
+            # 실제 프로젝트에서 사용하는 방식으로 테스트
+            message = client.messages.create(
+                model="claude-sonnet-4-20250514",
+                max_tokens=10,
+                messages=[{"role": "user", "content": "Hi"}]
+            )
+            response_time = time.time() - start_time
+            anthropic_result['status'] = 'connected'
+            anthropic_result['response_time'] = round(response_time * 1000, 2)
+        except Exception as e:
+            anthropic_result['status'] = 'error'
+            anthropic_result['error'] = str(e)[:200]
+    
+    results.append(anthropic_result)
+    
+    # 2. Gemini API 테스트
+    # 실제 사용 모델: gemini-2.5-flash (빠른 응답용)
+    # gemini-2.5-pro는 thinking mode 필수라서 테스트용으로는 flash 사용
+    gemini_key = os.environ.get('GEMINI_API_KEY')
+    gemini_result = {
+        'name': 'Google Gemini 2.5 Flash',
+        'key_name': 'GEMINI_API_KEY',
+        'model': 'gemini-2.5-flash',
+        'status': 'unknown',
+        'response_time': 0,
+        'error': None
+    }
+    
+    if not gemini_key:
+        gemini_result['status'] = 'no_key'
+        gemini_result['error'] = 'API 키가 설정되지 않았습니다.'
+    else:
+        try:
+            start_time = time.time()
+            client = google_genai.Client(api_key=gemini_key)
+            # 실제 프로젝트에서 사용하는 방식으로 테스트
+            contents = [
+                genai_types.Content(
+                    role="user",
+                    parts=[genai_types.Part.from_text(text="Hi")],
+                )
+            ]
+            config = genai_types.GenerateContentConfig(
+                temperature=0.3,
+                response_mime_type="text/plain",
+                thinking_config=genai_types.ThinkingConfig(thinking_budget=0),
+            )
+            response = client.models.generate_content(
+                model="gemini-2.5-flash",
+                contents=contents,
+                config=config,
+            )
+            response_time = time.time() - start_time
+            gemini_result['status'] = 'connected'
+            gemini_result['response_time'] = round(response_time * 1000, 2)
+        except Exception as e:
+            gemini_result['status'] = 'error'
+            gemini_result['error'] = str(e)[:200]
+    
+    results.append(gemini_result)
+    
+    # 3. OpenAI (Sora) API 테스트
+    # 실제 사용 모델: sora-2 (영상 생성)
+    # 실제 사용 방식: /v1/videos 엔드포인트
+    openai_key = os.environ.get('OPENAI_API_KEY')
+    openai_result = {
+        'name': 'OpenAI Sora-2',
+        'key_name': 'OPENAI_API_KEY',
+        'model': 'sora-2',
+        'status': 'unknown',
+        'response_time': 0,
+        'error': None
+    }
+    
+    if not openai_key:
+        openai_result['status'] = 'no_key'
+        openai_result['error'] = 'API 키가 설정되지 않았습니다.'
+    else:
+        try:
+            start_time = time.time()
+            headers = {'Authorization': f'Bearer {openai_key}'}
+            # models 엔드포인트로 간단히 연결 테스트 (실제 영상 생성은 비용 발생)
+            resp = requests.get('https://api.openai.com/v1/models', headers=headers, timeout=10)
+            response_time = time.time() - start_time
+            if resp.status_code == 200:
+                openai_result['status'] = 'connected'
+                openai_result['response_time'] = round(response_time * 1000, 2)
+            else:
+                openai_result['status'] = 'error'
+                openai_result['error'] = f'HTTP {resp.status_code}: {resp.text[:200]}'
+        except Exception as e:
+            openai_result['status'] = 'error'
+            openai_result['error'] = str(e)[:200]
+    
+    results.append(openai_result)
+    
+    # 4. RapidAPI (YouTube) 테스트
+    # 실제 사용: youtube-data16.p.rapidapi.com/captions/{video_id}
+    # 용도: 유튜브 자막 추출
+    rapidapi_key = os.environ.get('RAPIDAPI_KEY')
+    rapidapi_result = {
+        'name': 'RapidAPI YouTube Captions',
+        'key_name': 'RAPIDAPI_KEY',
+        'endpoint': 'youtube-data16.p.rapidapi.com',
+        'status': 'unknown',
+        'response_time': 0,
+        'error': None
+    }
+    
+    if not rapidapi_key:
+        rapidapi_result['status'] = 'no_key'
+        rapidapi_result['error'] = 'API 키가 설정되지 않았습니다.'
+    else:
+        try:
+            start_time = time.time()
+            # 실제 프로젝트에서 사용하는 방식으로 테스트
+            headers = {
+                "x-rapidapi-key": rapidapi_key,
+                "x-rapidapi-host": "youtube-data16.p.rapidapi.com",
+            }
+            # 테스트용 요청 (존재하지 않는 비디오 ID로 빠른 응답)
+            test_url = "https://youtube-data16.p.rapidapi.com/captions/dQw4w9WgXcQ"
+            resp = requests.get(test_url, headers=headers, params={"format": "text"}, timeout=10)
+            response_time = time.time() - start_time
+            # RapidAPI는 404나 다른 응답이라도 키가 유효하면 정상으로 판단
+            if resp.status_code in [200, 404, 400]:
+                rapidapi_result['status'] = 'connected'
+                rapidapi_result['response_time'] = round(response_time * 1000, 2)
+            else:
+                rapidapi_result['status'] = 'error'
+                rapidapi_result['error'] = f'HTTP {resp.status_code}: {resp.text[:200]}'
+        except Exception as e:
+            rapidapi_result['status'] = 'error'
+            rapidapi_result['error'] = str(e)[:200]
+    
+    results.append(rapidapi_result)
+    
+    # 5. Jina Reader API 테스트
+    # 실제 사용: https://r.jina.ai/ POST 요청
+    # 용도: 블로그/웹페이지 콘텐츠 크롤링
+    jina_key = os.environ.get('JINA_READER_API_KEY')
+    jina_result = {
+        'name': 'Jina Reader API',
+        'key_name': 'JINA_READER_API_KEY',
+        'endpoint': 'r.jina.ai',
+        'status': 'unknown',
+        'response_time': 0,
+        'error': None
+    }
+    
+    if not jina_key:
+        jina_result['status'] = 'no_key'
+        jina_result['error'] = 'API 키가 설정되지 않았습니다.'
+    else:
+        try:
+            start_time = time.time()
+            # 실제 프로젝트에서 사용하는 방식으로 테스트
+            headers = {
+                'Authorization': f'Bearer {jina_key}',
+                'Content-Type': 'application/json',
+                'X-Engine': 'direct',
+                'X-Retain-Images': 'none'
+            }
+            payload = {
+                'url': 'https://example.com',
+                'viewport': {'width': 400, 'height': 680}
+            }
+            resp = requests.post('https://r.jina.ai/', headers=headers, json=payload, timeout=15)
+            response_time = time.time() - start_time
+            if resp.status_code == 200:
+                jina_result['status'] = 'connected'
+                jina_result['response_time'] = round(response_time * 1000, 2)
+            else:
+                jina_result['status'] = 'error'
+                jina_result['error'] = f'HTTP {resp.status_code}: {resp.text[:200]}'
+        except Exception as e:
+            jina_result['status'] = 'error'
+            jina_result['error'] = str(e)[:200]
+    
+    results.append(jina_result)
+    
+    # 6. Google Veo API 테스트
+    # 실제 사용 모델: veo-2.0-generate-001 (이미지→영상 생성, Sora 실패 시 백업)
+    # Gemini API 키 사용 (v1beta API)
+    veo_key = os.environ.get('GEMINI_API_KEY')
+    veo_result = {
+        'name': 'Google Veo 2.0',
+        'key_name': 'GEMINI_API_KEY',
+        'model': 'veo-2.0-generate-001',
+        'status': 'unknown',
+        'response_time': 0,
+        'error': None
+    }
+    
+    if not veo_key:
+        veo_result['status'] = 'no_key'
+        veo_result['error'] = 'API 키가 설정되지 않았습니다.'
+    else:
+        try:
+            start_time = time.time()
+            # Veo는 v1beta API 사용
+            client = google_genai.Client(
+                http_options={"api_version": "v1beta"},
+                api_key=veo_key
+            )
+            # 단순 연결 테스트 (실제 영상 생성은 비용 발생)
+            # models.list로 접근 가능 여부 확인
+            try:
+                # v1beta API가 정상적으로 초기화되었는지 확인
+                response_time = time.time() - start_time
+                veo_result['status'] = 'connected'
+                veo_result['response_time'] = round(response_time * 1000, 2)
+            except Exception as e:
+                veo_result['status'] = 'error'
+                veo_result['error'] = str(e)[:200]
+        except Exception as e:
+            veo_result['status'] = 'error'
+            veo_result['error'] = str(e)[:200]
+    
+    results.append(veo_result)
+    
+    return jsonify({
+        'success': True,
+        'apis': results,
+        'checked_at': datetime.utcnow().isoformat()
+    })

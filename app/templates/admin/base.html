@@ -378,27 +378,34 @@
                              <span>프롬프트 관리</span>
                          </a>
                      </li>
-                     <li>
-                         <a href="{{ url_for('admin.credits') }}" 
-                            class="nav-item flex items-center px-4 py-3 {% if request.endpoint == 'admin.credits' %}active{% endif %}">
-                             <i class="fas fa-coins nav-icon mr-3"></i>
-                             <span>크래딧 관리</span>
-                         </a>
-                     </li>
-                     <li>
-                         <a href="{{ url_for('admin.categories') }}" 
-                            class="nav-item flex items-center px-4 py-3 {% if request.endpoint in ['admin.categories', 'admin.edit_category'] %}active{% endif %}">
-                             <i class="fas fa-folder-open nav-icon mr-3"></i>
-                             <span>카테고리 관리</span>
-                         </a>
-                     </li>
-                     <li>
-                         <a href="{{ url_for('admin.payments_dashboard') }}" 
-                            class="nav-item flex items-center px-4 py-3 {% if request.endpoint in ['admin.payments_dashboard', 'admin.payments_subscriptions', 'admin.payments_billing_profiles', 'admin.payments_credits'] %}active{% endif %}">
-                             <i class="fas fa-credit-card nav-icon mr-3"></i>
-                             <span>결제/구독 관리</span>
-                         </a>
-                     </li>
+                    <li>
+                        <a href="{{ url_for('admin.credits') }}" 
+                           class="nav-item flex items-center px-4 py-3 {% if request.endpoint == 'admin.credits' %}active{% endif %}">
+                            <i class="fas fa-coins nav-icon mr-3"></i>
+                            <span>크래딧 관리</span>
+                        </a>
+                    </li>
+                    <li>
+                        <a href="{{ url_for('admin.promotions') }}" 
+                           class="nav-item flex items-center px-4 py-3 {% if request.endpoint in ['admin.promotions', 'admin.new_promotion', 'admin.edit_promotion'] %}active{% endif %}">
+                            <i class="fas fa-tags nav-icon mr-3"></i>
+                            <span>프로모션 관리</span>
+                        </a>
+                    </li>
+                    <li>
+                        <a href="{{ url_for('admin.categories') }}" 
+                           class="nav-item flex items-center px-4 py-3 {% if request.endpoint in ['admin.categories', 'admin.edit_category'] %}active{% endif %}">
+                            <i class="fas fa-folder-open nav-icon mr-3"></i>
+                            <span>카테고리 관리</span>
+                        </a>
+                    </li>
+                    <li>
+                        <a href="{{ url_for('admin.payments_dashboard') }}" 
+                           class="nav-item flex items-center px-4 py-3 {% if request.endpoint in ['admin.payments_dashboard', 'admin.payments_subscriptions', 'admin.payments_billing_profiles', 'admin.payments_credits'] %}active{% endif %}">
+                            <i class="fas fa-credit-card nav-icon mr-3"></i>
+                            <span>결제/구독 관리</span>
+                        </a>
+                    </li>
                      <li>
                          <a href="{{ url_for('admin.support_tickets') }}" 
                             class="nav-item flex items-center px-4 py-3 {% if request.endpoint in ['admin.support_tickets','admin.admin_ticket_detail'] %}active{% endif %}">
@@ -411,6 +418,13 @@
                             class="nav-item flex items-center px-4 py-3 {% if request.endpoint in ['admin.support_articles','admin.edit_support_article'] %}active{% endif %}">
                              <i class="fas fa-book nav-icon mr-3"></i>
                              <span>헬프 문서</span>
+                         </a>
+                     </li>
+                     <li>
+                         <a href="{{ url_for('admin.api_status') }}" 
+                            class="nav-item flex items-center px-4 py-3 {% if request.endpoint == 'admin.api_status' %}active{% endif %}">
+                             <i class="fas fa-plug nav-icon mr-3"></i>
+                             <span>API 상태</span>
                          </a>
                      </li>
                 </ul>

@@ -9,8 +9,11 @@ from werkzeug.utils import secure_filename
 from datetime import datetime, timedelta
 import secrets
 import os
+import logging
 from app.utils.email_verification import send_verification_email
 from app.utils.credits import get_available_credits
+
+logger = logging.getLogger(__name__)
 
 @bp.route('/login', methods=['GET', 'POST'])
 def login():
@@ -93,6 +96,7 @@ def register():
         password_confirm = request.form.get('password_confirm') or request.form.get('confirm_password')
         full_name = request.form.get('full_name')
         invite_code = request.form.get('invite_code', '').strip()
+        promo_code = request.form.get('promo_code', '').strip()
         business_card = request.files.get('business_card')
         
         # 입력 값 검증
@@ -188,6 +192,37 @@ def register():
                         transaction_reason='signup_bonus',
                         transaction_details={'source': 'registration'}
                     )
+            
+            # 프로모션 코드 적용 (승인 상태와 무관하게 적용 가능)
+            if promo_code:
+                from app.utils.promotions import get_active_promotion, apply_promotion_to_user
+                
+                try:
+                    promotion = get_active_promotion(promo_code)
+                    if promotion:
+                        success, message, benefits = apply_promotion_to_user(
+                            user_id=user.id,
+                            promotion_id=promotion.id,
+                            code=promo_code
+                        )
+                        if success:
+                            logger.info(f"회원가입 시 프로모션 적용 성공: user={user.id}, code={promo_code}, benefits={benefits}")
+                            flash(f'프로모션 "{promotion.name}"이 적용되었습니다!', 'success')
+                            
+                            # 혜택 내역 알림
+                            if benefits.get('immediate_credits'):
+                                flash(f'즉시 크레딧 {benefits["immediate_credits"]}개가 지급되었습니다!', 'info')
+                            if benefits.get('unlimited_days'):
+                                flash(f'{benefits["unlimited_days"]}일간 무제한 이용권이 부여되었습니다!', 'info')
+                        else:
+                            logger.warning(f"회원가입 시 프로모션 적용 실패: user={user.id}, code={promo_code}, message={message}")
+                            flash(f'프로모션 적용 실패: {message}', 'warning')
+                    else:
+                        logger.warning(f"유효하지 않은 프로모션 코드: {promo_code}")
+                        flash('유효하지 않거나 만료된 프로모션 코드입니다.', 'warning')
+                except Exception as e:
+                    logger.error(f"회원가입 시 프로모션 적용 오류: {e}", exc_info=True)
+                    flash('프로모션 코드 처리 중 오류가 발생했습니다. 가입은 완료되었습니다.', 'warning')
 
             db.session.commit()
             
@@ -451,6 +486,7 @@ def get_credit_history():
                 'subscription_first_month_bonus': '구독 첫 달 보너스',
                 'subscription_renewal_grant': '구독 갱신',
                 'subscription_upgrade_grant': '플랜 업그레이드',
+                'promotion_immediate_grant': '프로모션 즉시 지급',
                 # 사용 (details.feature로 상세 구분)
                 'usage': '사용',
             }
@@ -464,6 +500,8 @@ def get_credit_history():
                     # usage인 경우 details.feature로 상세 항목 판별
                     feature = tx.details.get('feature', '')
                     content_id = tx.details.get('content_id', '')
+                    promotion_code = tx.details.get('promotion_code', '')
+                    promotion_name = tx.details.get('promotion_name', '')
                     
                     # feature별 상세 텍스트 매핑
                     feature_map = {
@@ -477,6 +515,14 @@ def get_credit_history():
                         detail_text = feature_map.get(feature, feature)
                         if content_id:
                             detail_text += f' (콘텐츠 #{content_id})'
+                    elif promotion_code or promotion_name:
+                        # 프로모션 정보 표시
+                        if promotion_name:
+                            detail_text = f'{promotion_name}'
+                            if promotion_code:
+                                detail_text += f' (코드: {promotion_code})'
+                        else:
+                            detail_text = f'프로모션 코드: {promotion_code}'
                     elif 'note' in tx.details:
                         detail_text = tx.details['note']
                     elif 'content_id' in tx.details:
@@ -502,8 +548,11 @@ def get_credit_history():
             source_map = {
                 'purchase': '단건 구매',
                 'subscription': '구독',
+                'subscription_renewal': '구독 갱신',
                 'admin_grant': '관리자 지급',
                 'signup_bonus': '가입 보너스',
+                'promotion': '프로모션',
+                'promotion_immediate': '프로모션 즉시 지급',
             }
             
             bucket_list.append({

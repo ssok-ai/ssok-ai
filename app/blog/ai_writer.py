@@ -224,8 +224,10 @@ def generate_content():
             }), 400
         
         # 크래딧 확인 (1 크레딧 필요) - 차감은 완료 시점에 수행
+        # 무제한 이용권이 있으면 크레딧 부족 체크 통과
         user = User.query.get(current_user.id)
-        if not user or get_available_credits(user.id) < 1.0:
+        has_unlimited = user and user.has_unlimited_access()
+        if not user or (not has_unlimited and get_available_credits(user.id) < 1.0):
             return jsonify({
                 'success': False,
                 'error': '크레딧이 부족합니다. 크레딧을 충전하세요.'
@@ -375,8 +377,10 @@ def regenerate_content(content_id):
         ).first_or_404()
 
         # 크래딧 확인 (1 크래딧 필요) - 차감은 완료 시점에 수행
+        # 무제한 이용권이 있으면 크레딧 부족 체크 통과
         user = User.query.get(current_user.id)
-        if not user or get_available_credits(user.id) < 1.0:
+        has_unlimited = user and user.has_unlimited_access()
+        if not user or (not has_unlimited and get_available_credits(user.id) < 1.0):
             return jsonify({'success': False, 'error': '크레딧이 부족합니다. 크레딧을 충전하세요.'}), 400
 
         # 새로운 콘텐츠 레코드 생성
