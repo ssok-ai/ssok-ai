@@ -259,7 +259,7 @@
         <div class="text-2xl font-bold text-red-700" id="historyTotalUsage">-</div>
       </div>
       <div class="bg-purple-50 rounded-lg p-4">
-        <div class="text-sm text-purple-600 mb-1">만료 예정 (7일)</div>
+        <div class="text-sm text-purple-600 mb-1">만료</div>
         <div class="text-2xl font-bold text-purple-700" id="historyExpiring">-</div>
       </div>
     </div>
@@ -504,25 +504,23 @@ async function loadHistoryStats() {
       document.getElementById('historyTotalUsage').textContent = totalUsage.toLocaleString();
     }
     
-    // 만료 예정 크레딧 계산
-    const includeExpired = document.getElementById('includeBucketExpired')?.checked || false;
-    const bucketsResponse = await fetch(`/admin/api/credits/users/${currentHistoryUserId}/buckets?include_expired=${includeExpired ? '1' : '0'}`);
+    // 만료 크레딧 계산 (항상 만료 포함 조회)
+    const bucketsResponse = await fetch(`/admin/api/credits/users/${currentHistoryUserId}/buckets?include_expired=1`);
     const bucketsData = await bucketsResponse.json();
     if (bucketsData.success) {
       const now = new Date();
-      const sevenDaysLater = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
       
-      let expiring = 0;
+      let expiredTotal = 0;
       bucketsData.buckets.forEach(bucket => {
-        if (bucket.status === 'active' && bucket.expires_at) {
-          const expiryDate = new Date(bucket.expires_at);
-          if (expiryDate > now && expiryDate <= sevenDaysLater) {
-            expiring += bucket.remaining;
-          }
-        }
+        const expiryDate = bucket.expires_at ? new Date(bucket.expires_at) : null;
+        const isExpiredByDate = expiryDate && expiryDate <= now;
+        const isExpiredByStatus = bucket.status === 'expired';
+        if (isExpiredByDate || isExpiredByStatus) {
+          expiredTotal += bucket.remaining;
+        } 
       });
       
-      document.getElementById('historyExpiring').textContent = expiring.toLocaleString();
+      document.getElementById('historyExpiring').textContent = expiredTotal.toLocaleString();
     }
   } catch (e) {
     console.error('통계 로드 실패:', e);
@@ -558,17 +556,17 @@ async function loadHistoryBuckets() {
       let statusBadge = '';
       // 실제 만료 상태 우선 체크
       if (isActuallyExpired) {
-        statusBadge = '<span class="px-2 py-1 text-xs font-medium bg-red-100 text-red-800 rounded">만료</span>';
+        statusBadge = '<span class="whitespace-nowrap px-2 py-1 text-xs font-medium bg-red-100 text-red-800 rounded">만료</span>';
       } else if (bucket.status === 'active') {
         if (isExpiringSoon) {
-          statusBadge = '<span class="px-2 py-1 text-xs font-medium bg-yellow-100 text-yellow-800 rounded">곧 만료</span>';
+          statusBadge = '<span class="whitespace-nowrap px-2 py-1 text-xs font-medium bg-yellow-100 text-yellow-800 rounded">곧 만료</span>';
         } else {
-          statusBadge = '<span class="px-2 py-1 text-xs font-medium bg-green-100 text-green-800 rounded">활성</span>';
+          statusBadge = '<span class="whitespace-nowrap px-2 py-1 text-xs font-medium bg-green-100 text-green-800 rounded">활성</span>';
         }
       } else if (bucket.status === 'expired') {
-        statusBadge = '<span class="px-2 py-1 text-xs font-medium bg-red-100 text-red-800 rounded">만료</span>';
+        statusBadge = '<span class="whitespace-nowrap px-2 py-1 text-xs font-medium bg-red-100 text-red-800 rounded">만료</span>';
       } else {
-        statusBadge = '<span class="px-2 py-1 text-xs font-medium bg-gray-100 text-gray-800 rounded">' + bucket.status + '</span>';
+        statusBadge = '<span class="whitespace-nowrap px-2 py-1 text-xs font-medium bg-gray-100 text-gray-800 rounded">' + bucket.status + '</span>';
       }
       
       const sourceLabel = getSourceLabel(bucket.source);
