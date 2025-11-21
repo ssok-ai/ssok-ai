@@ -99,3 +99,22 @@ def send_verification_email(to_email: str, verification_url: str) -> bool:
     return send_simple_email(to_email, subject, body)
 
 
+def build_password_reset_email(reset_url: str) -> tuple[str, str]:
+    """비밀번호 재설정 이메일 제목/본문을 반환한다."""
+    subject = '[쏙 AI] 비밀번호 재설정 요청'
+    body = (
+        '비밀번호 재설정을 요청하셨습니다.\n\n'
+        '아래 링크를 클릭하여 비밀번호를 재설정해 주세요. 링크는 1시간 동안 유효합니다.\n\n'
+        f'비밀번호 재설정하기: {reset_url}\n\n'
+        '만약 본인이 요청한 것이 아니라면 이 메일을 무시하셔도 됩니다.\n'
+        '비밀번호는 변경되지 않습니다.'
+    )
+    return subject, body
+
+
+def send_password_reset_email(to_email: str, reset_url: str) -> bool:
+    """비밀번호 재설정 메일을 발송한다."""
+    subject, body = build_password_reset_email(reset_url)
+    return send_simple_email(to_email, subject, body)
+
+

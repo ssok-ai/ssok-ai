@@ -79,6 +79,20 @@ class EmailVerificationToken(db.Model):
     # 관계
     user = db.relationship('User', backref=db.backref('email_verification_tokens', lazy='dynamic', cascade='all, delete-orphan'))
 
+
+class PasswordResetToken(db.Model):
+    """비밀번호 재설정 토큰 모델"""
+    __tablename__ = 'password_reset_tokens'
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False, index=True)
+    token = db.Column(db.String(128), unique=True, nullable=False, index=True)
+    expires_at = db.Column(db.DateTime, nullable=False, index=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+
+    # 관계
+    user = db.relationship('User', backref=db.backref('password_reset_tokens', lazy='dynamic', cascade='all, delete-orphan'))
+
 class Category(db.Model):
     """카테고리 모델"""
     __tablename__ = 'categories'

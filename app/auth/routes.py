@@ -1,7 +1,7 @@
 from flask import render_template, request, redirect, url_for, flash, session, jsonify, current_app, make_response
 from flask_login import login_user, logout_user, login_required, current_user
 from app.auth import bp
-from app.models import User, SystemSetting, CreditTransaction, EmailVerificationToken, CreditBucket
+from app.models import User, SystemSetting, CreditTransaction, EmailVerificationToken, CreditBucket, PasswordResetToken
 from app.models import Subscription
 from app import db
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 import secrets
 import os
 import logging
-from app.utils.email_verification import send_verification_email
+from app.utils.email_verification import send_verification_email, send_password_reset_email
 from app.utils.credits import get_available_credits
 
 logger = logging.getLogger(__name__)
@@ -582,4 +582,117 @@ def get_credit_history():
         return jsonify({
             'success': False,
             'error': str(e)
-        }), 500 
+        }), 500
+
+
+@bp.route('/forgot-password', methods=['GET', 'POST'])
+def forgot_password():
+    """비밀번호 찾기 페이지"""
+    if request.method == 'POST':
+        email = request.form.get('email', '').strip()
+        
+        if not email:
+            flash('이메일을 입력해주세요.', 'error')
+            return render_template('auth/forgot_password.html')
+        
+        # 사용자 조회
+        user = User.query.filter_by(email=email, is_active=True).first()
+        
+        # 보안을 위해 사용자 존재 여부와 관계없이 동일한 메시지 표시
+        if user:
+            try:
+                # 기존 토큰 제거
+                PasswordResetToken.query.filter_by(user_id=user.id).delete()
+                
+                # 새 토큰 생성 (1시간 유효)
+                token = secrets.token_urlsafe(32)
+                expires_at = datetime.utcnow() + timedelta(hours=1)
+                reset_token = PasswordResetToken(
+                    user_id=user.id,
+                    token=token,
+                    expires_at=expires_at
+                )
+                db.session.add(reset_token)
+                db.session.commit()
+                
+                # 비밀번호 재설정 이메일 발송
+                reset_url = url_for('auth.reset_password', token=token, _external=True)
+                send_ok = send_password_reset_email(user.email, reset_url)
+                
+                if not send_ok:
+                    logger.error(f"비밀번호 재설정 이메일 발송 실패: {user.email}")
+            except Exception as e:
+                db.session.rollback()
+                logger.error(f"비밀번호 재설정 토큰 생성 오류: {e}", exc_info=True)
+        
+        # 보안을 위해 항상 성공 메시지 표시
+        flash('비밀번호 재설정 링크가 이메일로 전송되었습니다. 메일함을 확인해주세요.', 'success')
+        return redirect(url_for('auth.login'))
+    
+    return render_template('auth/forgot_password.html')
+
+
+@bp.route('/reset-password/<token>', methods=['GET', 'POST'])
+def reset_password(token):
+    """비밀번호 재설정 페이지"""
+    if not token:
+        flash('유효하지 않은 링크입니다.', 'error')
+        return redirect(url_for('auth.login'))
+    
+    # 토큰 조회
+    reset_token = PasswordResetToken.query.filter_by(token=token).first()
+    
+    if not reset_token:
+        flash('존재하지 않거나 이미 사용된 링크입니다.', 'error')
+        return redirect(url_for('auth.login'))
+    
+    # 토큰 만료 확인
+    if reset_token.expires_at < datetime.utcnow():
+        try:
+            db.session.delete(reset_token)
+            db.session.commit()
+        except Exception:
+            db.session.rollback()
+        flash('링크가 만료되었습니다. 다시 비밀번호 재설정을 요청해주세요.', 'error')
+        return redirect(url_for('auth.forgot_password'))
+    
+    # 사용자 조회
+    user = User.query.get(reset_token.user_id)
+    if not user or not user.is_active:
+        flash('유효하지 않은 사용자입니다.', 'error')
+        return redirect(url_for('auth.login'))
+    
+    if request.method == 'POST':
+        new_password = request.form.get('new_password', '')
+        confirm_password = request.form.get('confirm_password', '')
+        
+        # 입력값 검증
+        if not new_password or not confirm_password:
+            flash('모든 필드를 입력해주세요.', 'error')
+            return render_template('auth/reset_password.html', token=token)
+        
+        if len(new_password) < 6:
+            flash('비밀번호는 최소 6자 이상이어야 합니다.', 'error')
+            return render_template('auth/reset_password.html', token=token)
+        
+        if new_password != confirm_password:
+            flash('비밀번호가 일치하지 않습니다.', 'error')
+            return render_template('auth/reset_password.html', token=token)
+        
+        try:
+            # 비밀번호 변경
+            user.password_hash = generate_password_hash(new_password)
+            
+            # 토큰 삭제
+            PasswordResetToken.query.filter_by(user_id=user.id).delete()
+            
+            db.session.commit()
+            
+            flash('비밀번호가 성공적으로 변경되었습니다. 새 비밀번호로 로그인해주세요.', 'success')
+            return redirect(url_for('auth.login'))
+        except Exception as e:
+            db.session.rollback()
+            logger.error(f"비밀번호 재설정 오류: {e}", exc_info=True)
+            flash('비밀번호 변경 중 오류가 발생했습니다.', 'error')
+    
+    return render_template('auth/reset_password.html', token=token) 

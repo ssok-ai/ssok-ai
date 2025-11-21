@@ -166,6 +166,8 @@ alzal_blog/
 **역할**: SQLAlchemy 데이터베이스 모델 정의
 **주요 모델들**:
 - `User`: 사용자 정보 및 권한 관리 모델 (무제한 이용권 만료일 포함)
+- `EmailVerificationToken`: 이메일 인증 토큰 모델
+- `PasswordResetToken`: 비밀번호 재설정 토큰 모델
 - `Post`: 블로그 게시글 모델
 - `Category`: 게시글 카테고리 모델  
 - `Tag`: 게시글 태그 모델
@@ -197,6 +199,8 @@ alzal_blog/
 #### app/auth/routes.py
 **역할**: 사용자 인증 및 계정 관리 라우트
 **함수들**:
+- `forgot_password()`: 비밀번호 찾기 (이메일로 재설정 링크 전송)
+- `reset_password()`: 비밀번호 재설정 (토큰 검증 및 비밀번호 변경)
 - `login()`: 로그인 처리 (이메일 인증 확인, 승인 상태 확인)
 - `register()`: 회원가입 처리 (초대코드 필수, 명함 업로드 선택, 프로모션 코드, 이메일 인증, 자동 크레딧 지급)
   - **초대코드 입력 필수**: 올바른 초대코드 입력 시 즉시 승인 (`approved`) → **회원가입 직후 signup_bonus 크레딧 자동 지급**
@@ -366,6 +370,7 @@ alzal_blog/
 - 단계별 UX 로그인 페이지 (이메일/구글 버튼 → 폼)
 - 이메일 인증 상태 확인 및 재발송 기능
 - Remember Me 기능 및 반응형 디자인
+- 비밀번호 찾기 링크 제공
 
 **register.html**
 - 단계별 UX 회원가입 (이메일/구글 → 회원정보)
@@ -373,6 +378,17 @@ alzal_blog/
 - 명함 업로드 선택사항
 - **프로모션 코드 입력 (선택사항, 한국어/영문 지원)**
 - 실시간 ID/이메일 중복 확인
+
+**forgot_password.html**
+- 비밀번호 찾기 페이지
+- 이메일 입력 및 재설정 링크 전송
+- 이메일 형식 검증
+
+**reset_password.html**
+- 비밀번호 재설정 페이지 (토큰 기반)
+- 새 비밀번호 입력 및 확인
+- 실시간 비밀번호 일치 확인
+- 토큰 만료 검증 (1시간 유효)
 
 **profile.html / edit_profile.html**
 - 사용자 프로필 조회 및 수정
@@ -557,12 +573,14 @@ alzal_blog/
 - `_get_portone_headers()`: 포트원 API 헤더 생성
 
 #### app/utils/email_verification.py
-**역할**: 이메일 인증 토큰 관리
+**역할**: 이메일 인증 및 비밀번호 재설정 토큰 관리
 **함수들**:
 - `ensure_email_verification_schema()`: 이메일 인증 스키마 생성
 - `create_and_store_token()`: 인증 토큰 생성 및 저장
 - `build_verification_email()`: 한국어 인증 이메일 내용 생성
 - `send_verification_email()`: 인증 메일 발송
+- `build_password_reset_email()`: 비밀번호 재설정 이메일 내용 생성
+- `send_password_reset_email()`: 비밀번호 재설정 메일 발송
 
 #### app/utils/email_utils.py
 **역할**: SMTP 이메일 발송 유틸리티
@@ -591,6 +609,9 @@ alzal_blog/
   - **초대코드 입력 필수**: 올바른 초대코드 입력 시 즉시 승인 및 가입 크레딧 자동 지급
   - **명함 업로드 선택사항**: 명함 업로드 시 추가 정보 저장
 - 프로필 및 비밀번호 관리
+- **비밀번호 찾기 및 재설정 기능**
+  - 이메일 기반 비밀번호 재설정 링크 전송
+  - 토큰 기반 보안 인증 (1시간 유효)
 
 ### 결제 시스템
 - 포트원 V2 기반 토스페이먼츠 정기결제
