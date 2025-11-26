@@ -14,8 +14,8 @@ def send_simple_email(to_email: str, subject: str, body: str) -> bool:
     환경변수:
     - SMTP_SERVER (기본: smtp.gmail.com)
     - SMTP_PORT (기본: 587)
-    - SMTP_USER
-    - SMTP_PASSWORD
+    - SMTP_USER (필수)
+    - SMTP_PASSWORD (필수)
     - SENDER_EMAIL (기본: noreply@alzal.kr)
     """
     try:
@@ -24,7 +24,17 @@ def send_simple_email(to_email: str, subject: str, body: str) -> bool:
         smtp_user = os.environ.get('SMTP_USER')
         smtp_password = os.environ.get('SMTP_PASSWORD')
 
+        # 필수 환경 변수 체크
+        if not smtp_user or not smtp_password:
+            logger.error("SMTP 인증 정보 누락: SMTP_USER 또는 SMTP_PASSWORD 환경변수가 설정되지 않았습니다.")
+            return False
+
         sender_email = os.environ.get('SENDER_EMAIL', 'noreply@alzal.kr')
+
+        # 이메일 주소 형식 간단 검증
+        if not to_email or '@' not in to_email:
+            logger.error(f"잘못된 이메일 주소 형식: {to_email}")
+            return False
 
         message = MIMEMultipart()
         message['From'] = sender_email
@@ -32,14 +42,24 @@ def send_simple_email(to_email: str, subject: str, body: str) -> bool:
         message['Subject'] = subject
         message.attach(MIMEText(body, 'plain'))
 
-        with smtplib.SMTP(smtp_server, smtp_port) as server:
+        with smtplib.SMTP(smtp_server, smtp_port, timeout=30) as server:
             server.starttls()
             server.login(smtp_user, smtp_password)
             server.send_message(message)
 
+        logger.info(f"이메일 발송 성공: {to_email} (제목: {subject})")
         return True
+    except smtplib.SMTPAuthenticationError as e:
+        logger.error(f"SMTP 인증 실패: {e} - Gmail 사용 시 앱 비밀번호를 사용하세요.")
+        return False
+    except smtplib.SMTPRecipientsRefused as e:
+        logger.error(f"수신자 거부됨: {to_email} - {e}")
+        return False
+    except smtplib.SMTPException as e:
+        logger.error(f"SMTP 오류: {e}")
+        return False
     except Exception as e:
-        logger.error(f"이메일 발송 실패: {e}")
+        logger.error(f"이메일 발송 실패 (알 수 없는 오류): {e}", exc_info=True)
         return False
 
 

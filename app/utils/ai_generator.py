@@ -638,7 +638,8 @@ class AIContentGenerator:
 - 적절한 위치에 이미지 플레이스홀더를 삽입하세요
 - 플레이스홀더 형식: [IMAGE:이미지설명]
 - 예시: [IMAGE:임플란트 시술 과정을 보여주는 이미지]
-- 섹션별로 1-2개씩, 총 3-5개의 플레이스홀더를 삽입하세요
+- 섹션별로 고르게 배치하여 총 10개의 플레이스홀더를 삽입하세요
+- 섹션 수가 적더라도 총 10개를 충족하도록 배치하세요
 - 플레이스홀더는 관련 내용이 설명된 후에 배치하세요
 - 이미지 설명은 구체적이고 명확하게 작성하세요
 """
@@ -1007,8 +1008,27 @@ class AIContentGenerator:
             except Exception:
                 pass
 
+            # 섹션/문맥 포함 플레이스홀더 수집
+            ph_with_ctx = self._collect_placeholders_with_context(content_plan) or []
+            # ph_with_ctx가 비어있거나 개수가 다르면 텍스트만으로도 진행 가능하도록 폴백
+            use_ctx = len(ph_with_ctx) == len(placeholders) and len(ph_with_ctx) > 0
+
+            import json as _json
+            placeholders_input_json = ""
+            if use_ctx:
+                # 컨텍스트 JSON을 프롬프트에 포함
+                compact_items = []
+                for item in ph_with_ctx:
+                    compact_items.append({
+                        "index": int(item.get("index", 0)),
+                        "placeholder_text": str(item.get("placeholder_text", ""))[:300],
+                        "section_title": str(item.get("section_title", ""))[:200],
+                        "context_snippet": str(item.get("context_snippet", ""))[:600],
+                    })
+                placeholders_input_json = _json.dumps({"placeholders": compact_items}, ensure_ascii=False)
+
             prompt_for_image_generation = f"""
-Based on the following image placeholders found in the blog content, generate detailed image prompts for each placeholder.
+Based on the following image placeholders found in the blog content, generate detailed image prompts for each placeholder.{" Use the provided section_title and context_snippet for each item to tailor the prompt precisely to the section's meaning and nearby context." if use_ctx else ""}
 
 대표 원장 사진이 필요하다면, 해당 프롬프트에 원장님 사진을 포함해달라고 하는 프롬프트를 원문 프롬프트 뒤에 생성해주세요.
 원장님은 여자인지 남자인지 모르니까 성별에대한건 명시하지마세요.
@@ -1024,8 +1044,10 @@ gif 파일은 절대 생성하지 마세요.
 - Avoid any textual overlays, signs, banners, or readable content in the images
 {no_face_clause_en}
 
-**Image Placeholders to convert:**
-{chr(10).join([f"{i+1}. {placeholder}" for i, placeholder in enumerate(placeholders)])}
+**Image Placeholders to convert:**{("" if not use_ctx else " (see JSON below)")}
+{("" if use_ctx else chr(10).join([f"{i+1}. {placeholder}" for i, placeholder in enumerate(placeholders)]) )}
+
+{("INPUT_PLACEHOLDERS_JSON:\n" + placeholders_input_json) if use_ctx else ""}
 
 **Context (Blog Topic):** {request_data.get('topic', '')}
 **Target Audience:** {request_data.get('target_audience', '')}
@@ -1035,17 +1057,18 @@ Generate comprehensive, detailed prompts in English that describe visual scenes,
 Return your response in the following JSON format:
 {{
     "image_prompts": [
-        "Detailed English prompt for placeholder 1",
-        "Detailed English prompt for placeholder 2",
-        "Detailed English prompt for placeholder 3"
+        {{"index": 0, "prompt": "Detailed English prompt tailored to placeholder 0"}},
+        {{"index": 1, "prompt": "Detailed English prompt tailored to placeholder 1"}},
+        ...
     ]
 }}
 
 IMPORTANT REQUIREMENTS:
 - Return ONLY valid JSON, no code blocks or markdown formatting
-- Each prompt must be a complete string, not an object
-- Generate exactly {len(placeholders)} image prompts matching the placeholders
-- Make each prompt specific to its corresponding placeholder description
+- Generate exactly {len(placeholders)} items in image_prompts
+- Each item MUST be an object with fields: index (number), prompt (string)
+- The index MUST match the input order (0..{len(placeholders)-1})
+- Make each prompt specific to its corresponding placeholder{" using section_title and context_snippet" if use_ctx else ""}
             """
             
             model = "gemini-2.5-pro"
@@ -1090,16 +1113,30 @@ IMPORTANT REQUIREMENTS:
                     response_data = json.loads(json_str)
                     if isinstance(response_data, dict) and 'image_prompts' in response_data:
                         raw_prompts = response_data['image_prompts']
-                        # 딕셔너리 형태인 경우 prompt 필드 추출, 문자열 리스트인 경우 그대로 사용
+                        # index, prompt 형태 우선 처리
+                        indexed_items = []
                         image_prompts_list = []
+                        has_index = False
                         for item in raw_prompts:
-                            if isinstance(item, dict) and 'prompt' in item:
-                                image_prompts_list.append(item['prompt'])
+                            if isinstance(item, dict) and ('prompt' in item):
+                                if 'index' in item:
+                                    try:
+                                        idx_val = int(item.get('index', 0))
+                                        indexed_items.append((idx_val, str(item.get('prompt', ''))))
+                                        has_index = True
+                                    except Exception:
+                                        image_prompts_list.append(str(item.get('prompt', '')))
+                                else:
+                                    image_prompts_list.append(str(item.get('prompt', '')))
                             elif isinstance(item, str):
                                 image_prompts_list.append(item)
                             else:
                                 image_prompts_list.append(str(item))
-                        
+
+                        if has_index and indexed_items:
+                            indexed_items.sort(key=lambda x: x[0])
+                            image_prompts_list = [p for _, p in indexed_items]
+
                         print(f"✅ {len(image_prompts_list)}개의 이미지 프롬프트 생성 완료")
                         return image_prompts_list
                     else:
@@ -1109,13 +1146,26 @@ IMPORTANT REQUIREMENTS:
                         
             except (json.JSONDecodeError, ValueError) as e:
                 print(f"JSON 파싱 실패: {e}")
-                # Fallback: 플레이스홀더를 기반으로 간단한 프롬프트 생성
+                # Fallback: 섹션 문맥 기반 간단 프롬프트 생성
                 fallback_prompts = []
                 neckdown_suffix = " (neck-down composition, no faces visible)" if not ((request_data or {}).get('director_photo_path')) else ""
-                for placeholder in placeholders:
-                    simple_prompt = f"Professional medical/healthcare image representing: {placeholder}{neckdown_suffix}"
-                    fallback_prompts.append(simple_prompt)
-                
+                if use_ctx and ph_with_ctx:
+                    for item in ph_with_ctx:
+                        sec = (item.get("section_title") or "").strip()
+                        ph = (item.get("placeholder_text") or "").strip()
+                        ctx = (item.get("context_snippet") or "").strip()
+                        if len(ctx) > 300:
+                            ctx = ctx[:300] + " …"
+                        prompt_text = (
+                            f"High-quality, professional medical/healthcare image for the section '{sec}'. "
+                            f"Depict: {ph}. Context: {ctx}. No text elements.{neckdown_suffix}"
+                        ).strip()
+                        fallback_prompts.append(prompt_text)
+                else:
+                    for placeholder in placeholders:
+                        simple_prompt = f"Professional medical/healthcare image representing: {placeholder}{neckdown_suffix}"
+                        fallback_prompts.append(simple_prompt)
+
                 if fallback_prompts:
                     print(f"✅ Fallback으로 {len(fallback_prompts)}개의 이미지 프롬프트 생성")
                     return fallback_prompts
@@ -1203,6 +1253,105 @@ IMPORTANT REQUIREMENTS:
                 placeholders.append(match.strip())
         
         return placeholders
+
+    def _collect_placeholders_with_context(self, content: str):
+        """
+        본문에서 플레이스홀더별 섹션 제목과 주변 문맥을 수집
+        - 섹션: 마크다운 헤더(#, ##, ###)를 우선 사용, 없으면 직전 비어있지 않은 제목성 라인 사용
+        - 문맥: 플레이스홀더가 포함된 문단과 인접 문단을 합쳐 1~2개로 스니펫 구성
+        Returns:
+            list[dict]: [ {index, placeholder_text, section_title, context_snippet}, ... ]
+        """
+        import re
+
+        if not content:
+            return []
+
+        lines = content.splitlines()
+
+        # 문단 나누기: 빈 줄 기준
+        paragraphs = []
+        current_para = []
+        for ln in lines:
+            if ln.strip() == "":
+                if current_para:
+                    paragraphs.append("\n".join(current_para).strip())
+                    current_para = []
+            else:
+                current_para.append(ln)
+        if current_para:
+            paragraphs.append("\n".join(current_para).strip())
+
+        # 각 문단의 대표 헤더(섹션 제목) 추적
+        def extract_header(text: str) -> str:
+            # 마크다운 헤더 라인 추출
+            for l in text.splitlines():
+                s = l.strip()
+                if s.startswith("#"):
+                    # '#', '##', '###' 등 제거
+                    return s.lstrip("#").strip()
+            return ""
+
+        # 라인 기반으로 섹션 타이틀을 유지하면서 플레이스홀더 위치 찾기
+        section_title = ""
+        line_section_titles = []
+        for l in lines:
+            s = l.strip()
+            if s.startswith("#"):
+                section_title = s.lstrip("#").strip()
+            line_section_titles.append(section_title)
+
+        # 문단별로 플레이스홀더 검색
+        placeholder_pattern = re.compile(r'\[IMAGE:([^\]]+)\]', re.IGNORECASE)
+        results = []
+        index_counter = 0
+        line_index = 0
+
+        # 문단 시작 라인 인덱스 계산
+        para_start_line_indexes = []
+        acc = 0
+        for p in paragraphs:
+            # 문단의 라인 수
+            cnt = len(p.splitlines())
+            # 다음 비어있는 줄 하나를 감안하면 정확한 매핑이 어려울 수 있으나,
+            # 섹션 타이틀은 대략적인 근접 라인에 의해 충분히 매핑 가능
+            para_start_line_indexes.append(acc)
+            # 문단+빈줄 가정(+1)은 하지 않음. 이미 빈줄은 분리됨.
+            acc += cnt + 1  # 실제 라인 추정(완벽 매칭은 아니어도 섹션 타이틀 근사치로 충분)
+
+        for pi, para in enumerate(paragraphs):
+            # 해당 문단의 대표 섹션 타이틀 추정
+            approx_line = para_start_line_indexes[pi] if pi < len(para_start_line_indexes) else 0
+            sec = ""
+            if line_section_titles:
+                approx_line = max(0, min(approx_line, len(line_section_titles) - 1))
+                sec = line_section_titles[approx_line] or extract_header(para) or ""
+            else:
+                sec = extract_header(para) or ""
+
+            # 현재 문단에서 플레이스홀더 매칭
+            for m in placeholder_pattern.finditer(para):
+                ph_text = (m.group(1) or "").strip()
+
+                # 문맥 스니펫: 현재 문단 + 이전 문단(있으면) 중 핵심 1~2개 합성
+                ctx_candidates = []
+                if pi > 0:
+                    ctx_candidates.append(paragraphs[pi - 1])
+                ctx_candidates.append(para)
+                # 간단한 길이 제한
+                ctx_snippet = "\n".join(ctx_candidates).strip()
+                if len(ctx_snippet) > 800:
+                    ctx_snippet = ctx_snippet[:800] + " …"
+
+                results.append({
+                    "index": index_counter,
+                    "placeholder_text": ph_text,
+                    "section_title": sec,
+                    "context_snippet": ctx_snippet
+                })
+                index_counter += 1
+
+        return results
     
     def _replace_image_placeholders(self, content, images):
         """
@@ -1274,7 +1423,14 @@ IMPORTANT REQUIREMENTS:
                 return [
                     f"Professional medical consultation scene related to {topic}",
                     f"Modern healthcare facility interior for {topic}",
-                    f"Medical equipment and tools used in {topic}"
+                    f"Medical equipment and tools used in {topic}",
+                    f"Clean treatment room setup for {topic} procedures",
+                    f"Close-up of hands demonstrating {topic} tools (no faces)",
+                    f"Reception or waiting area ambiance aligned with {topic}",
+                    f"Sterile instrument tray prepared for {topic}",
+                    f"Step-by-step demonstration props for {topic} (no text)",
+                    f"Lifestyle context showing outcome of {topic} (no faces)",
+                    f"Minimalist medical illustration style for {topic} (no text)",
                 ]
             
             from google.genai import types
@@ -1290,7 +1446,7 @@ IMPORTANT REQUIREMENTS:
 
             # 기본 이미지 프롬프트 생성을 위한 프롬프트
             prompt_for_image_generation = f"""
-Based on this blog content about "{request_data.get('topic', '')}", generate 3-5 relevant image prompts.
+Based on this blog content about "{request_data.get('topic', '')}", generate 10 relevant image prompts.
 
 **CRITICAL REQUIREMENTS:**
 - Images must NOT contain any text, letters, words, or written content whatsoever
@@ -1317,7 +1473,7 @@ Return your response in the following JSON format:
 
 IMPORTANT REQUIREMENTS:
 - Return ONLY valid JSON, no code blocks or markdown formatting
-- Generate exactly 3-5 diverse, high-quality image prompts
+- Generate exactly 10 diverse, high-quality image prompts
 - Each prompt should be specific to the blog topic and content
             """
             
@@ -1363,7 +1519,14 @@ IMPORTANT REQUIREMENTS:
             return [
                 f"Professional medical consultation scene related to {topic}{neckdown_suffix}",
                 f"Modern healthcare facility interior for {topic}{neckdown_suffix}",
-                f"Medical equipment and tools used in {topic}{neckdown_suffix}"
+                f"Medical equipment and tools used in {topic}{neckdown_suffix}",
+                f"Clean treatment room setup for {topic}{neckdown_suffix}",
+                f"Close-up of hands demonstrating {topic} tools{neckdown_suffix}",
+                f"Reception or waiting area ambiance aligned with {topic}{neckdown_suffix}",
+                f"Sterile instrument tray prepared for {topic}{neckdown_suffix}",
+                f"Step-by-step demonstration props for {topic} (no text){neckdown_suffix}",
+                f"Outcome-oriented lifestyle context for {topic} (no faces){neckdown_suffix}",
+                f"Minimalist medical illustration style for {topic} (no text){neckdown_suffix}",
             ]
             
         except Exception as e:
@@ -1374,7 +1537,14 @@ IMPORTANT REQUIREMENTS:
             return [
                 f"Professional medical consultation scene related to {topic}{neckdown_suffix}",
                 f"Modern healthcare facility interior for {topic}{neckdown_suffix}",
-                f"Medical equipment and tools used in {topic}{neckdown_suffix}"
+                f"Medical equipment and tools used in {topic}{neckdown_suffix}",
+                f"Clean treatment room setup for {topic}{neckdown_suffix}",
+                f"Close-up of hands demonstrating {topic} tools{neckdown_suffix}",
+                f"Reception or waiting area ambiance aligned with {topic}{neckdown_suffix}",
+                f"Sterile instrument tray prepared for {topic}{neckdown_suffix}",
+                f"Step-by-step demonstration props for {topic} (no text){neckdown_suffix}",
+                f"Outcome-oriented lifestyle context for {topic} (no faces){neckdown_suffix}",
+                f"Minimalist medical illustration style for {topic} (no text){neckdown_suffix}",
             ]
 
     # -----------------------------

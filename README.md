@@ -600,6 +600,8 @@ alzal_blog/
 - Gemini AI 기반 블로그 글 자동 작성
 - 유튜브/블로그 링크에서 자동 콘텐츠 추출
 - AI 이미지 생성 및 GIF 애니메이션 생성 (Sora 우선 + Veo 폴백)
+- 이미지 10장 자동 생성 및 본문 내 자동 삽입 (플레이스홀더 기반)
+- 섹션 문맥 기반 이미지 프롬프트/매핑: 각 섹션의 제목·주변 문맥을 반영해 적합한 이미지 생성
 - 세션 기반 단계별 작성 프로세스
 - 크레딧 기반 사용량 관리
 
@@ -715,6 +717,14 @@ PORTONE_CHANNEL_KEY=your-oneoff-channel-key
 # 정기결제(빌링) 채널키 및 토스페이먼츠 MID
 PORTONE_BILLING_CHANNEL_KEY=channel-key-71e6a202-3f10-4b99-a63c-b4b269cceeb8
 PORTONE_TOSSPAYMENTS_MID=bill_im_ss69up
+
+# 이메일 발송 설정 (필수)
+SMTP_SERVER=smtp.gmail.com
+SMTP_PORT=587
+SMTP_USER=your-email@gmail.com
+SMTP_PASSWORD=your-app-password  # Gmail 앱 비밀번호 사용 권장
+SENDER_EMAIL=noreply@yourdomain.com
+SUPPORT_EMAIL=support@yourdomain.com
 ```
 
 ### 데이터베이스 초기화
@@ -727,11 +737,54 @@ python init_db.py
 python app.py
 ```
 
+## 📧 이메일 설정 가이드
+
+### Gmail 사용 시 (권장)
+
+1. **Google 계정 2단계 인증 활성화**
+   - Google 계정 설정 → 보안 → 2단계 인증 활성화
+
+2. **앱 비밀번호 생성**
+   - Google 계정 → 보안 → 앱 비밀번호
+   - 앱 선택: "메일", 기기 선택: "기타(사용자 설정 이름)"
+   - 생성된 16자리 비밀번호를 `SMTP_PASSWORD`에 사용
+
+3. **환경변수 설정**
+   ```
+   SMTP_SERVER=smtp.gmail.com
+   SMTP_PORT=587
+   SMTP_USER=your-email@gmail.com
+   SMTP_PASSWORD=abcd efgh ijkl mnop  # 앱 비밀번호
+   ```
+
+### 이메일 발송 실패 원인
+
+1. **환경 변수 미설정**: `SMTP_USER`, `SMTP_PASSWORD` 확인
+2. **Gmail 보안 설정**: 앱 비밀번호 사용 필수
+3. **방화벽/포트 차단**: 587 포트 열려있는지 확인
+4. **스팸 필터**: SPF/DKIM/DMARC 설정 권장
+5. **AWS EC2**: 25, 587 포트 제한 해제 요청 필요할 수 있음
+
+### 이메일 발송 테스트
+
+```python
+from app.utils.email_utils import send_simple_email
+
+# 테스트 이메일 발송
+result = send_simple_email(
+    to_email="test@example.com",
+    subject="테스트 메일",
+    body="이메일 발송 테스트입니다."
+)
+print(f"발송 결과: {'성공' if result else '실패'}")
+```
+
 ## 📈 시스템 아키텍처
 
 - **프론트엔드**: Jinja2 템플릿 + TailwindCSS
 - **백엔드**: Flask + SQLAlchemy
 - **데이터베이스**: MySQL (AWS RDS)
+- **이메일**: SMTP (Gmail 앱 비밀번호 권장)
 - **AI 엔진**: Google Gemini + Veo3
 - **결제**: 포트원 V2 (토스페이먼츠)
 - **이메일**: SMTP
