@@ -1,0 +1,344 @@
+{% extends "admin/base.html" %}
+
+{% block title %}{{ '플랜 수정' if plan else '새 플랜 추가' }} - 관리자{% endblock %}
+
+{% block page_title %}{{ '플랜 수정' if plan else '새 플랜 추가' }}{% endblock %}
+{% block page_description %}구독 플랜 정보를 입력하세요{% endblock %}
+
+{% block admin_content %}
+<!-- Flash Messages -->
+{% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+        <div class="mb-6 space-y-2">
+            {% for category, message in messages %}
+                <div class="alert {{ 'bg-red-50 border-red-200 text-red-800' if category == 'error' else 'bg-green-50 border-green-200 text-green-800' }} border rounded-lg p-4 flex items-center justify-between">
+                    <span>{{ message }}</span>
+                    <button onclick="this.parentElement.remove()" class="text-gray-500 hover:text-gray-700">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+            {% endfor %}
+        </div>
+    {% endif %}
+{% endwith %}
+
+<!-- Header -->
+<div class="flex justify-between items-center mb-6">
+    <div>
+        <h3 class="text-xl font-bold text-gray-900">{{ '플랜 정보 수정' if plan else '새 플랜 생성' }}</h3>
+        <p class="text-sm text-gray-500 mt-1">필수 항목(*)을 입력해주세요</p>
+    </div>
+    <a href="{{ url_for('admin.subscription_plans') }}" class="btn btn-secondary">
+        <i class="fas fa-arrow-left mr-2"></i>목록으로
+    </a>
+</div>
+
+<!-- Form Card -->
+<div class="card">
+    <form method="POST" id="planForm" class="p-6">
+        <!-- 플랜 코드 & 타입 -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+            <!-- 플랜 코드 -->
+            <div>
+                <label for="plan_code" class="block text-sm font-medium text-gray-700 mb-2">
+                    플랜 코드 <span class="text-red-500">*</span>
+                </label>
+                <input type="text" 
+                       id="plan_code" 
+                       name="plan_code" 
+                       value="{{ plan.plan_code if plan else '' }}"
+                       {% if plan %}readonly{% endif %}
+                       required
+                       placeholder="예: premium_60"
+                       class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent {{ 'bg-gray-100' if plan else '' }}">
+                <p class="mt-1 text-sm text-gray-500">
+                    {% if plan %}
+                        플랜 코드는 수정할 수 없습니다.
+                    {% else %}
+                        영문, 숫자, 언더스코어(_)만 사용 가능합니다.
+                    {% endif %}
+                </p>
+            </div>
+
+            <!-- 플랜 타입 -->
+            <div>
+                <label for="plan_type" class="block text-sm font-medium text-gray-700 mb-2">
+                    플랜 타입 <span class="text-red-500">*</span>
+                </label>
+                <select id="plan_type" 
+                        name="plan_type" 
+                        required
+                        class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                    <option value="text_only" {% if plan and plan.plan_type == 'text_only' %}selected{% endif %}>원고만 (text_only)</option>
+                    <option value="premium" {% if plan and plan.plan_type == 'premium' %}selected{% endif %}>프리미엄 (premium)</option>
+                    <option value="custom" {% if plan and plan.plan_type == 'custom' %}selected{% endif %}>커스텀 (custom)</option>
+                </select>
+            </div>
+        </div>
+
+        <!-- 플랜 이름 -->
+        <div class="mb-6">
+            <label for="plan_name" class="block text-sm font-medium text-gray-700 mb-2">
+                플랜 이름 <span class="text-red-500">*</span>
+            </label>
+            <input type="text" 
+                   id="plan_name" 
+                   name="plan_name" 
+                   value="{{ plan.plan_name if plan else '' }}"
+                   required
+                   placeholder="예: 프리미엄 플랜 60건"
+                   class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+        </div>
+
+        <!-- 설명 -->
+        <div class="mb-6">
+            <label for="description" class="block text-sm font-medium text-gray-700 mb-2">
+                플랜 설명
+            </label>
+            <textarea id="description" 
+                      name="description" 
+                      rows="3"
+                      placeholder="플랜에 대한 간단한 설명을 입력하세요"
+                      class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent">{{ plan.description if plan else '' }}</textarea>
+        </div>
+
+        <!-- 금액, 크레딧, 표시 순서 -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
+            <!-- 금액 -->
+            <div>
+                <label for="amount" class="block text-sm font-medium text-gray-700 mb-2">
+                    월 구독 금액 (원) <span class="text-red-500">*</span>
+                </label>
+                <input type="number" 
+                       id="amount" 
+                       name="amount" 
+                       value="{{ plan.amount if plan else '' }}"
+                       min="0"
+                       required
+                       placeholder="159000"
+                       class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+            </div>
+
+            <!-- 크레딧 -->
+            <div>
+                <label for="credits" class="block text-sm font-medium text-gray-700 mb-2">
+                    월 지급 크레딧 <span class="text-red-500">*</span>
+                </label>
+                <input type="number" 
+                       id="credits" 
+                       name="credits" 
+                       value="{{ plan.credits if plan else '' }}"
+                       min="0"
+                       required
+                       placeholder="60"
+                       class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+            </div>
+
+            <!-- 표시 순서 -->
+            <div>
+                <label for="display_order" class="block text-sm font-medium text-gray-700 mb-2">
+                    표시 순서
+                </label>
+                <input type="number" 
+                       id="display_order" 
+                       name="display_order" 
+                       value="{{ plan.display_order if plan else 0 }}"
+                       min="0"
+                       placeholder="0"
+                       class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                <p class="mt-1 text-sm text-gray-500">낮은 숫자가 먼저 표시됩니다</p>
+            </div>
+        </div>
+
+        <!-- 체험단 가격, 정가, 건당 단가 -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
+            <!-- 체험단 가격 -->
+            <div>
+                <label for="trial_price" class="block text-sm font-medium text-gray-700 mb-2">
+                    체험단 비교 가격 (원)
+                </label>
+                <input type="number" 
+                       id="trial_price" 
+                       name="trial_price" 
+                       value="{{ plan.trial_price if plan and plan.trial_price else '' }}"
+                       min="0"
+                       placeholder="1200000"
+                       class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                <p class="mt-1 text-sm text-gray-500">가격 페이지에서 비교용으로 표시</p>
+            </div>
+
+            <!-- 정가 -->
+            <div>
+                <label for="msrp_price" class="block text-sm font-medium text-gray-700 mb-2">
+                    정가 (원)
+                </label>
+                <input type="number" 
+                       id="msrp_price" 
+                       name="msrp_price" 
+                       value="{{ plan.msrp_price if plan and plan.msrp_price else '' }}"
+                       min="0"
+                       placeholder="600000"
+                       class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+            </div>
+
+            <!-- 건당 단가 -->
+            <div>
+                <label for="per_unit_price" class="block text-sm font-medium text-gray-700 mb-2">
+                    건당 단가 (원)
+                </label>
+                <input type="number" 
+                       id="per_unit_price" 
+                       name="per_unit_price" 
+                       value="{{ plan.per_unit_price if plan and plan.per_unit_price else '' }}"
+                       min="0"
+                       placeholder="2650"
+                       class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                <p class="mt-1 text-sm text-gray-500">금액 ÷ 크레딧으로 자동 계산</p>
+            </div>
+        </div>
+
+        <!-- 플랜 기능 -->
+        <div class="mb-6">
+            <label class="block text-sm font-medium text-gray-700 mb-2">
+                플랜 기능
+            </label>
+            <div id="features-container" class="space-y-2">
+                {% if plan and plan.features %}
+                    {% for feature in plan.features %}
+                    <div class="flex gap-2 feature-item">
+                        <input type="text" 
+                               name="feature_{{ loop.index }}" 
+                               value="{{ feature }}"
+                               placeholder="예: 월 60건 원고 작성"
+                               class="flex-1 px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                        <button type="button" 
+                                class="btn btn-danger remove-feature">
+                            <i class="fas fa-times"></i>
+                        </button>
+                    </div>
+                    {% endfor %}
+                {% else %}
+                    <div class="flex gap-2 feature-item">
+                        <input type="text" 
+                               name="feature_1" 
+                               placeholder="예: 월 60건 원고 작성"
+                               class="flex-1 px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                        <button type="button" 
+                                class="btn btn-danger remove-feature">
+                            <i class="fas fa-times"></i>
+                        </button>
+                    </div>
+                {% endif %}
+            </div>
+            <button type="button" 
+                    id="add-feature" 
+                    class="btn btn-secondary mt-3">
+                <i class="fas fa-plus mr-2"></i>기능 추가
+            </button>
+        </div>
+
+        <!-- 활성화 여부 -->
+        <div class="mb-6">
+            <label class="flex items-center cursor-pointer">
+                <input type="checkbox" 
+                       id="is_active" 
+                       name="is_active"
+                       {% if not plan or plan.is_active %}checked{% endif %}
+                       class="w-5 h-5 text-blue-600 border-gray-300 rounded focus:ring-blue-500">
+                <span class="ml-3 text-sm font-medium text-gray-700">
+                    활성화 (체크 시 가격 페이지에 표시됩니다)
+                </span>
+            </label>
+        </div>
+
+        <!-- 구분선 -->
+        <div class="border-t border-gray-200 my-6"></div>
+
+        <!-- 버튼 -->
+        <div class="flex justify-between items-center">
+            <a href="{{ url_for('admin.subscription_plans') }}" class="btn btn-secondary">
+                <i class="fas fa-times mr-2"></i>취소
+            </a>
+            <button type="submit" class="btn btn-primary">
+                <i class="fas fa-save mr-2"></i>{{ '수정' if plan else '생성' }}
+            </button>
+        </div>
+    </form>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    let featureCount = {{ plan.features|length if plan and plan.features else 1 }};
+    
+    // 기능 추가
+    document.getElementById('add-feature').addEventListener('click', function() {
+        featureCount++;
+        const featureHtml = `
+            <div class="flex gap-2 feature-item">
+                <input type="text" 
+                       name="feature_${featureCount}" 
+                       placeholder="예: AI 이미지 생성 (건당 5장)"
+                       class="flex-1 px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                <button type="button" 
+                        class="btn btn-danger remove-feature">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+        `;
+        document.getElementById('features-container').insertAdjacentHTML('beforeend', featureHtml);
+    });
+    
+    // 기능 제거 (이벤트 위임)
+    document.getElementById('features-container').addEventListener('click', function(e) {
+        if (e.target.closest('.remove-feature')) {
+            const featureItems = document.querySelectorAll('.feature-item');
+            if (featureItems.length > 1) {
+                e.target.closest('.feature-item').remove();
+            } else {
+                alert('최소 1개의 기능은 있어야 합니다.');
+            }
+        }
+    });
+    
+    // 건당 단가 자동 계산
+    const amountInput = document.getElementById('amount');
+    const creditsInput = document.getElementById('credits');
+    const perUnitInput = document.getElementById('per_unit_price');
+    
+    function calculatePerUnit() {
+        const amount = parseFloat(amountInput.value) || 0;
+        const credits = parseFloat(creditsInput.value) || 0;
+        
+        if (amount > 0 && credits > 0) {
+            const perUnit = Math.round(amount / credits);
+            perUnitInput.value = perUnit;
+        }
+    }
+    
+    amountInput.addEventListener('input', calculatePerUnit);
+    creditsInput.addEventListener('input', calculatePerUnit);
+    
+    // 폼 제출 전 검증
+    document.getElementById('planForm').addEventListener('submit', function(e) {
+        const amount = parseFloat(amountInput.value) || 0;
+        const credits = parseFloat(creditsInput.value) || 0;
+        
+        if (amount <= 0) {
+            alert('금액은 0보다 커야 합니다.');
+            e.preventDefault();
+            return false;
+        }
+        
+        if (credits <= 0) {
+            alert('크레딧은 0보다 커야 합니다.');
+            e.preventDefault();
+            return false;
+        }
+        
+        return true;
+    });
+});
+</script>
+{% endblock %}

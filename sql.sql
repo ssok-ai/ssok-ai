@@ -372,3 +372,27 @@ CREATE TABLE `user_promotions` (
   CONSTRAINT `fk_user_promotions_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_user_promotions_promotion` FOREIGN KEY (`promotion_id`) REFERENCES `promotions` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- 구독 플랜 마스터 테이블
+CREATE TABLE `subscription_plans` (
+  `id` INT NOT NULL AUTO_INCREMENT,
+  `plan_code` VARCHAR(50) NOT NULL COMMENT '플랜 코드 (예: text_only_30, premium_60)',
+  `plan_type` VARCHAR(20) NOT NULL COMMENT '플랜 타입 (text_only, premium, custom)',
+  `plan_name` VARCHAR(100) NOT NULL COMMENT '플랜 이름',
+  `description` TEXT NULL COMMENT '플랜 설명',
+  `amount` INT NOT NULL COMMENT '월 구독 금액 (원)',
+  `credits` INT NOT NULL COMMENT '월 지급 크레딧 수',
+  `trial_price` INT NULL COMMENT '체험단 비교 가격 (원)',
+  `msrp_price` INT NULL COMMENT '정가 (원)',
+  `per_unit_price` INT NULL COMMENT '건당 단가 (원)',
+  `features` JSON NULL COMMENT '플랜 기능 목록 (JSON 배열)',
+  `display_order` INT NOT NULL DEFAULT 0 COMMENT '표시 순서',
+  `is_active` TINYINT(1) NOT NULL DEFAULT 1 COMMENT '활성화 여부',
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_subscription_plans_code` (`plan_code`),
+  KEY `idx_subscription_plans_active` (`is_active`),
+  KEY `idx_subscription_plans_display_order` (`display_order`),
+  KEY `idx_subscription_plans_type` (`plan_type`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='구독 플랜 마스터 테이블';

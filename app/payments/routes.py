@@ -13,7 +13,7 @@ from flask import request, jsonify, render_template, redirect, url_for, flash
 from flask_login import login_required, current_user
 from app.payments import payments_bp
 from app import db
-from app.models import BillingProfile, Subscription, User, CreditBucket
+from app.models import BillingProfile, Subscription, User, CreditBucket, SubscriptionPlan
 from app.utils.credits import add_credit_bucket
 import logging
 
@@ -39,48 +39,29 @@ logger.info(f"포트원 설정 - Channel Key: {PORTONE_CHANNEL_KEY}")
 logger.info(f"포트원 설정 - Billing Channel Key: {PORTONE_BILLING_CHANNEL_KEY}")
 logger.info(f"포트원 설정 - TossPayments MID: {PORTONE_TOSSPAYMENTS_MID}")
 
-# 플랜 정보
-PLANS = {
-    'text_only_30': {
-        'name': '원고만 플랜 30건',
-        'amount': 79000,
-        'post_count': 30,
-        'features': ['월 30건 원고 작성', 'SEO 최적화', '기본 스타일 템플릿', '이메일 지원', '무제한 수정 요청']
-    },
-    'text_only_60': {
-        'name': '원고만 플랜 60건',
-        'amount': 129000,
-        'post_count': 60,
-        'features': ['월 60건 원고 작성', 'SEO 최적화', '기본 스타일 템플릿', '이메일 지원', '무제한 수정 요청']
-    },
-    'text_only_90': {
-        'name': '원고만 플랜 90건',
-        'amount': 159000,
-        'post_count': 90,
-        'features': ['월 90건 원고 작성', 'SEO 최적화', '기본 스타일 템플릿', '이메일 지원', '무제한 수정 요청']
-    },
-    'premium_30': {
-        'name': '프리미엄 플랜 30건',
-        'amount': 129000,
-        'post_count': 30,
-        'features': ['월 30건 원고 작성', 'AI 이미지 생성 (건당 5장)', '유튜브 콘텐츠 추출', 'GIF 애니메이션 생성', '고급 SEO 최적화', '우선 고객 지원', '무제한 수정 요청']
-    },
-    'premium_60': {
-        'name': '프리미엄 플랜 60건',
-        'amount': 159000,
-        'post_count': 60,
-        'features': ['월 60건 원고 작성', 'AI 이미지 생성 (건당 5장)', '유튜브 콘텐츠 추출', 'GIF 애니메이션 생성', '고급 SEO 최적화', '우선 고객 지원', '무제한 수정 요청']
-    },
-    'premium_90': {
-        'name': '프리미엄 플랜 90건',
-        'amount': 199000,
-        'post_count': 90,
-        'features': ['월 90건 원고 작성', 'AI 이미지 생성 (건당 5장)', '유튜브 콘텐츠 추출', 'GIF 애니메이션 생성', '고급 SEO 최적화', '우선 고객 지원', '무제한 수정 요청']
-    }
-}
-
 # 개별 크레딧 구매 단가 (원)
 CREDIT_UNIT_PRICE = 2900
+
+# 플랜 조회 헬퍼 함수
+def get_plan_by_code(plan_code):
+    """DB에서 플랜 코드로 플랜 조회"""
+    plan = SubscriptionPlan.query.filter_by(plan_code=plan_code).first()
+    if not plan:
+        return None
+    
+    # 기존 PLANS 딕셔너리 형식과 호환되도록 변환
+    return {
+        'name': plan.plan_name,
+        'amount': plan.amount,
+        'credits': plan.credits,  # DB의 credits 필드
+        'post_count': plan.credits,  # 하위 호환성을 위해 post_count도 유지
+        'features': plan.features if plan.features else []
+    }
+
+def get_active_plans():
+    """활성화된 플랜 목록 조회"""
+    plans = SubscriptionPlan.query.filter_by(is_active=True).order_by(SubscriptionPlan.display_order).all()
+    return [plan.to_dict() for plan in plans]
 
 def get_portone_headers():
     """포트원 API 호출용 인증 헤더 생성"""
@@ -104,14 +85,15 @@ def initiate_subscription():
         plan_code = data.get('plan_code')
         logger.info(f"요청된 플랜 코드: {plan_code}")
         
-        if not plan_code or plan_code not in PLANS:
+        # DB에서 플랜 조회
+        plan_info = get_plan_by_code(plan_code)
+        if not plan_code or not plan_info:
             logger.error(f"유효하지 않은 플랜 코드: {plan_code}")
             return jsonify({
                 'success': False,
                 'error': '유효하지 않은 플랜입니다.'
             }), 400
         
-        plan_info = PLANS[plan_code]
         logger.info(f"선택된 플랜 정보: {plan_info}")
         
         # 빌링키 발급용 고유 ID 생성
@@ -305,7 +287,10 @@ def create_subscription():
                 'error': '필수 정보가 누락되었습니다.'
             }), 400
         
-        if plan_code not in PLANS:
+        # DB에서 플랜 조회
+        plan_info = get_plan_by_code(plan_code)
+        if not plan_info:
+            logger.error(f"유효하지 않은 플랜 코드: {plan_code}")
             return jsonify({
                 'success': False,
                 'error': '유효하지 않은 플랜입니다.'
@@ -324,7 +309,6 @@ def create_subscription():
                 'error': '유효하지 않은 결제 수단입니다.'
             }), 400
         
-        plan_info = PLANS[plan_code]
         payment_id = f'payment_{uuid.uuid4().hex}'
         
         # 포트원 API로 빌링키 결제 요청 (올바른 엔드포인트 사용)
@@ -429,7 +413,7 @@ def create_subscription():
             
             # 프로모션 배수 체크 (1 또는 2)
             multiplier = get_credit_multiplier(user_id=current_user.id, is_initial=True)
-            base_credits = float(plan_info.get('post_count') or 0)
+            base_credits = float(plan_info.get('credits') or 0)
             actual_amount = base_credits * multiplier
             
             granted = add_credit_bucket(
@@ -567,7 +551,9 @@ def my_subscriptions():
         subscription_list = []
         for sub in subscriptions:
             sub_data = sub.to_dict()
-            sub_data['plan_info'] = PLANS.get(sub.plan_code, {})
+            # DB에서 플랜 정보 조회
+            plan_info = get_plan_by_code(sub.plan_code)
+            sub_data['plan_info'] = plan_info if plan_info else {}
             subscription_list.append(sub_data)
         
         return jsonify({
@@ -608,22 +594,55 @@ def webhook():
                 db.session.commit()
                 try:
                     # 갱신 결제(renew_ 접두사)에서만 월 크레딧 지급 (초기 결제는 create_subscription에서 처리)
+                    # 웹훅은 백업 역할: subscription_scheduler.py가 놓친 경우만 처리
                     if payment_id and str(payment_id).startswith('renew_'):
-                        plan_code = subscription.plan_code
-                        plan_info = PLANS.get(plan_code)
-                        if plan_info:
-                            add_credit_bucket(
-                                user_id=subscription.user_id,
-                                amount=float(plan_info.get('post_count') or 0),
-                                source='subscription_renewal',
-                                reference_id=payment_id,
-                                days_valid=30,
-                                transaction_reason='subscription_renewal_grant',
-                                transaction_details={'plan_code': plan_code}
-                            )
-                            db.session.commit()
+                        # 중복 지급 방지: 이미 크레딧이 지급되었는지 체크
+                        existing_bucket = CreditBucket.query.filter_by(
+                            user_id=subscription.user_id,
+                            reference_id=payment_id
+                        ).first()
+                        
+                        if existing_bucket:
+                            logger.info(f"[webhook] 크레딧 이미 지급됨 (스케줄러 처리): payment_id={payment_id}")
+                        else:
+                            plan_code = subscription.plan_code
+                            # DB에서 플랜 정보 조회
+                            plan_info = get_plan_by_code(plan_code)
+                            
+                            if plan_info:
+                                from app.utils.promotions import get_credit_multiplier, increment_monthly_bonus_count
+                                
+                                # 프로모션 배수 체크 (1 또는 2)
+                                multiplier = get_credit_multiplier(user_id=subscription.user_id, is_initial=False)
+                                base_credits = float(plan_info.get('credits') or 0)
+                                actual_amount = base_credits * multiplier
+                                
+                                add_credit_bucket(
+                                    user_id=subscription.user_id,
+                                    amount=actual_amount,
+                                    source='subscription_renewal',
+                                    reference_id=payment_id,
+                                    days_valid=30,
+                                    transaction_reason='subscription_renewal_grant',
+                                    transaction_details={
+                                        'plan_code': plan_code,
+                                        'base_credits': base_credits,
+                                        'multiplier': multiplier
+                                    }
+                                )
+                                
+                                # 프로모션 배수가 적용되었으면 카운트 증가
+                                if multiplier == 2:
+                                    increment_monthly_bonus_count(subscription.user_id)
+                                    logger.info(f"[webhook] 프로모션 월간 2배 적용: user={subscription.user_id}, credits={actual_amount}")
+                                
+                                db.session.commit()
+                                logger.info(f"[webhook] 크레딧 지급 완료: user={subscription.user_id}, amount={actual_amount}")
+                            else:
+                                logger.warning(f"[webhook] 플랜 정보 없음: plan_code={plan_code}")
                 except Exception as _e:
                     logger.error(f"웹훅 크레딧 지급 실패(무시): {_e}")
+                    db.session.rollback()
                 
         elif event_type == 'Transaction.Failed':
             # 결제 실패 처리
@@ -644,9 +663,10 @@ def webhook():
 @payments_bp.route('/plans')
 def get_plans():
     """플랜 정보 조회 API"""
+    plans = get_active_plans()
     return jsonify({
         'success': True,
-        'plans': PLANS
+        'plans': plans
     })
 
 
@@ -807,7 +827,9 @@ def upgrade_subscription():
         
         new_plan_code = data.get('plan_code')
         
-        if not new_plan_code or new_plan_code not in PLANS:
+        # DB에서 플랜 조회
+        new_plan_info = get_plan_by_code(new_plan_code)
+        if not new_plan_code or not new_plan_info:
             logger.error(f"유효하지 않은 플랜 코드: {new_plan_code}")
             return jsonify({
                 'success': False,
@@ -827,16 +849,22 @@ def upgrade_subscription():
                 'error': '현재 활성 구독이 없습니다.'
             }), 400
         
-        # 플랜 레벨 확인 (프리미엄 플랜이 원고만 플랜보다 무조건 상위)
-        plan_hierarchy = {
-            # 원고만 플랜 (레벨 1-3)
-            'text_only_30': 1, 'text_only_60': 2, 'text_only_90': 3,
-            # 프리미엄 플랜 (레벨 10-12, 원고만 플랜보다 무조건 상위)
-            'premium_30': 10, 'premium_60': 11, 'premium_90': 12
-        }
+        # 플랜 레벨 확인 (DB 기반 동적 계산)
+        # 규칙: 프리미엄 플랜이 원고만 플랜보다 무조건 상위
+        # 같은 타입 내에서는 크레딧 수가 많을수록 상위
+        def get_plan_level(plan_code):
+            """플랜 코드로부터 레벨 계산"""
+            plan = SubscriptionPlan.query.filter_by(plan_code=plan_code).first()
+            if not plan:
+                return 0
+            
+            # 타입별 기본 레벨: text_only=0, premium=1000
+            type_base = 1000 if plan.plan_type == 'premium' else 0
+            # 크레딧 수를 레벨에 추가
+            return type_base + plan.credits
         
-        current_level = plan_hierarchy.get(current_subscription.plan_code, 0)
-        new_level = plan_hierarchy.get(new_plan_code, 0)
+        current_level = get_plan_level(current_subscription.plan_code)
+        new_level = get_plan_level(new_plan_code)
         
         if new_level <= current_level:
             logger.error(f"다운그레이드는 지원하지 않습니다 - 현재: {current_subscription.plan_code}, 요청: {new_plan_code}")
@@ -844,8 +872,6 @@ def upgrade_subscription():
                 'success': False,
                 'error': '더 낮은 플랜으로는 변경할 수 없습니다. 업그레이드만 가능합니다.'
             }), 400
-        
-        new_plan_info = PLANS[new_plan_code]
         
         # 현재 구독의 빌링 프로파일 사용
         billing_profile = current_subscription.billing_profile
@@ -899,16 +925,22 @@ def upgrade_subscription():
                     'error': f"업그레이드 결제가 실패했습니다: {payment_result.get('failure', {}).get('reason', '알 수 없는 오류')}"
                 }), 400
             else:
-                # 결제 성공 시: 크레딧 차액 지급 (새 플랜 건수 - 기존 플랜 건수) + 프로모션 배수 적용
+                # 결제 성공 시: 크레딧 차액 지급 (새 플랜 크레딧 - 기존 플랜 크레딧) + 프로모션 배수 적용
                 try:
                     from app.utils.promotions import get_credit_multiplier, increment_monthly_bonus_count
                     
-                    old_plan_info = PLANS.get(current_subscription.plan_code, {})
-                    extra_posts = int(new_plan_info.get('post_count', 0)) - int(old_plan_info.get('post_count', 0))
-                    if extra_posts > 0:
+                    # DB에서 기존 플랜 정보 조회
+                    old_plan_info = get_plan_by_code(current_subscription.plan_code)
+                    if not old_plan_info:
+                        old_plan_info = {'credits': 0}
+                    
+                    # 크레딧 차액 계산 (DB의 credits 필드 사용)
+                    extra_credits = int(new_plan_info.get('credits', 0)) - int(old_plan_info.get('credits', 0))
+                    
+                    if extra_credits > 0:
                         # 프로모션 배수 체크 (업그레이드는 월간 배수로 간주)
                         multiplier = get_credit_multiplier(user_id=current_user.id, is_initial=False)
-                        actual_extra = float(extra_posts) * multiplier
+                        actual_extra = float(extra_credits) * multiplier
                         
                         # 남은 기간만큼만 유효하도록 만료일을 next_billing_at 기준으로 계산
                         days_valid = 30
@@ -932,7 +964,7 @@ def upgrade_subscription():
                                 'price_difference': price_difference,
                                 'payment_id': payment_id,
                                 'days_valid': days_valid,
-                                'base_credits': extra_posts,
+                                'base_credits': extra_credits,
                                 'multiplier': multiplier
                             }
                         )

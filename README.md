@@ -18,6 +18,7 @@ alzal_blog/
 ├── init_ai_writer.py              # AI 작성기 초기 설정 및 프롬프트 데이터 생성
 ├── init_db.py                     # 데이터베이스 초기화 및 샘플 데이터 생성
 ├── init_payments.py               # 결제 시스템 초기 설정
+├── insert_subscription_plans.sql  # 구독 플랜 초기 데이터 삽입 SQL 스크립트
 ├── requirements.txt               # Python 패키지 의존성 목록
 ├── run_aws.py                     # AWS 환경 실행 스크립트
 ├── test_yt_rapidapi.py            # YouTube API 테스트 스크립트
@@ -176,6 +177,7 @@ alzal_blog/
 - `AIWriterSession`: AI 작성 세션 모델
 - `AIGeneratedContent`: AI 생성 콘텐츠 모델
 - `Subscription`: 구독 관리 모델
+- `SubscriptionPlan`: 구독 플랜 마스터 모델 (DB 기반 플랜 관리)
 - `BillingProfile`: 결제 수단 프로파일 모델
 - `CreditBucket`: 크레딧 만료 관리 버킷 모델
 - `Promotion`: 프로모션 코드 마스터 모델
@@ -303,6 +305,12 @@ alzal_blog/
 - `delete_promotion()`: 프로모션 삭제
 - `toggle_promotion()`: 프로모션 활성/비활성 토글
 - `api_promotion_detail()`: 프로모션 상세 API
+- `subscription_plans()`: 구독 플랜 목록 페이지
+- `new_subscription_plan()`: 새 구독 플랜 생성
+- `edit_subscription_plan()`: 구독 플랜 수정
+- `delete_subscription_plan()`: 구독 플랜 삭제
+- `toggle_plan_status()`: 플랜 활성화/비활성화 토글
+- `api_plan_detail()`: 플랜 상세 정보 API
 - `api_status()`: API 상태 확인 페이지
 - `check_apis()`: 외부 API 연결 테스트 (Anthropic Claude, Gemini, OpenAI Sora, RapidAPI, Jina Reader, Google Veo)
 - `_get_int_setting()`: 정수 설정값 조회
@@ -354,10 +362,11 @@ alzal_blog/
 - 실시간 데모 섹션 및 CTA 버튼
 
 **pricing.html**
-- 구독 플랜 가격표 (원고만/프리미엄 플랜)
+- 구독 플랜 가격표 (원고만/프리미엄 플랜) - **DB 기반 동적 가격 표시**
 - 개별 크레딧 구매 섹션 (단건 결제, 1크레딧=2,900원)
 - 허용된 테스트 계정은 전체 섹션 표시, 그 외에는 개별 크레딧 섹션만 표시
 - 플랜 비교표 및 업그레이드 옵션 표시
+- 비용 계산기 (DB 데이터 기반 실시간 절감액 계산)
 - 포트원 결제 연동 스크립트 (정기결제 + 단건결제)
 
 **privacy.html / terms.html / refund.html**
@@ -617,10 +626,10 @@ alzal_blog/
 
 ### 결제 시스템
 - 포트원 V2 기반 토스페이먼츠 정기결제
-- 다양한 구독 플랜 (원고만/프리미엄)
+- **DB 기반 동적 구독 플랜 관리** (원고만/프리미엄)
 - 개별 크레딧 구매 기능 (단건 결제)
-- 플랜 업그레이드 시스템
-- 자동 구독 갱신
+- **동적 플랜 레벨 계산 기반 업그레이드 시스템**
+- 자동 구독 갱신 (DB 플랜 정보 기반 크레딧 지급)
 - 3단계 단건 결제 프로세스 (준비→결제창→검증)
 - 첫 구독 결제 시 1개월치 추가 크레딧 보너스 자동 지급 (1회 한정)
 - 빌링키 발급 재시도 로직 (최대 60초, 60회 시도)
@@ -643,6 +652,7 @@ alzal_blog/
 - AI 콘텐츠 관리 및 다운로드
 - 크레딧 지급 및 모니터링
 - 구독/결제 관리
+- **구독 플랜 관리 (CRUD, DB 기반 플랜 생성/수정/삭제, 활성화 토글)**
 - 고객지원 티켓 관리
 - 공지 팝업 관리 (CRUD, 이미지 업로드, 기간/우선순위, 활성/비활성 토글)
 - **프로모션 관리 (CRUD, 즉시 혜택/배수 정책 설정)**
@@ -731,6 +741,26 @@ SUPPORT_EMAIL=support@yourdomain.com
 ```bash
 python init_db.py
 ```
+
+### 구독 플랜 데이터 초기화
+
+데이터베이스에 초기 구독 플랜 데이터를 삽입하려면 SQL 스크립트를 실행하세요:
+
+```bash
+# MySQL 클라이언트로 직접 실행
+mysql -h [호스트] -u [사용자명] -p [데이터베이스명] < insert_subscription_plans.sql
+
+# 또는 MySQL 클라이언트 내에서
+source insert_subscription_plans.sql;
+```
+
+이 스크립트는 다음 6개의 기본 플랜을 생성합니다:
+- 원고만 플랜: 30건, 60건, 90건
+- 프리미엄 플랜: 30건, 60건, 100건
+
+**참고**: 관리자 페이지에서 플랜을 직접 추가/수정/삭제할 수 있으므로, 초기 데이터 삽입 후에는 관리자 페이지를 통해 관리하는 것을 권장합니다.
+이 스크립트는 기존 하드코딩된 6개 플랜 데이터(원고만 30/60/90건, 프리미엄 30/60/90건)를 DB에 삽입합니다.
+기존 플랜이 있으면 업데이트 여부를 확인합니다.
 
 ### 실행
 ```bash

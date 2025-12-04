@@ -810,14 +810,6 @@ document.addEventListener('DOMContentLoaded', function() {
         `
     };
 
-    // 플랜 계층 구조 정의 (전역 선행 정의)
-    var planHierarchy = {
-        // 원고만 플랜 (레벨 1-3)
-        'text_only_30': 1, 'text_only_60': 2, 'text_only_90': 3,
-        // 프리미엄 플랜 (레벨 10-12, 원고만 플랜보다 무조건 상위)
-        'premium_30': 10, 'premium_60': 11, 'premium_90': 12
-    };
-
     // 프로모션 모달 제어용 전역 변수
     window.pendingPlanAction = null; // {action: 'subscribe'|'upgrade', planType: 'text_only'|'premium', count: 30|60|90}
 </script>
@@ -849,21 +841,87 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     });
 
-    // 가격 정보 데이터
+    // 가격 정보 데이터 (서버에서 전달받은 플랜 데이터 기반)
+    const plansFromServer = {{ plans | tojson | safe }};
+    console.log('서버에서 받은 플랜 데이터:', plansFromServer);
+    
+    // 기존 형식과 호환되도록 변환
     const pricingData = {
-        // 원고만 쓰는 플랜
-        textOnly: {
-            30: { trial: 450000, msrp: 225000, price: 79000, perUnit: 2633 },
-            60: { trial: 900000, msrp: 450000, price: 129000, perUnit: 2150 },
-            90: { trial: 1350000, msrp: 675000, price: 159000, perUnit: 1767 }
-        },
-        // 원고 + 이미지 + 유튜브 추출 + GIF(2)
-        premium: {
-            30: { trial: 600000, msrp: 300000, price: 129000, perUnit: 4300 },
-            60: { trial: 1200000, msrp: 600000, price: 159000, perUnit: 2650 },
-            90: { trial: 1800000, msrp: 900000, price: 199000, perUnit: 2211 }
-        }
+        textOnly: {},
+        premium: {}
     };
+    
+    // 전역 변수로 모든 플랜 저장 (계산기에서 사용)
+    window.allPlans = plansFromServer;
+    
+    // DB 데이터를 기존 형식으로 변환
+    if (plansFromServer && typeof plansFromServer === 'object') {
+        Object.values(plansFromServer).forEach(plan => {
+            console.log('플랜 처리 중:', plan);
+            const planType = plan.plan_type === 'text_only' ? 'textOnly' : 'premium';
+            const count = plan.credits;
+            
+            pricingData[planType][count] = {
+                trial: plan.trial_price || 0,
+                msrp: plan.msrp_price || 0,
+                price: plan.amount,
+                perUnit: plan.per_unit_price || Math.round(plan.amount / plan.credits)
+            };
+        });
+    }
+    
+    console.log('변환된 가격 데이터:', pricingData);
+
+    // 플랜 계층 구조 동적 생성 (DB 데이터 기반)
+    // 규칙: 프리미엄 플랜이 원고만 플랜보다 무조건 상위, 같은 타입 내에서는 크레딧 수가 많을수록 상위
+    var planHierarchy = {};
+    
+    if (plansFromServer && typeof plansFromServer === 'object') {
+        Object.values(plansFromServer).forEach(plan => {
+            // 타입별 기본 레벨: text_only=0, premium=1000
+            const typeBase = plan.plan_type === 'premium' ? 1000 : 0;
+            // 크레딧 수를 레벨에 추가
+            planHierarchy[plan.plan_code] = typeBase + plan.credits;
+        });
+    }
+    
+    console.log('동적 생성된 플랜 계층:', planHierarchy);
+
+    // DB 플랜 데이터 기반으로 셀렉트 박스 옵션 동적 생성
+    function populatePlanSelectOptions() {
+        const textSelect = document.getElementById('text-only-count');
+        const premiumSelect = document.getElementById('premium-count');
+
+        // 원고만 플랜 옵션
+        if (textSelect && pricingData.textOnly && Object.keys(pricingData.textOnly).length > 0) {
+            const counts = Object.keys(pricingData.textOnly)
+                .map(c => parseInt(c, 10))
+                .filter(c => !isNaN(c))
+                .sort((a, b) => a - b);
+
+            textSelect.innerHTML = counts
+                .map(count => `<option value="${count}">${count}건</option>`)
+                .join('');
+
+            const defaultText = counts.includes(60) ? 60 : counts[counts.length - 1];
+            textSelect.value = String(defaultText);
+        }
+
+        // 프리미엄 플랜 옵션
+        if (premiumSelect && pricingData.premium && Object.keys(pricingData.premium).length > 0) {
+            const counts = Object.keys(pricingData.premium)
+                .map(c => parseInt(c, 10))
+                .filter(c => !isNaN(c))
+                .sort((a, b) => a - b);
+
+            premiumSelect.innerHTML = counts
+                .map(count => `<option value="${count}">${count}건</option>`)
+                .join('');
+
+            const defaultPremium = counts.includes(60) ? 60 : counts[counts.length - 1];
+            premiumSelect.value = String(defaultPremium);
+        }
+    }
 
     // 원고만 플랜 가격 업데이트 함수
     function updateTextOnlyPricing() {
@@ -921,7 +979,7 @@ document.addEventListener('DOMContentLoaded', function() {
     document.getElementById('text-only-count').addEventListener('change', updateTextOnlyPricing);
     document.getElementById('premium-count').addEventListener('change', updatePremiumPricing);
 
-    // 비용 계산기 (새로운 가격 정책 적용)
+    // 비용 계산기 (DB 데이터 기반)
     function calculateCosts() {
         const monthlyPosts = parseInt(document.getElementById('monthlyPosts').value) || 0;
         const postCost = parseInt(document.getElementById('postCost').value) || 0;
@@ -934,23 +992,41 @@ document.addEventListener('DOMContentLoaded', function() {
         const revisionCost = 0; // 수정 비용 없음
         const currentTotal = baseCost + imageTotal + revisionCost;
         
-        // 쏙AI 비용 (프리미엄 플랜 기준으로 계산)
+        // 쏙AI 비용 (프리미엄 플랜 기준으로 계산, DB 데이터 사용)
         let aiCost = 0;
+        
+        // pricingData에서 프리미엄 플랜 가격 가져오기
+        const premium30 = pricingData.premium && pricingData.premium[30] ? pricingData.premium[30].price : 99000;
+        const premium60 = pricingData.premium && pricingData.premium[60] ? pricingData.premium[60].price : 159000;
+        const premium90 = pricingData.premium && pricingData.premium[90] ? pricingData.premium[90].price : 199000;
+        const premium100 = pricingData.premium && pricingData.premium[100] ? pricingData.premium[100].price : 229000;
+        
+        // 건당 단가 계산 (가장 큰 플랜 기준)
+        let perUnitPrice = 2211; // 기본값
+        if (pricingData.premium && pricingData.premium[100]) {
+            perUnitPrice = pricingData.premium[100].perUnit;
+        } else if (pricingData.premium && pricingData.premium[90]) {
+            perUnitPrice = pricingData.premium[90].perUnit;
+        }
+        
+        // 월 포스팅 수에 따른 비용 계산
         if (monthlyPosts <= 30) {
-            aiCost = 129000; // 프리미엄 30건
+            aiCost = premium30;
         } else if (monthlyPosts <= 60) {
-            aiCost = 159000; // 프리미엄 60건
+            aiCost = premium60;
         } else if (monthlyPosts <= 90) {
-            aiCost = 199000; // 프리미엄 90건
+            aiCost = premium90;
+        } else if (monthlyPosts <= 100) {
+            aiCost = premium100;
         } else {
-            // 90건 초과시 프리미엄 90건 기본 가격 + 추가 비용
-            const extraPosts = monthlyPosts - 90;
-            aiCost = 199000 + (extraPosts * 2211); // 건당 2,211원으로 계산
+            // 100건 초과시 프리미엄 100건 기본 가격 + 추가 비용
+            const extraPosts = monthlyPosts - 100;
+            aiCost = premium100 + (extraPosts * perUnitPrice);
         }
         
         // 절약 금액 및 비율
-        const savings = currentTotal - aiCost;
-        const savingsRate = Math.round((savings / currentTotal) * 100);
+        const savings = Math.max(0, currentTotal - aiCost);
+        const savingsRate = currentTotal > 0 ? Math.round((savings / currentTotal) * 100) : 0;
         
         // 결과 업데이트
         document.getElementById('currentCost').textContent = currentTotal.toLocaleString() + '원';
@@ -990,9 +1066,27 @@ document.addEventListener('DOMContentLoaded', function() {
     })();
 
     // 초기 UI 동기화
-    updateTextOnlyPricing();
-    updatePremiumPricing();
-    calculateCosts();
+    try {
+        // 데이터 유효성 검사
+        if (!pricingData.textOnly || Object.keys(pricingData.textOnly).length === 0) {
+            console.error('원고만 플랜 데이터가 없습니다. DB에서 플랜을 확인하세요.');
+        }
+        if (!pricingData.premium || Object.keys(pricingData.premium).length === 0) {
+            console.error('프리미엄 플랜 데이터가 없습니다. DB에서 플랜을 확인하세요.');
+        }
+        
+        // DB 데이터 기반으로 셀렉트 박스 옵션 생성
+        populatePlanSelectOptions();
+
+        // 초기 가격/계산기 동기화
+        updateTextOnlyPricing();
+        updatePremiumPricing();
+        calculateCosts();
+    } catch (error) {
+        console.error('가격 정보 초기화 오류:', error);
+        // 기본값으로 폴백
+        console.log('기본 가격 정보를 사용합니다.');
+    }
 
     // 포트원 V2 결제 설정
     const PORTONE_STORE_ID = 'store-83c00d04-681f-42f5-9407-47b352217561';

@@ -1,7 +1,7 @@
 from flask import render_template, request, jsonify
 from flask_login import current_user, login_required
 from app.main import bp
-from app.models import Post, Category, Tag, Subscription, PopupNotice
+from app.models import Post, Category, Tag, Subscription, PopupNotice, SubscriptionPlan
 from app import db
 from datetime import datetime
 import logging
@@ -50,6 +50,10 @@ def pricing():
     available_upgrades = []
     user_promotion = None
     
+    # DB에서 활성화된 플랜 목록 조회
+    active_plans = SubscriptionPlan.query.filter_by(is_active=True).order_by(SubscriptionPlan.display_order).all()
+    plans_dict = {plan.plan_code: plan.to_dict() for plan in active_plans}
+    
     # 로그인된 사용자의 구독(최신 1건) 확인
     if current_user.is_authenticated:
         from app.utils.promotions import get_user_promotion
@@ -72,44 +76,44 @@ def pricing():
                          current_subscription=current_subscription,
                          available_upgrades=available_upgrades,
                          within_paid_through=within_paid_through if current_user.is_authenticated else False,
-                         user_promotion=user_promotion)
+                         user_promotion=user_promotion,
+                         plans=plans_dict)
 
 def _get_available_upgrades(current_plan_code):
-    """현재 플랜에서 업그레이드 가능한 플랜들을 반환"""
-    # 플랜 정보 정의 (프리미엄 플랜이 원고만 플랜보다 무조건 상위)
-    plan_hierarchy = {
-        # 원고만 플랜 (레벨 1-3)
-        'text_only_30': {'level': 1, 'type': 'text_only', 'count': 30},
-        'text_only_60': {'level': 2, 'type': 'text_only', 'count': 60},
-        'text_only_90': {'level': 3, 'type': 'text_only', 'count': 90},
-        # 프리미엄 플랜 (레벨 10-12, 원고만 플랜보다 무조건 상위)
-        'premium_30': {'level': 10, 'type': 'premium', 'count': 30},
-        'premium_60': {'level': 11, 'type': 'premium', 'count': 60},
-        'premium_90': {'level': 12, 'type': 'premium', 'count': 90},
-    }
+    """현재 플랜에서 업그레이드 가능한 플랜들을 반환 (DB 기반 동적 계산)"""
     
-    # 플랜 가격 정보
-    plan_prices = {
-        'text_only_30': {'price': 79000, 'name': '원고만 30건'},
-        'text_only_60': {'price': 129000, 'name': '원고만 60건'},
-        'text_only_90': {'price': 159000, 'name': '원고만 90건'},
-        'premium_30': {'price': 129000, 'name': '프리미엄 30건'},
-        'premium_60': {'price': 159000, 'name': '프리미엄 60건'},
-        'premium_90': {'price': 199000, 'name': '프리미엄 90건'},
-    }
+    def get_plan_level(plan):
+        """플랜 객체로부터 레벨 계산
+        규칙: 프리미엄 플랜이 원고만 플랜보다 무조건 상위
+        같은 타입 내에서는 크레딧 수가 많을수록 상위
+        """
+        # 타입별 기본 레벨: text_only=0, premium=1000
+        type_base = 1000 if plan.plan_type == 'premium' else 0
+        # 크레딧 수를 레벨에 추가
+        return type_base + plan.credits
     
-    current_level = plan_hierarchy.get(current_plan_code, {}).get('level', 0)
+    # 현재 플랜 조회
+    current_plan = SubscriptionPlan.query.filter_by(plan_code=current_plan_code).first()
+    if not current_plan:
+        return []
+    
+    current_level = get_plan_level(current_plan)
     available_upgrades = []
     
-    for plan_code, info in plan_hierarchy.items():
-        if info['level'] > current_level:
-            plan_info = plan_prices.get(plan_code, {})
+    # DB에서 활성화된 플랜 조회
+    active_plans = SubscriptionPlan.query.filter_by(is_active=True).order_by(SubscriptionPlan.display_order).all()
+    
+    for plan in active_plans:
+        plan_level = get_plan_level(plan)
+        
+        # 현재 플랜보다 레벨이 높은 플랜만 업그레이드 가능
+        if plan_level > current_level:
             available_upgrades.append({
-                'plan_code': plan_code,
-                'name': plan_info.get('name', plan_code),
-                'price': plan_info.get('price', 0),
-                'type': info['type'],
-                'count': info['count']
+                'plan_code': plan.plan_code,
+                'name': plan.plan_name,
+                'price': plan.amount,
+                'type': plan.plan_type,
+                'count': plan.credits
             })
     
     return available_upgrades

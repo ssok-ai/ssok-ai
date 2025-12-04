@@ -406,6 +406,13 @@
                             <span>결제/구독 관리</span>
                         </a>
                     </li>
+                    <li>
+                        <a href="{{ url_for('admin.subscription_plans') }}" 
+                           class="nav-item flex items-center px-4 py-3 {% if request.endpoint in ['admin.subscription_plans', 'admin.new_subscription_plan', 'admin.edit_subscription_plan'] %}active{% endif %}">
+                            <i class="fas fa-list-alt nav-icon mr-3"></i>
+                            <span>구독 플랜 관리</span>
+                        </a>
+                    </li>
                      <li>
                          <a href="{{ url_for('admin.support_tickets') }}" 
                             class="nav-item flex items-center px-4 py-3 {% if request.endpoint in ['admin.support_tickets','admin.admin_ticket_detail'] %}active{% endif %}">

@@ -8,7 +8,7 @@ import requests
 import logging
 
 from app import db
-from app.models import Subscription, BillingProfile
+from app.models import Subscription, BillingProfile, SubscriptionPlan
 
 
 logger = logging.getLogger(__name__)
@@ -89,14 +89,18 @@ def start_subscription_renewal_scheduler(app, interval_seconds: int = 300, batch
                     from app.utils.credits import add_credit_bucket
                     from app.utils.promotions import get_credit_multiplier, increment_monthly_bonus_count
                     
-                    # 플랜 정보 가져오기 (PLANS 딕셔너리는 payments 모듈에 있음)
-                    # 간단하게 plan_code 파싱하여 크레딧 수 계산
+                    # DB에서 플랜 정보 조회
                     plan_code = sub.plan_code
-                    plan_credits_map = {
-                        'text_only_30': 30, 'text_only_60': 60, 'text_only_90': 90,
-                        'premium_30': 30, 'premium_60': 60, 'premium_90': 90
-                    }
-                    base_credits = plan_credits_map.get(plan_code, 0)
+                    plan = SubscriptionPlan.query.filter_by(plan_code=plan_code).first()
+                    
+                    if not plan:
+                        logger.warning(f"[renew] 플랜을 찾을 수 없음: {plan_code}, 크레딧 지급 스킵")
+                        base_credits = 0
+                    elif not plan.is_active:
+                        logger.warning(f"[renew] 비활성화된 플랜: {plan_code}, 크레딧 지급 스킵")
+                        base_credits = 0
+                    else:
+                        base_credits = plan.credits
                     
                     if base_credits > 0:
                         # 프로모션 배수 체크

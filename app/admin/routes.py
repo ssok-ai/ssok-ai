@@ -19,6 +19,7 @@ from app.models import (
     PopupNotice,
     Promotion,
     UserPromotion,
+    SubscriptionPlan,
 )
 from app import db
 from app.utils.markdown_helper import safe_markdown
@@ -2345,3 +2346,209 @@ def check_apis():
         'apis': results,
         'checked_at': datetime.utcnow().isoformat()
     })
+
+
+# ==================== 구독 플랜 관리 ====================
+
+@bp.route('/subscription-plans')
+@login_required
+@admin_required
+def subscription_plans():
+    """구독 플랜 목록 페이지"""
+    plans = SubscriptionPlan.query.order_by(SubscriptionPlan.display_order, SubscriptionPlan.id).all()
+    
+    # 각 플랜별 사용 중인 구독 수 계산
+    plans_with_usage = []
+    for plan in plans:
+        active_subscriptions = Subscription.query.filter_by(
+            plan_code=plan.plan_code,
+            status='active'
+        ).count()
+        
+        plan_dict = plan.to_dict()
+        plan_dict['active_subscriptions'] = active_subscriptions
+        plans_with_usage.append(plan_dict)
+    
+    return render_template('admin/subscription_plans.html', plans=plans_with_usage)
+
+
+@bp.route('/subscription-plans/new', methods=['GET', 'POST'])
+@login_required
+@admin_required
+def new_subscription_plan():
+    """새 구독 플랜 생성"""
+    if request.method == 'POST':
+        try:
+            data = request.form
+            
+            # 필수 필드 검증
+            plan_code = data.get('plan_code', '').strip()
+            if not plan_code:
+                flash('플랜 코드는 필수입니다.', 'error')
+                return redirect(url_for('admin.new_subscription_plan'))
+            
+            # 중복 체크
+            existing = SubscriptionPlan.query.filter_by(plan_code=plan_code).first()
+            if existing:
+                flash(f'플랜 코드 "{plan_code}"는 이미 존재합니다.', 'error')
+                return redirect(url_for('admin.new_subscription_plan'))
+            
+            # Features 처리 (여러 개 입력 가능)
+            features = []
+            for key in request.form.keys():
+                if key.startswith('feature_'):
+                    feature = request.form.get(key, '').strip()
+                    if feature:
+                        features.append(feature)
+            
+            # 새 플랜 생성
+            new_plan = SubscriptionPlan(
+                plan_code=plan_code,
+                plan_type=data.get('plan_type', 'custom'),
+                plan_name=data.get('plan_name', ''),
+                description=data.get('description', ''),
+                amount=int(data.get('amount', 0)),
+                credits=int(data.get('credits', 0)),
+                trial_price=int(data.get('trial_price', 0)) if data.get('trial_price') else None,
+                msrp_price=int(data.get('msrp_price', 0)) if data.get('msrp_price') else None,
+                per_unit_price=int(data.get('per_unit_price', 0)) if data.get('per_unit_price') else None,
+                features=features if features else None,
+                display_order=int(data.get('display_order', 0)),
+                is_active=bool(data.get('is_active'))
+            )
+            
+            db.session.add(new_plan)
+            db.session.commit()
+            
+            flash(f'플랜 "{new_plan.plan_name}"이 생성되었습니다.', 'success')
+            return redirect(url_for('admin.subscription_plans'))
+            
+        except Exception as e:
+            db.session.rollback()
+            flash(f'플랜 생성 중 오류가 발생했습니다: {str(e)}', 'error')
+            return redirect(url_for('admin.new_subscription_plan'))
+    
+    return render_template('admin/edit_subscription_plan.html', plan=None)
+
+
+@bp.route('/subscription-plans/<int:plan_id>/edit', methods=['GET', 'POST'])
+@login_required
+@admin_required
+def edit_subscription_plan(plan_id):
+    """구독 플랜 수정"""
+    plan = SubscriptionPlan.query.get_or_404(plan_id)
+    
+    if request.method == 'POST':
+        try:
+            data = request.form
+            
+            # Features 처리
+            features = []
+            for key in request.form.keys():
+                if key.startswith('feature_'):
+                    feature = request.form.get(key, '').strip()
+                    if feature:
+                        features.append(feature)
+            
+            # 플랜 업데이트 (plan_code는 변경 불가)
+            plan.plan_type = data.get('plan_type', plan.plan_type)
+            plan.plan_name = data.get('plan_name', plan.plan_name)
+            plan.description = data.get('description', '')
+            plan.amount = int(data.get('amount', plan.amount))
+            plan.credits = int(data.get('credits', plan.credits))
+            plan.trial_price = int(data.get('trial_price', 0)) if data.get('trial_price') else None
+            plan.msrp_price = int(data.get('msrp_price', 0)) if data.get('msrp_price') else None
+            plan.per_unit_price = int(data.get('per_unit_price', 0)) if data.get('per_unit_price') else None
+            plan.features = features if features else None
+            plan.display_order = int(data.get('display_order', plan.display_order))
+            plan.is_active = bool(data.get('is_active'))
+            plan.updated_at = datetime.utcnow()
+            
+            db.session.commit()
+            
+            flash(f'플랜 "{plan.plan_name}"이 수정되었습니다.', 'success')
+            return redirect(url_for('admin.subscription_plans'))
+            
+        except Exception as e:
+            db.session.rollback()
+            flash(f'플랜 수정 중 오류가 발생했습니다: {str(e)}', 'error')
+            return redirect(url_for('admin.edit_subscription_plan', plan_id=plan_id))
+    
+    return render_template('admin/edit_subscription_plan.html', plan=plan)
+
+
+@bp.route('/subscription-plans/<int:plan_id>/delete', methods=['POST'])
+@login_required
+@admin_required
+def delete_subscription_plan(plan_id):
+    """구독 플랜 삭제"""
+    try:
+        plan = SubscriptionPlan.query.get_or_404(plan_id)
+        
+        # 사용 중인 구독이 있는지 확인
+        active_subs = Subscription.query.filter_by(plan_code=plan.plan_code).count()
+        if active_subs > 0:
+            return jsonify({
+                'success': False,
+                'error': f'이 플랜을 사용하는 구독이 {active_subs}개 있어 삭제할 수 없습니다.'
+            }), 400
+        
+        plan_name = plan.plan_name
+        db.session.delete(plan)
+        db.session.commit()
+        
+        return jsonify({
+            'success': True,
+            'message': f'플랜 "{plan_name}"이 삭제되었습니다.'
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({
+            'success': False,
+            'error': f'플랜 삭제 중 오류가 발생했습니다: {str(e)}'
+        }), 500
+
+
+@bp.route('/subscription-plans/<int:plan_id>/toggle', methods=['POST'])
+@login_required
+@admin_required
+def toggle_plan_status(plan_id):
+    """플랜 활성화/비활성화 토글"""
+    try:
+        plan = SubscriptionPlan.query.get_or_404(plan_id)
+        plan.is_active = not plan.is_active
+        plan.updated_at = datetime.utcnow()
+        db.session.commit()
+        
+        status_text = '활성화' if plan.is_active else '비활성화'
+        return jsonify({
+            'success': True,
+            'is_active': plan.is_active,
+            'message': f'플랜 "{plan.plan_name}"이 {status_text}되었습니다.'
+        })
+        
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({
+            'success': False,
+            'error': f'상태 변경 중 오류가 발생했습니다: {str(e)}'
+        }), 500
+
+
+@bp.route('/api/subscription-plans/<int:plan_id>')
+@login_required
+@admin_required
+def api_plan_detail(plan_id):
+    """플랜 상세 정보 API"""
+    try:
+        plan = SubscriptionPlan.query.get_or_404(plan_id)
+        return jsonify({
+            'success': True,
+            'plan': plan.to_dict()
+        })
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'error': str(e)
+        }), 404

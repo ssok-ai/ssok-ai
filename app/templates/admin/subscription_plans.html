@@ -1,0 +1,292 @@
+{% extends "admin/base.html" %}
+
+{% block title %}구독 플랜 관리 - 관리자{% endblock %}
+
+{% block page_title %}구독 플랜 관리{% endblock %}
+{% block page_description %}구독 플랜을 추가, 수정, 삭제할 수 있습니다{% endblock %}
+
+{% block admin_content %}
+<!-- Flash Messages -->
+{% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+        <div class="mb-6 space-y-2">
+            {% for category, message in messages %}
+                <div class="alert {{ 'bg-red-50 border-red-200 text-red-800' if category == 'error' else 'bg-green-50 border-green-200 text-green-800' }} border rounded-lg p-4 flex items-center justify-between">
+                    <span>{{ message }}</span>
+                    <button onclick="this.parentElement.remove()" class="text-gray-500 hover:text-gray-700">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+            {% endfor %}
+        </div>
+    {% endif %}
+{% endwith %}
+
+<!-- Header with Add Button -->
+<div class="flex justify-between items-center mb-6">
+    <div>
+        <h3 class="text-xl font-bold text-gray-900">전체 플랜 목록</h3>
+        <p class="text-sm text-gray-500 mt-1">총 {{ plans|length }}개의 플랜</p>
+    </div>
+    <a href="{{ url_for('admin.new_subscription_plan') }}" class="btn btn-primary">
+        <i class="fas fa-plus mr-2"></i>새 플랜 추가
+    </a>
+</div>
+
+<!-- Plans Table -->
+<div class="card">
+    <div class="overflow-x-auto">
+        <table class="table w-full">
+            <thead>
+                <tr>
+                    <th class="text-center">순서</th>
+                    <th>플랜 코드</th>
+                    <th>타입</th>
+                    <th>플랜 이름</th>
+                    <th class="text-right">금액</th>
+                    <th class="text-center">크레딧</th>
+                    <th class="text-center">사용 중</th>
+                    <th class="text-center">상태</th>
+                    <th class="text-center">작업</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% if plans %}
+                    {% for plan in plans %}
+                    <tr>
+                        <td class="text-center">
+                            <span class="inline-flex items-center justify-center w-8 h-8 rounded-full bg-gray-100 text-gray-700 font-semibold text-sm">
+                                {{ plan.display_order }}
+                            </span>
+                        </td>
+                        <td>
+                            <code class="px-2 py-1 bg-gray-100 text-gray-800 rounded text-sm font-mono">{{ plan.plan_code }}</code>
+                        </td>
+                        <td>
+                            {% if plan.plan_type == 'text_only' %}
+                                <span class="status-badge" style="background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%); color: white; padding: 4px 10px; border-radius: 6px; font-size: 0.75rem; font-weight: 600;">원고만</span>
+                            {% elif plan.plan_type == 'premium' %}
+                                <span class="status-badge" style="background: linear-gradient(135deg, #10b981 0%, #059669 100%); color: white; padding: 4px 10px; border-radius: 6px; font-size: 0.75rem; font-weight: 600;">프리미엄</span>
+                            {% else %}
+                                <span class="status-badge" style="background: linear-gradient(135deg, #6b7280 0%, #4b5563 100%); color: white; padding: 4px 10px; border-radius: 6px; font-size: 0.75rem; font-weight: 600;">{{ plan.plan_type }}</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <div class="font-medium text-gray-900">{{ plan.plan_name }}</div>
+                            {% if plan.description %}
+                                <div class="text-sm text-gray-500 mt-1">{{ plan.description[:50] }}{% if plan.description|length > 50 %}...{% endif %}</div>
+                            {% endif %}
+                        </td>
+                        <td class="text-right">
+                            <span class="font-semibold text-gray-900">{{ "{:,}".format(plan.amount) }}</span>
+                            <span class="text-gray-500 text-sm">원</span>
+                        </td>
+                        <td class="text-center">
+                            <span class="inline-flex items-center px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 text-sm font-medium">
+                                {{ plan.credits }}개
+                            </span>
+                        </td>
+                        <td class="text-center">
+                            {% if plan.active_subscriptions > 0 %}
+                                <span class="inline-flex items-center px-2.5 py-1 rounded-full bg-orange-50 text-orange-700 text-sm font-medium">
+                                    <i class="fas fa-users mr-1"></i>{{ plan.active_subscriptions }}개
+                                </span>
+                            {% else %}
+                                <span class="text-gray-400 text-sm">0개</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-center">
+                            <label class="relative inline-flex items-center cursor-pointer">
+                                <input type="checkbox" 
+                                       class="sr-only peer plan-toggle" 
+                                       data-plan-id="{{ plan.id }}"
+                                       {% if plan.is_active %}checked{% endif %}>
+                                <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-green-500"></div>
+                                <span class="ml-2 text-sm font-medium toggle-label {{ 'text-green-600' if plan.is_active else 'text-gray-500' }}">
+                                    {{ '활성' if plan.is_active else '비활성' }}
+                                </span>
+                            </label>
+                        </td>
+                        <td class="text-center">
+                            <div class="flex items-center justify-center gap-2">
+                                <a href="{{ url_for('admin.edit_subscription_plan', plan_id=plan.id) }}" 
+                                   class="btn btn-secondary text-sm" 
+                                   title="수정">
+                                    <i class="fas fa-edit"></i>
+                                </a>
+                                {% if plan.active_subscriptions == 0 %}
+                                <button class="btn btn-danger text-sm delete-plan" 
+                                        data-plan-id="{{ plan.id }}"
+                                        data-plan-name="{{ plan.plan_name }}"
+                                        title="삭제">
+                                    <i class="fas fa-trash"></i>
+                                </button>
+                                {% else %}
+                                <button class="btn btn-secondary text-sm opacity-50 cursor-not-allowed" 
+                                        disabled
+                                        title="사용 중인 구독이 있어 삭제할 수 없습니다">
+                                    <i class="fas fa-lock"></i>
+                                </button>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                {% else %}
+                    <tr>
+                        <td colspan="9" class="text-center py-12">
+                            <div class="flex flex-col items-center justify-center text-gray-400">
+                                <i class="fas fa-inbox text-4xl mb-3"></i>
+                                <p class="text-lg font-medium">등록된 플랜이 없습니다</p>
+                                <p class="text-sm mt-1">새 플랜을 추가해보세요</p>
+                            </div>
+                        </td>
+                    </tr>
+                {% endif %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Info Box -->
+<div class="mt-6 p-4 bg-blue-50 border border-blue-200 rounded-lg">
+    <div class="flex items-start">
+        <i class="fas fa-info-circle text-blue-500 mt-0.5 mr-3"></i>
+        <div class="text-sm text-blue-800">
+            <p class="font-medium mb-1">플랜 관리 안내</p>
+            <ul class="list-disc list-inside space-y-1 text-blue-700">
+                <li>플랜 순서는 display_order 값으로 정렬됩니다</li>
+                <li>사용 중인 구독이 있는 플랜은 삭제할 수 없습니다</li>
+                <li>비활성화된 플랜은 새로운 구독에서 선택할 수 없습니다</li>
+            </ul>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // 플랜 활성화/비활성화 토글
+    document.querySelectorAll('.plan-toggle').forEach(function(checkbox) {
+        checkbox.addEventListener('change', function() {
+            const planId = this.dataset.planId;
+            const isChecked = this.checked;
+            const label = this.parentElement.querySelector('.toggle-label');
+            
+            fetch(`/admin/subscription-plans/${planId}/toggle`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                }
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    // 라벨 업데이트
+                    if (data.is_active) {
+                        label.classList.remove('text-gray-500');
+                        label.classList.add('text-green-600');
+                        label.textContent = '활성';
+                    } else {
+                        label.classList.remove('text-green-600');
+                        label.classList.add('text-gray-500');
+                        label.textContent = '비활성';
+                    }
+                    
+                    // 토스트 알림
+                    showToast('success', data.message);
+                } else {
+                    // 실패 시 체크박스 되돌리기
+                    checkbox.checked = !isChecked;
+                    showToast('error', data.error || '상태 변경에 실패했습니다.');
+                }
+            })
+            .catch(error => {
+                // 오류 시 체크박스 되돌리기
+                checkbox.checked = !isChecked;
+                showToast('error', '상태 변경 중 오류가 발생했습니다.');
+                console.error('Error:', error);
+            });
+        });
+    });
+    
+    // 플랜 삭제
+    document.querySelectorAll('.delete-plan').forEach(function(button) {
+        button.addEventListener('click', function() {
+            const planId = this.dataset.planId;
+            const planName = this.dataset.planName;
+            
+            if (!confirm(`정말로 "${planName}" 플랜을 삭제하시겠습니까?\n\n이 작업은 되돌릴 수 없습니다.`)) {
+                return;
+            }
+            
+            fetch(`/admin/subscription-plans/${planId}/delete`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                }
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    showToast('success', data.message);
+                    setTimeout(() => location.reload(), 1000);
+                } else {
+                    showToast('error', data.error || '삭제에 실패했습니다.');
+                }
+            })
+            .catch(error => {
+                showToast('error', '삭제 중 오류가 발생했습니다.');
+                console.error('Error:', error);
+            });
+        });
+    });
+    
+    // 토스트 알림 함수
+    function showToast(type, message) {
+        const bgColor = type === 'success' ? 'bg-green-500' : 'bg-red-500';
+        const icon = type === 'success' ? 'fa-check-circle' : 'fa-exclamation-circle';
+        
+        const toast = document.createElement('div');
+        toast.className = `fixed top-5 right-5 ${bgColor} text-white px-6 py-4 rounded-lg shadow-lg z-50 flex items-center gap-3 animate-fade-in`;
+        toast.style.minWidth = '300px';
+        toast.innerHTML = `
+            <i class="fas ${icon}"></i>
+            <span class="flex-1">${message}</span>
+            <button onclick="this.parentElement.remove()" class="text-white hover:text-gray-200">
+                <i class="fas fa-times"></i>
+            </button>
+        `;
+        
+        document.body.appendChild(toast);
+        
+        // 3초 후 자동 제거
+        setTimeout(() => {
+            toast.style.opacity = '0';
+            toast.style.transform = 'translateX(100%)';
+            toast.style.transition = 'all 0.3s ease';
+            setTimeout(() => toast.remove(), 300);
+        }, 3000);
+    }
+});
+</script>
+
+<style>
+@keyframes fade-in {
+    from {
+        opacity: 0;
+        transform: translateX(100%);
+    }
+    to {
+        opacity: 1;
+        transform: translateX(0);
+    }
+}
+
+.animate-fade-in {
+    animation: fade-in 0.3s ease;
+}
+</style>
+{% endblock %}
+

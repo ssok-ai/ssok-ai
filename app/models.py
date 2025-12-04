@@ -762,3 +762,47 @@ class PopupNotice(db.Model):
             'created_at': self.created_at.isoformat() if self.created_at else None,
             'updated_at': self.updated_at.isoformat() if self.updated_at else None,
         }
+
+
+class SubscriptionPlan(db.Model):
+    """구독 플랜 마스터 테이블"""
+    __tablename__ = 'subscription_plans'
+    
+    id = db.Column(db.Integer, primary_key=True)
+    plan_code = db.Column(db.String(50), unique=True, nullable=False, index=True)
+    plan_type = db.Column(db.String(20), nullable=False, index=True)  # text_only, premium, custom
+    plan_name = db.Column(db.String(100), nullable=False)
+    description = db.Column(db.Text)
+    amount = db.Column(db.Integer, nullable=False)  # 월 구독 금액
+    credits = db.Column(db.Integer, nullable=False)  # 월 지급 크레딧
+    trial_price = db.Column(db.Integer)  # 체험단 비교 가격
+    msrp_price = db.Column(db.Integer)  # 정가
+    per_unit_price = db.Column(db.Integer)  # 건당 단가
+    features = db.Column(db.JSON)  # 플랜 기능 목록
+    display_order = db.Column(db.Integer, nullable=False, default=0, index=True)
+    is_active = db.Column(db.Boolean, nullable=False, default=True, index=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
+    
+    def to_dict(self):
+        """API 응답용 딕셔너리 변환"""
+        return {
+            'id': self.id,
+            'plan_code': self.plan_code,
+            'plan_type': self.plan_type,
+            'plan_name': self.plan_name,
+            'description': self.description,
+            'amount': self.amount,
+            'credits': self.credits,
+            'trial_price': self.trial_price,
+            'msrp_price': self.msrp_price,
+            'per_unit_price': self.per_unit_price,
+            'features': self.features if self.features else [],
+            'display_order': self.display_order,
+            'is_active': self.is_active,
+            'created_at': self.created_at.isoformat() if self.created_at else None,
+            'updated_at': self.updated_at.isoformat() if self.updated_at else None,
+        }
+    
+    def __repr__(self):
+        return f'<SubscriptionPlan {self.plan_code}: {self.plan_name}>'
