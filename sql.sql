@@ -346,6 +346,7 @@ CREATE TABLE `promotions` (
   `immediate_unlimited_days` INT NOT NULL DEFAULT 0 COMMENT '즉시 혜택 무제한 일수',
   -- 배수 정책
   `double_initial_credits` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '첫 결제 2배 여부 | 0=미적용, 1=적용',   -- 첫 결제 크레딧 *2
+  `double_initial_period` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '첫 결제 크레딧 기간 2배 | 0=미적용, 1=적용',   -- 첫 결제 크레딧 기간 *2 (30일→60일)
   `double_monthly_credits` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '월 충전 2배 여부 | 0=미적용, 1=적용',   -- 월 충전 *2
   `double_months` INT NULL COMMENT '월간 2배 적용 횟수 | NULL=무제한, 3=3회 제한',  -- 월 충전 *2 적용 개월 수. NULL이면 무제한
   `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,

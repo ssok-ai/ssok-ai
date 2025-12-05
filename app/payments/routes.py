@@ -409,38 +409,50 @@ def create_subscription():
         
         # 구독 시작 시 월 크레딧 지급 (프로모션 배수 적용)
         try:
-            from app.utils.promotions import get_credit_multiplier, mark_initial_bonus_used
+            from app.utils.promotions import get_credit_multiplier, get_credit_period_multiplier, mark_initial_bonus_used
             
             # 프로모션 배수 체크 (1 또는 2)
             multiplier = get_credit_multiplier(user_id=current_user.id, is_initial=True)
+            period_multiplier = get_credit_period_multiplier(user_id=current_user.id, is_initial=True)
             base_credits = float(plan_info.get('credits') or 0)
             actual_amount = base_credits * multiplier
+            days_valid = 30 * period_multiplier
             
             granted = add_credit_bucket(
                 user_id=current_user.id,
                 amount=actual_amount,
                 source='subscription',
                 reference_id=str(subscription.id),
-                days_valid=30,
+                days_valid=days_valid,
                 transaction_reason='subscription_grant',
                 transaction_details={
                     'plan_code': plan_code,
                     'payment_id': payment_id,
                     'base_credits': base_credits,
-                    'multiplier': multiplier
+                    'multiplier': multiplier,
+                    'period_multiplier': period_multiplier
                 }
             )
             
-            # 프로모션 배수가 적용되었으면 마킹
-            if multiplier == 2:
+            # 프로모션 배수가 적용되었으면 마킹 (크레딧 수량 2배 또는 기간 2배 중 하나라도 적용되면)
+            if multiplier == 2 or period_multiplier == 2:
                 mark_initial_bonus_used(current_user.id)
-                logger.info(f"프로모션 첫 결제 2배 적용: user={current_user.id}, credits={actual_amount}")
+                if multiplier == 2 and period_multiplier == 2:
+                    logger.info(f"프로모션 첫 결제 2배 + 기간 2배 적용: user={current_user.id}, credits={actual_amount}, days={days_valid}")
+                elif multiplier == 2:
+                    logger.info(f"프로모션 첫 결제 2배 적용: user={current_user.id}, credits={actual_amount}")
+                else:
+                    logger.info(f"프로모션 첫 결제 크레딧 기간 2배 적용: user={current_user.id}, days={days_valid}")
             
             db.session.commit()
             
             message = '구독이 성공적으로 시작되었습니다!'
-            if multiplier == 2:
+            if multiplier == 2 and period_multiplier == 2:
+                message = '구독이 성공적으로 시작되었습니다! 프로모션 혜택으로 크레딧이 2배 지급되고 유효기간도 2배(60일)로 연장되었습니다!'
+            elif multiplier == 2:
                 message = '구독이 성공적으로 시작되었습니다! 프로모션 혜택으로 크레딧이 2배 지급되었습니다!'
+            elif period_multiplier == 2:
+                message = '구독이 성공적으로 시작되었습니다! 프로모션 혜택으로 크레딧 유효기간이 2배(60일)로 연장되었습니다!'
             
             return jsonify({
                 'success': True,
@@ -449,7 +461,9 @@ def create_subscription():
                 'message': message,
                 'granted_credits': actual_amount,
                 'base_credits': base_credits,
-                'multiplier': multiplier
+                'multiplier': multiplier,
+                'period_multiplier': period_multiplier,
+                'days_valid': days_valid
             })
             
         except Exception as grant_err:

@@ -1930,6 +1930,7 @@ def new_promotion():
             immediate_credits = int(request.form.get('immediate_credits', 0) or 0)
             immediate_unlimited_days = int(request.form.get('immediate_unlimited_days', 0) or 0)
             double_initial_credits = request.form.get('double_initial_credits') == 'on'
+            double_initial_period = request.form.get('double_initial_period') == 'on'
             double_monthly_credits = request.form.get('double_monthly_credits') == 'on'
             double_months = request.form.get('double_months', '').strip()
             
@@ -1953,6 +1954,7 @@ def new_promotion():
                 immediate_credits=immediate_credits,
                 immediate_unlimited_days=immediate_unlimited_days,
                 double_initial_credits=double_initial_credits,
+                double_initial_period=double_initial_period,
                 double_monthly_credits=double_monthly_credits,
                 double_months=int(double_months) if double_months else None
             )
@@ -1995,6 +1997,7 @@ def edit_promotion(id):
             promotion.immediate_credits = int(request.form.get('immediate_credits', 0) or 0)
             promotion.immediate_unlimited_days = int(request.form.get('immediate_unlimited_days', 0) or 0)
             promotion.double_initial_credits = request.form.get('double_initial_credits') == 'on'
+            promotion.double_initial_period = request.form.get('double_initial_period') == 'on'
             promotion.double_monthly_credits = request.form.get('double_monthly_credits') == 'on'
             
             double_months = request.form.get('double_months', '').strip()

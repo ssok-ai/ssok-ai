@@ -103,6 +103,8 @@ def apply_promotion_to_user(user_id: int, promotion_id: int, code: str) -> Tuple
         # 배수 정책 정보 추가
         if promo.double_initial_credits:
             benefits['double_initial_credits'] = True
+        if promo.double_initial_period:
+            benefits['double_initial_period'] = True
         if promo.double_monthly_credits:
             benefits['double_monthly_credits'] = True
             benefits['double_months'] = promo.double_months
@@ -220,6 +222,38 @@ def increment_monthly_bonus_count(user_id: int) -> bool:
         db.session.rollback()
         logger.error(f"월간 보너스 카운트 증가 실패: user={user_id}, error={e}")
         return False
+
+
+def get_credit_period_multiplier(user_id: int, is_initial: bool = False) -> int:
+    """
+    크레딧 기간 배수 계산 (1 또는 2 반환)
+    
+    Args:
+        user_id: 사용자 ID
+        is_initial: True=첫 결제, False=월간 갱신
+        
+    Returns:
+        기간 배수 (1 또는 2)
+    """
+    try:
+        user_promo = get_user_promotion(user_id)
+        if not user_promo or not user_promo.promotion:
+            return 1
+        
+        promo = user_promo.promotion
+        
+        if is_initial:
+            # 첫 결제 크레딧 기간 배수 체크
+            if promo.double_initial_period and not user_promo.initial_bonus_applied:
+                logger.info(f"첫 결제 크레딧 기간 2배 적용: user={user_id}")
+                return 2
+        
+        return 1
+        
+    except Exception as e:
+        logger.error(f"크레딧 기간 배수 계산 실패: user={user_id}, is_initial={is_initial}, error={e}")
+        # 에러 시 항상 1 반환 (결제 흐름 방해 방지)
+        return 1
 
 
 def has_unlimited_access(user_id: int) -> bool:

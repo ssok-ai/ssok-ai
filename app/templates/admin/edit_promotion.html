@@ -118,6 +118,18 @@
                 </div>
                 
                 <div class="flex items-start">
+                    <input type="checkbox" name="double_initial_period" id="double_initial_period" 
+                           {{ 'checked' if promotion and promotion.double_initial_period else '' }}
+                           class="mt-1 mr-2">
+                    <div>
+                        <label for="double_initial_period" class="text-sm font-medium text-gray-700">
+                            첫 결제 크레딧 기간 2배
+                        </label>
+                        <p class="text-sm text-gray-500">최초 구독 결제 시 크레딧 유효기간 2배 (30일 → 60일)</p>
+                    </div>
+                </div>
+                
+                <div class="flex items-start">
                     <input type="checkbox" name="double_monthly_credits" id="double_monthly_credits" 
                            {{ 'checked' if promotion and promotion.double_monthly_credits else '' }}
                            class="mt-1 mr-2" onchange="toggleMonthsInput()">

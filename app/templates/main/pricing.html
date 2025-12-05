@@ -1128,6 +1128,9 @@ document.addEventListener('DOMContentLoaded', function() {
         if (benefits.double_initial_credits) {
             benefitText += `<li class="flex items-center"><i class="fas fa-check-circle text-green-500 mr-2"></i>첫 결제 크레딧 2배</li>`;
         }
+        if (benefits.double_initial_period) {
+            benefitText += `<li class="flex items-center"><i class="fas fa-check-circle text-green-500 mr-2"></i>첫 결제 크레딧 유효기간 2배 (60일)</li>`;
+        }
         if (benefits.double_monthly_credits) {
             const monthText = benefits.double_months ? `${benefits.double_months}개월` : '무제한';
             benefitText += `<li class="flex items-center"><i class="fas fa-check-circle text-green-500 mr-2"></i>월간 충전 2배 (${monthText})</li>`;

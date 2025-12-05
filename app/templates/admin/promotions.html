@@ -64,6 +64,9 @@
                         {% if promo.double_initial_credits %}
                         <div>첫 결제 2배</div>
                         {% endif %}
+                        {% if promo.double_initial_period %}
+                        <div>첫 결제 크레딧 기간 2배</div>
+                        {% endif %}
                         {% if promo.double_monthly_credits %}
                         <div>월간 2배 {% if promo.double_months %}({{ promo.double_months }}회){% else %}(무제한){% endif %}</div>
                         {% endif %}

@@ -300,7 +300,7 @@ alzal_blog/
 - `api_payments_metrics()`: 결제 지표 API
 - `api_cancel_subscription()`: 구독 취소 API
 - `promotions()`: 프로모션 목록 페이지
-- `new_promotion()`: 프로모션 생성
+- `new_promotion()`: 프로모션 생성 (즉시 혜택, 첫 결제 2배, 첫 결제 크레딧 기간 2배, 월간 2배 설정)
 - `edit_promotion()`: 프로모션 수정
 - `delete_promotion()`: 프로모션 삭제
 - `toggle_promotion()`: 프로모션 활성/비활성 토글
@@ -322,7 +322,7 @@ alzal_blog/
 - `initiate_subscription()`: 정기결제 구독 시작
 - `billing_key_direct()`: 빌링키로 직접 빌링 프로파일 생성
 - `billing_key_callback()`: 빌링키 발급 완료 콜백
-- `create_subscription()`: 구독 생성 및 첫 결제 처리 (프로모션 배수 적용)
+- `create_subscription()`: 구독 생성 및 첫 결제 처리 (프로모션 배수 적용: 크레딧 수량 2배, 크레딧 기간 2배)
 - `cancel_subscription()`: 구독 취소
 - `my_subscriptions()`: 내 구독 목록 조회
 - `webhook()`: 포트원 웹훅 처리

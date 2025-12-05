@@ -615,6 +615,7 @@ class Promotion(db.Model):
     
     # 배수 정책
     double_initial_credits = db.Column(db.Boolean, nullable=False, default=False)  # 첫 결제 2배
+    double_initial_period = db.Column(db.Boolean, nullable=False, default=False)  # 첫 결제 크레딧 기간 2배
     double_monthly_credits = db.Column(db.Boolean, nullable=False, default=False)  # 월 충전 2배
     double_months = db.Column(db.Integer, nullable=True)  # 월간 2배 적용 횟수, NULL=무제한
     
@@ -662,6 +663,7 @@ class Promotion(db.Model):
             'immediate_credits': self.immediate_credits,
             'immediate_unlimited_days': self.immediate_unlimited_days,
             'double_initial_credits': self.double_initial_credits,
+            'double_initial_period': self.double_initial_period,
             'double_monthly_credits': self.double_monthly_credits,
             'double_months': self.double_months,
             'created_at': self.created_at.isoformat(),
