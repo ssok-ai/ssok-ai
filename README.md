@@ -815,9 +815,17 @@ print(f"발송 결과: {'성공' if result else '실패'}")
 - **백엔드**: Flask + SQLAlchemy
 - **데이터베이스**: MySQL (AWS RDS)
 - **이메일**: SMTP (Gmail 앱 비밀번호 권장)
-- **AI 엔진**: Google Gemini + Veo3
+- **AI 엔진**: 
+  - **제목 생성 (메인)**: Claude Sonnet 4.5
+  - **제목 생성 (폴백)**: Gemini 3 Flash Preview (thinking_level: MEDIUM, temp: 1.3)
+  - **본문 생성**: Gemini 3 Pro Preview (thinking_level: HIGH, temp: 1.3)
+  - **이미지 프롬프트 생성 (플레이스홀더 기반)**: Gemini 3 Pro Preview (thinking_level: HIGH, temp: 1.1)
+  - **이미지 프롬프트 생성 (기본)**: Gemini 3 Pro Preview (thinking_level: HIGH, temp: 1.1)
+  - **이미지 생성**: Imagen 4.0
+  - **원장님 사진 합성 판정**: Gemini 2.5 Flash (temp: 0.1)
+  - **원장님 이미지 합성**: Gemini 3 Pro Image Preview (해상도: 1K, temp: 0, top_p: 0)
+  - **영상/GIF 생성**: Sora 2 (우선) → Veo 2.0 (폴백)
 - **결제**: 포트원 V2 (토스페이먼츠)
-- **이메일**: SMTP
 - **파일 저장**: 로컬 스토리지
 - **팝업**: 전역 JS 로더(notice_popup.js) + 관리자 CRUD
 

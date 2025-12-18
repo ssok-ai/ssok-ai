@@ -514,7 +514,7 @@ class AIContentGenerator:
             # Claude API 호출
             response = call_claude_with_retry(
                 self.claude_client,
-                model="claude-sonnet-4-20250514",
+                model="claude-sonnet-4-5",
                 max_tokens=4000,
                 temperature=0.7,
                 system=system_prompt,
@@ -570,7 +570,8 @@ class AIContentGenerator:
             # 제목용 시스템 프롬프트 가져오기
             system_prompt = self._get_prompt_template('system_title')
             
-            model = "gemini-2.5-flash"
+            # 제목 생성 모델
+            model = "gemini-3-flash-preview"
             contents = [
                 types.Content(
                     role="user",
@@ -585,8 +586,8 @@ class AIContentGenerator:
             ]
             generate_content_config = types.GenerateContentConfig(
                 temperature=1.3,
-                thinking_config = types.ThinkingConfig(
-                    thinking_budget=-1,
+                thinking_config=types.ThinkingConfig(
+                    thinking_level="MEDIUM",
                 ),
                 tools=tools,
                 response_mime_type="text/plain",
@@ -673,7 +674,8 @@ class AIContentGenerator:
                 # 신규 시스템 프롬프트가 없다면 기본 system_content로 폴백
                 system_prompt = self._get_prompt_template('system_content')
             
-            model = "gemini-2.5-pro"
+            # 블로그 본문 생성 모델
+            model = "gemini-3-pro-preview"
             contents = [
                 types.Content(
                     role="user",
@@ -688,8 +690,8 @@ class AIContentGenerator:
             ]
             generate_content_config = types.GenerateContentConfig(
                 temperature=1.3,
-                thinking_config = types.ThinkingConfig(
-                    thinking_budget=-1,
+                thinking_config=types.ThinkingConfig(
+                    thinking_level="HIGH",
                 ),
                 tools=tools,
                 response_mime_type="text/plain",
@@ -770,7 +772,7 @@ class AIContentGenerator:
             
             images = []
             imagen_model_name = "imagen-4.0-generate-001"  # Imagen 모델명
-            gemini_image_gen_model_name = "gemini-2.5-flash-image-preview"  # 텍스트+이미지 합성 지원 모델 
+            gemini_image_gen_model_name = "gemini-3-pro-image-preview"  # 텍스트+이미지 합성 지원 모델 
 
             # 이미지 프롬프트 리스트를 사용하여 이미지 생성 (동시 최대 10개)
             max_images = min(len(image_prompts_list), 10)
@@ -853,13 +855,16 @@ class AIContentGenerator:
                             _config = _types.GenerateContentConfig(
                                 temperature=0,
                                 top_p=0,
-                                response_modalities=["TEXT", "IMAGE"],
+                                response_modalities=["IMAGE", "TEXT"],
+                                image_config=_types.ImageConfig(
+                                    image_size="1K",
+                                ),
                             )
 
                             # 재시도 래퍼 사용
                             image_generation_response = call_gemini_with_retry(
                                 self.gemini_client,
-                                model="gemini-2.5-flash-image-preview",
+                                model="gemini-3-pro-image-preview",
                                 contents=_contents,
                                 config=_config,
                             )
@@ -1071,7 +1076,8 @@ IMPORTANT REQUIREMENTS:
 - Make each prompt specific to its corresponding placeholder{" using section_title and context_snippet" if use_ctx else ""}
             """
             
-            model = "gemini-2.5-pro"
+            # 이미지 프롬프트 생성 모델
+            model = "gemini-3-pro-preview"
             contents = [
                 types.Content(
                     role="user",
@@ -1086,7 +1092,7 @@ IMPORTANT REQUIREMENTS:
             generate_content_config = types.GenerateContentConfig(
                 temperature=1.1,
                 thinking_config=types.ThinkingConfig(
-                    thinking_budget=-1,
+                    thinking_level="HIGH",
                 ),
                 tools=tools,
                 response_mime_type="text/plain",
@@ -1477,7 +1483,8 @@ IMPORTANT REQUIREMENTS:
 - Each prompt should be specific to the blog topic and content
             """
             
-            model = "gemini-2.5-pro"
+            # 기본 이미지 프롬프트 생성 모델
+            model = "gemini-3-pro-preview"
             contents = [
                 types.Content(
                     role="user",
@@ -1488,6 +1495,9 @@ IMPORTANT REQUIREMENTS:
             ]
             generate_content_config = types.GenerateContentConfig(
                 temperature=1.1,
+                thinking_config=types.ThinkingConfig(
+                    thinking_level="HIGH",
+                ),
                 response_mime_type="text/plain",
             )
             
