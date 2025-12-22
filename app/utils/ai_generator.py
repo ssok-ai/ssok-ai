@@ -771,8 +771,7 @@ class AIContentGenerator:
             director_photo_path = (request_data or {}).get('director_photo_path') or ''
             
             images = []
-            imagen_model_name = "imagen-4.0-generate-001"  # Imagen 모델명
-            gemini_image_gen_model_name = "gemini-3-pro-image-preview"  # 텍스트+이미지 합성 지원 모델 
+            gemini_image_gen_model_name = "gemini-3-pro-image-preview"  # 이미지 생성 모델 (텍스트 입력 또는 텍스트+이미지 합성) 
 
             # 이미지 프롬프트 리스트를 사용하여 이미지 생성 (동시 최대 10개)
             max_images = min(len(image_prompts_list), 10)
@@ -921,29 +920,82 @@ class AIContentGenerator:
                         # 합성 실패 시 일반 Imagen으로 폴백
                         print("합성 실패, Imagen 폴백 시도")
                     else:
-                        print(f"이미지 {idx+1}/{max_images}: Imagen API 사용")
+                        print(f"이미지 {idx+1}/{max_images}: Gemini 3 Pro Image Preview API 사용")
                     prompt_preview = str(prompt_text)[:100]
                     print(f"프롬프트: {prompt_preview}...")
 
-                    image_response = call_gemini_with_retry(
-                        self.gemini_client,
-                        model=imagen_model_name,
-                        prompt=str(prompt_text),
-                        config=types.GenerateImagesConfig(
-                            number_of_images=1,
-                            aspect_ratio="16:9",
-                            person_generation="allow_adult"
+                    # Gemini 3 Pro Image Preview로 이미지 생성 (텍스트만으로)
+                    from google.genai import types as _types
+                    _contents = [
+                        _types.Content(
+                            role="user",
+                            parts=[
+                                _types.Part.from_text(text=str(prompt_text)),
+                            ],
                         )
+                    ]
+                    _config = _types.GenerateContentConfig(
+                        temperature=0.4,
+                        top_p=0.95,
+                        response_modalities=["IMAGE", "TEXT"],
+                        image_config=_types.ImageConfig(
+                            image_size="1K",
+                            aspect_ratio="16:9",
+                        ),
                     )
 
-                    if image_response.generated_images and len(image_response.generated_images) > 0:
-                        generated_image = image_response.generated_images[0]
-                        if hasattr(generated_image, 'image') and generated_image.image:
-                            current_task_id = task_id or str(uuid.uuid4())
-                            image_filename = self._generate_image_filename(current_task_id, idx+1)
-                            image_path = self._save_image_to_file(generated_image.image, image_filename)
-                            if image_path:
+                    image_response = call_gemini_with_retry(
+                        self.gemini_client,
+                        model=gemini_image_gen_model_name,
+                        contents=_contents,
+                        config=_config,
+                    )
+
+                    # 응답에서 이미지 파트 추출
+                    img_part_data = None
+                    try:
+                        if (
+                            getattr(image_response, 'candidates', None) and
+                            image_response.candidates[0].content and
+                            image_response.candidates[0].content.parts
+                        ):
+                            for _part in image_response.candidates[0].content.parts:
+                                _inline = getattr(_part, 'inline_data', None)
+                                if (
+                                    _inline is not None and
+                                    hasattr(_inline, 'mime_type') and isinstance(_inline.mime_type, str) and _inline.mime_type.startswith('image/') and
+                                    hasattr(_inline, 'data')
+                                ):
+                                    img_part_data = _inline.data
+                                    break
+                    except Exception as _parse_e:
+                        print(f"Gemini 응답 파싱 실패: {_parse_e}")
+
+                    if img_part_data:
+                        try:
+                            print(f"🖼️ 이미지 바이트 길이: {len(img_part_data)}")
+                        except Exception:
+                            pass
+                        # 파일 저장
+                        current_task_id = task_id or str(uuid.uuid4())
+                        image_filename = self._generate_image_filename(current_task_id, idx+1)
+                        # 바이트를 파일로 저장 (JPEG 변환)
+                        try:
+                            from PIL import Image as _PIL, ImageFile as _ImageFile
+                            import io
+                            _ImageFile.LOAD_TRUNCATED_IMAGES = True
+                            img = _PIL.open(io.BytesIO(img_part_data))
+                            if img.mode in ('RGBA','LA','P'):
+                                bg = _PIL.new('RGB', img.size, (255,255,255))
+                                if img.mode == 'P':
+                                    img = img.convert('RGBA')
+                                bg.paste(img, mask=img.split()[-1] if img.mode=='RGBA' else None)
+                                img = bg
+                            path = self._save_image_to_file_bytes(img, image_filename)
+                            if path:
                                 return (idx, f"/static/generated_images/{image_filename}")
+                        except Exception as _save_e:
+                            print(f"이미지 저장 실패: {_save_e}")
                 except Exception as e:
                     print(f"이미지 {idx+1} 생성 실패: {e}")
                 return (idx, None)

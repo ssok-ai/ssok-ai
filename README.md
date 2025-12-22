@@ -821,7 +821,7 @@ print(f"발송 결과: {'성공' if result else '실패'}")
   - **본문 생성**: Gemini 3 Pro Preview (thinking_level: HIGH, temp: 1.3)
   - **이미지 프롬프트 생성 (플레이스홀더 기반)**: Gemini 3 Pro Preview (thinking_level: HIGH, temp: 1.1)
   - **이미지 프롬프트 생성 (기본)**: Gemini 3 Pro Preview (thinking_level: HIGH, temp: 1.1)
-  - **이미지 생성**: Imagen 4.0
+  - **이미지 생성 (일반)**: Gemini 3 Pro Image Preview (해상도: 1K, 비율: 16:9, temp: 0.4, top_p: 0.95)
   - **원장님 사진 합성 판정**: Gemini 2.5 Flash (temp: 0.1)
   - **원장님 이미지 합성**: Gemini 3 Pro Image Preview (해상도: 1K, temp: 0, top_p: 0)
   - **영상/GIF 생성**: Sora 2 (우선) → Veo 2.0 (폴백)
