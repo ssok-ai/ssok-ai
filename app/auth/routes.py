@@ -695,4 +695,40 @@ def reset_password(token):
             logger.error(f"비밀번호 재설정 오류: {e}", exc_info=True)
             flash('비밀번호 변경 중 오류가 발생했습니다.', 'error')
     
-    return render_template('auth/reset_password.html', token=token) 
+    return render_template('auth/reset_password.html', token=token)
+
+
+@bp.route('/promotions')
+@login_required
+def promotions():
+    """프로모션 페이지"""
+    from app.utils.promotions import get_user_promotion
+    
+    # 현재 사용자의 활성 프로모션 조회
+    user_promo = get_user_promotion(current_user.id)
+    
+    # 프로모션 정보와 혜택 상세 준비
+    promotion_data = None
+    if user_promo and user_promo.promotion:
+        promo = user_promo.promotion
+        promotion_data = {
+            'code': user_promo.code,
+            'name': promo.name,
+            'description': promo.description,
+            'status': user_promo.status,
+            'assigned_at': user_promo.assigned_at,
+            # 즉시 혜택
+            'immediate_credits': promo.immediate_credits,
+            'immediate_unlimited_days': promo.immediate_unlimited_days,
+            # 배수 정책
+            'double_initial_credits': promo.double_initial_credits,
+            'double_initial_period': promo.double_initial_period,
+            'double_monthly_credits': promo.double_monthly_credits,
+            'double_months': promo.double_months,
+            # 사용 상태
+            'initial_bonus_applied': user_promo.initial_bonus_applied,
+            'monthly_bonus_applied_count': user_promo.monthly_bonus_applied_count,
+            'last_billing_bonus_at': user_promo.last_billing_bonus_at,
+        }
+    
+    return render_template('auth/promotions.html', promotion_data=promotion_data) 

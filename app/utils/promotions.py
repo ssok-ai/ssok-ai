@@ -4,6 +4,7 @@
 from datetime import datetime, timedelta
 from typing import Optional, Tuple, Dict
 import logging
+from sqlalchemy import func
 
 from app import db
 from app.models import Promotion, UserPromotion, User
@@ -61,12 +62,13 @@ def apply_promotion_to_user(user_id: int, promotion_id: int, code: str) -> Tuple
             return False, '사용자를 찾을 수 없습니다.', {}
         
         # UserPromotion 레코드 생성
+        # assigned_at은 MySQL 서버 시간 사용
         user_promo = UserPromotion(
             user_id=user_id,
             promotion_id=promotion_id,
             code=code,
             status='active',
-            assigned_at=datetime.utcnow()
+            assigned_at=db.session.execute(db.text('SELECT NOW()')).scalar()
         )
         db.session.add(user_promo)
         db.session.flush()
@@ -94,7 +96,9 @@ def apply_promotion_to_user(user_id: int, promotion_id: int, code: str) -> Tuple
         
         # 즉시 혜택 2: 무제한 이용권 부여
         if promo.immediate_unlimited_days > 0:
-            unlimited_until = datetime.utcnow() + timedelta(days=promo.immediate_unlimited_days)
+            # DB 서버 현재 시간 조회
+            current_time = db.session.execute(db.text('SELECT NOW()')).scalar()
+            unlimited_until = current_time + timedelta(days=promo.immediate_unlimited_days)
             user.unlimited_until = unlimited_until
             benefits['unlimited_days'] = promo.immediate_unlimited_days
             benefits['unlimited_until'] = unlimited_until.isoformat()
@@ -213,7 +217,9 @@ def increment_monthly_bonus_count(user_id: int) -> bool:
             return False
         
         user_promo.monthly_bonus_applied_count += 1
-        user_promo.last_billing_bonus_at = datetime.utcnow()
+        # DB 서버 현재 시간 조회
+        current_time = db.session.execute(db.text('SELECT NOW()')).scalar()
+        user_promo.last_billing_bonus_at = current_time
         db.session.commit()
         logger.info(f"월간 보너스 카운트 증가: user={user_id}, count={user_promo.monthly_bonus_applied_count}")
         return True

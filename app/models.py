@@ -1,5 +1,6 @@
 from datetime import datetime
 from flask_login import UserMixin
+from sqlalchemy import func
 from app import db
 
 class User(UserMixin, db.Model):
@@ -680,7 +681,7 @@ class UserPromotion(db.Model):
     promotion_id = db.Column(db.Integer, db.ForeignKey('promotions.id'), nullable=False, index=True)
     code = db.Column(db.String(64), nullable=False)
     status = db.Column(db.String(20), nullable=False, default='active', index=True)  # active, expired, revoked
-    assigned_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    assigned_at = db.Column(db.DateTime, nullable=False, server_default=func.now())
     
     # 배수 사용 추적
     initial_bonus_applied = db.Column(db.Boolean, nullable=False, default=False)  # 첫 결제 배수 사용 완료

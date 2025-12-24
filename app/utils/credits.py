@@ -13,7 +13,7 @@ def _sync_available_credits(user: User) -> float:
 
     Returns: 가용 크레딧 수(float)
     """
-    now = datetime.utcnow()
+    now = db.session.execute(db.text('SELECT NOW()')).scalar()
     # 만료된 버킷은 잔량 0으로 간주
     active_buckets = (
         CreditBucket.query
@@ -69,7 +69,7 @@ def add_credit_bucket(
     if not user:
         raise ValueError('User not found')
 
-    expires_at = datetime.utcnow() + timedelta(days=days_valid)
+    expires_at = db.session.execute(db.text('SELECT NOW()')).scalar() + timedelta(days=days_valid)
     bucket = CreditBucket(
         user_id=user_id,
         source=source,

@@ -397,7 +397,7 @@ def create_subscription():
             payment_id=payment_id,
             order_name=payment_data['orderName'],
             status='active',
-            next_billing_at=datetime.utcnow() + timedelta(days=30)  # 30일 후 다음 결제
+            next_billing_at=db.session.execute(db.text('SELECT NOW()')).scalar() + timedelta(days=30)  # 30일 후 다음 결제
         )
         
         logger.info(f"구독 생성 중 - 결제 정보: pgTxId={payment_info.get('pgTxId')}, paidAt={payment_info.get('paidAt')}")
@@ -506,7 +506,7 @@ def cancel_subscription(subscription_id):
         
         # 구독 상태 변경
         subscription.status = 'cancelled'
-        subscription.updated_at = datetime.utcnow()
+        subscription.updated_at = db.session.execute(db.text('SELECT NOW()')).scalar()
         
         db.session.commit()
         
@@ -537,14 +537,14 @@ def reactivate_subscription(subscription_id):
             return jsonify({'success': False, 'error': '구독을 찾을 수 없습니다.'}), 404
 
         # 만료일 확인: 만료 전이면 재활성화 허용
-        now = datetime.utcnow()
+        now = db.session.execute(db.text('SELECT NOW()')).scalar()
         if not subscription.next_billing_at or subscription.next_billing_at < now:
             return jsonify({'success': False, 'error': '이미 만료된 구독입니다. 새로 구독을 시작해 주세요.'}), 400
 
         # 상태만 active로 복구
         if subscription.status != 'active':
             subscription.status = 'active'
-            subscription.updated_at = datetime.utcnow()
+            subscription.updated_at = db.session.execute(db.text('SELECT NOW()')).scalar()
             db.session.commit()
 
         return jsonify({'success': True, 'message': '구독이 재활성화되었습니다.'})
@@ -604,7 +604,7 @@ def webhook():
             subscription = Subscription.query.filter_by(payment_id=payment_id).first()
             if subscription:
                 subscription.status = 'active'
-                subscription.updated_at = datetime.utcnow()
+                subscription.updated_at = db.session.execute(db.text('SELECT NOW()')).scalar()
                 db.session.commit()
                 try:
                     # 갱신 결제(renew_ 접두사)에서만 월 크레딧 지급 (초기 결제는 create_subscription에서 처리)
@@ -665,7 +665,7 @@ def webhook():
             subscription = Subscription.query.filter_by(payment_id=payment_id).first()
             if subscription:
                 subscription.status = 'payment_failed'
-                subscription.updated_at = datetime.utcnow()
+                subscription.updated_at = db.session.execute(db.text('SELECT NOW()')).scalar()
                 db.session.commit()
         
         return jsonify({'success': True}), 200
@@ -960,7 +960,7 @@ def upgrade_subscription():
                         days_valid = 30
                         try:
                             if current_subscription.next_billing_at:
-                                remaining_seconds = (current_subscription.next_billing_at - datetime.utcnow()).total_seconds()
+                                remaining_seconds = (current_subscription.next_billing_at - db.session.execute(db.text('SELECT NOW()')).scalar()).total_seconds()
                                 days_valid = max(1, int(math.ceil(remaining_seconds / 86400.0)))
                         except Exception:
                             days_valid = 30
@@ -997,7 +997,7 @@ def upgrade_subscription():
         current_subscription.plan_name = new_plan_info['name']
         current_subscription.amount = new_plan_info['amount']
         current_subscription.order_name = f"{new_plan_info['name']} (월간 구독)"
-        current_subscription.updated_at = datetime.utcnow()
+        current_subscription.updated_at = db.session.execute(db.text('SELECT NOW()')).scalar()
         
         db.session.commit()
         
