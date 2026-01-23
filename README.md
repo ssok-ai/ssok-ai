@@ -83,7 +83,10 @@ alzal_blog/
 │   │   │   ├── login.html        # 단계별 UX 로그인 (이메일 인증)
 │   │   │   ├── register.html     # 단계별 UX 회원가입 (초대코드/명함)
 │   │   │   ├── profile.html      # 사용자 프로필 (통계 포함)
-│   │   │   └── edit_profile.html # 프로필 수정 (비밀번호 변경)
+│   │   │   ├── edit_profile.html # 프로필 수정 (비밀번호 변경)
+│   │   │   ├── forgot_password.html # 비밀번호 찾기 (이메일로 재설정 링크)
+│   │   │   ├── reset_password.html  # 비밀번호 재설정 (토큰 링크)
+│   │   │   └── forgot_username.html # 아이디 찾기 (이메일로 아이디 안내)
 │   │   ├── blog/                 # 블로그 관련 템플릿
 │   │   │   ├── ai_writer.html    # AI 작성기 (5단계 프로세스, 크레딧)
 │   │   │   ├── ai_writer_history.html # AI 콘텐츠 히스토리
@@ -202,6 +205,7 @@ alzal_blog/
 **역할**: 사용자 인증 및 계정 관리 라우트
 **함수들**:
 - `forgot_password()`: 비밀번호 찾기 (이메일로 재설정 링크 전송)
+- `forgot_username()`: 아이디 찾기 (이메일로 아이디 안내 메일 전송)
 - `reset_password()`: 비밀번호 재설정 (토큰 검증 및 비밀번호 변경)
 - `login()`: 로그인 처리 (이메일 인증 확인, 승인 상태 확인)
 - `register()`: 회원가입 처리 (초대코드 필수, 명함 업로드 선택, 프로모션 코드, 이메일 인증, 자동 크레딧 지급)
@@ -217,6 +221,7 @@ alzal_blog/
 - `check_username()`: ID 중복 확인 API
 - `check_email()`: 이메일 중복 확인 API
 - `get_credit_history()`: 크레딧 거래 내역 및 버킷 정보 조회 API
+- `delete_account()`: 회원탈퇴 (활성 구독 취소, 빌링 프로파일 비활성화, 계정 비활성화 처리)
   - 지급 reason: signup_bonus(회원가입 시 자동), approval_bonus(관리자 승인 시), admin_grant(관리자), purchase_grant(구매), subscription_grant(구독), subscription_first_month_bonus(첫 달 보너스), subscription_renewal_grant(갱신), subscription_upgrade_grant(업그레이드)
   - 사용 reason: usage (일반 사용, details.feature로 구체적 항목 구분)
   - 사용 상세 feature: ai_writer_generate(블로그 생성), ai_writer_generate_or_regenerate(블로그 생성), image_regeneration(이미지 재생성), gif_generation(GIF 생성)

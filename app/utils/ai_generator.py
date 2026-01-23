@@ -1084,6 +1084,10 @@ class AIContentGenerator:
                     })
                 placeholders_input_json = _json.dumps({"placeholders": compact_items}, ensure_ascii=False)
 
+            # 줄바꿈 처리를 위한 변수
+            placeholder_list = "\n".join([f"{i+1}. {placeholder}" for i, placeholder in enumerate(placeholders)]) if not use_ctx else ""
+            placeholders_json_section = f"INPUT_PLACEHOLDERS_JSON:\n{placeholders_input_json}" if use_ctx else ""
+
             prompt_for_image_generation = f"""
 Based on the following image placeholders found in the blog content, generate detailed image prompts for each placeholder.{" Use the provided section_title and context_snippet for each item to tailor the prompt precisely to the section's meaning and nearby context." if use_ctx else ""}
 
@@ -1102,9 +1106,9 @@ gif 파일은 절대 생성하지 마세요.
 {no_face_clause_en}
 
 **Image Placeholders to convert:**{("" if not use_ctx else " (see JSON below)")}
-{("" if use_ctx else chr(10).join([f"{i+1}. {placeholder}" for i, placeholder in enumerate(placeholders)]) )}
+{placeholder_list}
 
-{("INPUT_PLACEHOLDERS_JSON:\n" + placeholders_input_json) if use_ctx else ""}
+{placeholders_json_section}
 
 **Context (Blog Topic):** {request_data.get('topic', '')}
 **Target Audience:** {request_data.get('target_audience', '')}
@@ -1127,7 +1131,7 @@ IMPORTANT REQUIREMENTS:
 - The index MUST match the input order (0..{len(placeholders)-1})
 - Make each prompt specific to its corresponding placeholder{" using section_title and context_snippet" if use_ctx else ""}
             """
-            
+                        
             # 이미지 프롬프트 생성 모델
             model = "gemini-3-pro-preview"
             contents = [

@@ -2,7 +2,7 @@ from flask import render_template, request, redirect, url_for, flash, session, j
 from flask_login import login_user, logout_user, login_required, current_user
 from app.auth import bp
 from app.models import User, SystemSetting, CreditTransaction, EmailVerificationToken, CreditBucket, PasswordResetToken
-from app.models import Subscription
+from app.models import Subscription, BillingProfile
 from app import db
 from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.utils import secure_filename
@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 import secrets
 import os
 import logging
-from app.utils.email_verification import send_verification_email, send_password_reset_email
+from app.utils.email_verification import send_verification_email, send_password_reset_email, send_username_reminder_email
 from app.utils.credits import get_available_credits
 
 logger = logging.getLogger(__name__)
@@ -632,6 +632,34 @@ def forgot_password():
     return render_template('auth/forgot_password.html')
 
 
+@bp.route('/forgot-username', methods=['GET', 'POST'])
+def forgot_username():
+    """아이디(로그인 ID) 찾기 페이지"""
+    if request.method == 'POST':
+        email = request.form.get('email', '').strip()
+
+        if not email:
+            flash('이메일을 입력해주세요.', 'error')
+            return render_template('auth/forgot_username.html')
+
+        # 사용자 조회
+        user = User.query.filter_by(email=email, is_active=True).first()
+
+        # 보안을 위해 사용자 존재 여부와 관계없이 동일한 메시지 표시
+        if user:
+            try:
+                send_ok = send_username_reminder_email(user.email, user.username)
+                if not send_ok:
+                    logger.error(f"아이디 안내 이메일 발송 실패: {user.email}")
+            except Exception as e:
+                logger.error(f"아이디 안내 이메일 발송 오류: {e}", exc_info=True)
+
+        flash('아이디 안내 메일이 전송되었습니다. 메일함(스팸함 포함)을 확인해주세요.', 'success')
+        return redirect(url_for('auth.login'))
+
+    return render_template('auth/forgot_username.html')
+
+
 @bp.route('/reset-password/<token>', methods=['GET', 'POST'])
 def reset_password(token):
     """비밀번호 재설정 페이지"""
@@ -731,4 +759,79 @@ def promotions():
             'last_billing_bonus_at': user_promo.last_billing_bonus_at,
         }
     
-    return render_template('auth/promotions.html', promotion_data=promotion_data) 
+    return render_template('auth/promotions.html', promotion_data=promotion_data)
+
+@bp.route('/delete-account', methods=['GET', 'POST'])
+@login_required
+def delete_account():
+    """회원탈퇴"""
+    if request.method == 'GET':
+        # 회원탈퇴 확인 페이지
+        return render_template('auth/delete_account.html')
+    
+    # POST 요청 처리
+    password = request.form.get('password', '')
+    confirm_text = request.form.get('confirm_text', '')
+    
+    # 비밀번호 확인
+    if not password:
+        flash('비밀번호를 입력해주세요.', 'error')
+        return render_template('auth/delete_account.html')
+    
+    if not check_password_hash(current_user.password_hash, password):
+        flash('비밀번호가 올바르지 않습니다.', 'error')
+        return render_template('auth/delete_account.html')
+    
+    # 확인 텍스트 확인
+    if confirm_text != '탈퇴':
+        flash('확인 텍스트를 정확히 입력해주세요.', 'error')
+        return render_template('auth/delete_account.html')
+    
+    try:
+        user_id = current_user.id
+        
+        # 1. 활성 구독 취소
+        active_subscriptions = Subscription.query.filter_by(
+            user_id=user_id,
+            status='active'
+        ).all()
+        
+        for subscription in active_subscriptions:
+            subscription.status = 'cancelled'
+            subscription.updated_at = datetime.utcnow()
+            logger.info(f"회원탈퇴: 구독 취소 - 사용자: {user_id}, 구독ID: {subscription.id}")
+        
+        # 2. 빌링 프로파일 비활성화
+        billing_profiles = BillingProfile.query.filter_by(
+            user_id=user_id,
+            status='active'
+        ).all()
+        
+        for billing_profile in billing_profiles:
+            billing_profile.status = 'inactive'
+            billing_profile.updated_at = datetime.utcnow()
+            logger.info(f"회원탈퇴: 빌링 프로파일 비활성화 - 사용자: {user_id}, 프로파일ID: {billing_profile.id}")
+        
+        # 3. 사용자 계정 비활성화 (삭제 대신 비활성화로 처리)
+        current_user.is_active = False
+        current_user.updated_at = datetime.utcnow()
+        
+        # 4. 이메일과 username을 변경하여 재가입 방지 (선택사항)
+        # 현재는 비활성화만 처리
+        
+        db.session.commit()
+        
+        logger.info(f"회원탈퇴 완료 - 사용자: {user_id}, 사용자명: {current_user.username}")
+        
+        # 로그아웃 처리
+        logout_user()
+        session.clear()
+        
+        flash('회원탈퇴가 완료되었습니다. 이용해주셔서 감사합니다.', 'success')
+        return redirect(url_for('main.index'))
+        
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f"회원탈퇴 오류: {str(e)}", exc_info=True)
+        flash('회원탈퇴 처리 중 오류가 발생했습니다. 잠시 후 다시 시도해주세요.', 'error')
+        return render_template('auth/delete_account.html') 

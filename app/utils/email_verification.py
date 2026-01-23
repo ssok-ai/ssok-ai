@@ -118,3 +118,18 @@ def send_password_reset_email(to_email: str, reset_url: str) -> bool:
     return send_simple_email(to_email, subject, body)
 
 
+def build_username_reminder_email(username: str) -> tuple[str, str]:
+    """아이디(로그인 ID) 안내 이메일 제목/본문을 반환한다."""
+    subject = '[쏙 AI] 아이디(로그인 ID) 안내'
+    body = (
+        '아이디(로그인 ID) 찾기를 요청하셨습니다.\n\n'
+        f'회원님의 아이디(로그인 ID): {username}\n\n'
+        '만약 본인이 요청한 것이 아니라면 이 메일을 무시하셔도 됩니다.'
+    )
+    return subject, body
+
+
+def send_username_reminder_email(to_email: str, username: str) -> bool:
+    """아이디(로그인 ID) 안내 메일을 발송한다."""
+    subject, body = build_username_reminder_email(username)
+    return send_simple_email(to_email, subject, body)
