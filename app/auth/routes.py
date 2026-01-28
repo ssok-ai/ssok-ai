@@ -346,8 +346,8 @@ def profile():
     except Exception:
         current_subscription = None
 
-    # 크레딧 정보 추가
-    user_credits = get_available_credits(current_user.id)
+    # 크레딧 정보 추가 (버킷 기준으로 동기화)
+    user_credits = get_available_credits(current_user.id, auto_commit=True)
 
     return render_template('auth/profile.html', 
                          user=current_user,
@@ -474,7 +474,7 @@ def get_credit_history():
         ).order_by(CreditBucket.created_at.desc()).all()
         
         # 현재 보유 크레딧
-        available_credits = get_available_credits(current_user.id)
+        available_credits = get_available_credits(current_user.id, auto_commit=True)
         
         # 트랜잭션 데이터 변환
         transaction_list = []

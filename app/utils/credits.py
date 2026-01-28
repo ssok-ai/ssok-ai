@@ -33,19 +33,31 @@ def _sync_available_credits(user: User) -> float:
         rem = max(0.0, float(b.amount_total or 0.0) - float(b.amount_used or 0.0))
         available += rem
 
-    # users.credits 동기화
-    user.credits = round(available, 6)
+    # users.credits 동기화 (DB 필드는 Integer이므로 int로 변환)
+    user.credits = int(round(available))
     db.session.flush()
-    return user.credits
+    return float(user.credits)  # 반환값은 float로 유지 (소수점 크레딧 지원)
 
 
-def get_available_credits(user_id: int, apply_expiry: bool = True) -> float:
-    """가용 크레딧 반환. 필요 시 만료 반영 및 users.credits 동기화."""
+def get_available_credits(user_id: int, apply_expiry: bool = True, auto_commit: bool = False) -> float:
+    """가용 크레딧 반환. 필요 시 만료 반영 및 users.credits 동기화.
+    
+    Args:
+        user_id: 사용자 ID
+        apply_expiry: True면 버킷 기준으로 계산하고 user.credits 동기화, False면 user.credits 필드 값만 반환
+        auto_commit: True면 동기화 후 자동으로 commit 수행 (단독 호출 시 사용)
+    
+    Returns:
+        가용 크레딧 수(float)
+    """
     user = User.query.get(user_id)
     if not user:
         return 0.0
     if apply_expiry:
-        return _sync_available_credits(user)
+        credits = _sync_available_credits(user)
+        if auto_commit:
+            db.session.commit()
+        return credits
     return float(user.credits or 0.0)
 
 
@@ -180,5 +192,3 @@ def deduct_credits(
     db.session.flush()
 
     return new_balance
-
-

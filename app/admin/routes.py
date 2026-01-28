@@ -23,6 +23,7 @@ from app.models import (
 )
 from app import db
 from app.utils.markdown_helper import safe_markdown
+from app.utils.credits import get_available_credits
 import json
 import zipfile
 import io
@@ -278,6 +279,15 @@ def credits():
         error_out=False
     )
     
+    # 각 사용자의 크레딧을 동기화 (버킷 기준으로 계산)하고 user 객체에 저장
+    user_credits_map = {}
+    for user in pagination.items:
+        # user 객체를 직접 사용하여 동기화 (pagination.items의 user 객체와 동일하게 유지)
+        from app.utils.credits import _sync_available_credits
+        credits = _sync_available_credits(user)  # user 객체를 직접 전달 (이미 user.credits가 int로 업데이트됨)
+        user_credits_map[user.id] = float(credits)  # 템플릿 표시용으로 float로 저장
+    db.session.commit()  # 모든 사용자 크레딧 동기화 후 한 번에 commit
+    
     return render_template(
         'admin/credits.html',
         default_signup_credits=default_signup_credits,
@@ -285,6 +295,7 @@ def credits():
         pagination=pagination,
         search=search,
         per_page=per_page,
+        user_credits_map=user_credits_map,
     )
 
 
@@ -465,7 +476,7 @@ def grant_credits():
         
         # 관리자가 지급하는 크레딧도 30일 만료 버킷으로 적립
         from app.utils.credits import add_credit_bucket
-        add_credit_bucket(
+        new_credits = add_credit_bucket(
             user_id=user.id,
             amount=float(amount),
             source=reason or 'admin_grant',
@@ -482,7 +493,7 @@ def grant_credits():
             'user': {
                 'id': user.id,
                 'username': user.username,
-                'credits': user.credits,
+                'credits': new_credits,
             }
         })
     except Exception as e:
@@ -611,6 +622,12 @@ def get_user_detail(user_id):
     try:
         user = User.query.get_or_404(user_id)
         
+        # 크레딧 동기화 (버킷 기준으로 계산)
+        credits = get_available_credits(user_id, auto_commit=True)
+        
+        # user 객체 새로고침하여 최신 credits 값 반영
+        db.session.refresh(user)
+        
         return jsonify({
             'success': True,
             'user': {
@@ -624,7 +641,7 @@ def get_user_detail(user_id):
                 'is_active': user.is_active,
                 'approval_status': user.approval_status,
                 'business_card_path': user.business_card_path,
-                'credits': user.credits or 0,
+                'credits': credits or 0,  # get_available_credits()의 반환값 사용
                 'created_at': user.created_at.strftime('%Y년 %m월 %d일'),
                 'ai_sessions_count': len(user.ai_sessions),
                 'ai_contents_count': len(user.ai_contents),

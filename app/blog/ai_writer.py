@@ -52,7 +52,7 @@ def index():
     can_use_gif = has_valid_subscription_window or has_one_off_purchase
 
     # 현재 사용자의 크레딧 정보 가져오기
-    user_credits = get_available_credits(current_user.id)
+    user_credits = get_available_credits(current_user.id, auto_commit=True)
     
     return render_template('blog/ai_writer.html', 
                          recent_sessions=recent_sessions, 
@@ -1175,9 +1175,10 @@ def upload_director_photo():
 def get_user_credits():
     """사용자 크레딧 정보 반환"""
     try:
-        credits = get_available_credits(current_user.id)
+        credits = get_available_credits(current_user.id, auto_commit=True)
         return jsonify({'credits': credits, 'success': True})
     except Exception as e:
+        db.session.rollback()
         return jsonify({'error': str(e), 'success': False}), 500
 
  

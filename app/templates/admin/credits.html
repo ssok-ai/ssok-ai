@@ -95,7 +95,7 @@
                 </td>
                 <td class="text-gray-900">{{ user.email }}</td>
                 <td>
-                  <span id="credits-{{ user.id }}" class="font-semibold text-gray-900">{{ user.credits or 0 }}</span>
+                  <span id="credits-{{ user.id }}" class="font-semibold text-gray-900">{{ user_credits_map[user.id] if user_credits_map and user.id in user_credits_map else 0 }}</span>
                   <span class="text-sm text-gray-500 ml-1">크레딧</span>
                 </td>
                 <td>
@@ -362,7 +362,8 @@ async function grantCredits(userId) {
     });
     const data = await res.json();
     if (data.success) {
-      document.getElementById(`credits-${userId}`).innerText = data.user.credits;
+      // API에서 반환하는 credits 값 사용 (버킷 기준 계산값)
+      document.getElementById(`credits-${userId}`).innerText = data.user.credits || 0;
     } else {
       alert(data.message || '지급 실패');
     }
@@ -759,5 +760,3 @@ document.getElementById('creditHistoryModal')?.addEventListener('click', functio
 });
 </script>
 {% endblock %}
-
-
