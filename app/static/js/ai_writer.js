@@ -257,8 +257,10 @@ class AIWriter {
                 this.deleteSession(sessionId);
             }
             
-            if (e.target.classList.contains('title-suggestion')) {
-                this.selectTitle(e.target);
+            // 제목 선택: 클릭한 요소가 title-suggestion이거나 그 자식인 경우
+            const titleElement = e.target.closest('.title-suggestion');
+            if (titleElement) {
+                this.selectTitle(titleElement);
             }
         });
         
@@ -1611,8 +1613,18 @@ class AIWriter {
             return;
         }
         
-        titleSuggestions.innerHTML = titles.map((title, index) => `
-            <div class="title-suggestion" data-title="${title}">
+        // HTML 이스케이프 함수
+        const escapeHtml = (text) => {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        };
+        
+        titleSuggestions.innerHTML = titles.map((title, index) => {
+            // 제목을 HTML 이스케이프하여 data-title 속성에 안전하게 저장
+            const escapedTitle = escapeHtml(title);
+            return `
+            <div class="title-suggestion" data-title="${escapedTitle}">
                 <div class="flex items-center justify-between">
                     <span class="flex-1">${index + 1}. ${title}</span>
                     <div class="hidden selected-indicator ml-2">
@@ -1620,7 +1632,16 @@ class AIWriter {
                     </div>
                 </div>
             </div>
-        `).join('');
+        `;
+        }).join('');
+        
+        // 각 제목에 클릭 이벤트 직접 연결 (이벤트 위임 대신)
+        titleSuggestions.querySelectorAll('.title-suggestion').forEach(titleEl => {
+            titleEl.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.selectTitle(titleEl);
+            });
+        });
         
         // 첫 번째 제목 자동 선택
         const firstTitle = titleSuggestions.querySelector('.title-suggestion');
@@ -1908,8 +1929,13 @@ class AIWriter {
         }, 500);
         
         // 선택된 제목을 서버에 저장 (현재 작업 중인 콘텐츠가 있는 경우)
-        if (this.currentContentId) {
+        if (this.currentContentId && this.selectedTitle) {
             this.saveSelectedTitle(this.selectedTitle);
+        } else {
+            console.warn('제목 선택 저장 실패:', {
+                currentContentId: this.currentContentId,
+                selectedTitle: this.selectedTitle
+            });
         }
         
         // 선택 완료 메시지
@@ -1918,7 +1944,13 @@ class AIWriter {
     
     // 선택된 제목 저장
     async saveSelectedTitle(title) {
-        if (!this.currentContentId || !title) return;
+        if (!this.currentContentId || !title) {
+            console.warn('제목 저장 실패: currentContentId 또는 title이 없습니다.', {
+                currentContentId: this.currentContentId,
+                title: title
+            });
+            return;
+        }
         
         try {
             const response = await fetch(`/blog/ai-writer/api/content/${this.currentContentId}/select-title`, {
@@ -1926,11 +1958,13 @@ class AIWriter {
                 headers: {
                     'Content-Type': 'application/json'
                 },
-                body: JSON.stringify({ title })
+                body: JSON.stringify({ title: title })
             });
             
             const result = await response.json();
-            if (!result.success) {
+            if (result.success) {
+                console.log('제목 선택 저장 성공:', title);
+            } else {
                 console.error('제목 선택 저장 실패:', result.error);
             }
         } catch (error) {
