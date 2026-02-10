@@ -1373,22 +1373,24 @@ document.addEventListener('DOMContentLoaded', function() {
     const addStrengthBtn = document.getElementById('addStrengthBtn');
     const strengthsList = document.getElementById('strengthsList');
     
-    addStrengthBtn.addEventListener('click', function() {
-        const newStrength = document.createElement('div');
-        newStrength.className = 'flex items-center';
-        newStrength.innerHTML = `
-            <input type="text" class="strength-input form-input mr-2" placeholder="강점을 입력하세요">
-            <button type="button" class="remove-strength text-red-500 hover:text-red-700 px-2">
-                <i class="fas fa-minus"></i>
-            </button>
-        `;
-        strengthsList.appendChild(newStrength);
-        
-        // 삭제 버튼 이벤트
-        newStrength.querySelector('.remove-strength').addEventListener('click', function() {
-            newStrength.remove();
+    if (addStrengthBtn && strengthsList) {
+        addStrengthBtn.addEventListener('click', function() {
+            const newStrength = document.createElement('div');
+            newStrength.className = 'flex items-center';
+            newStrength.innerHTML = `
+                <input type="text" class="strength-input form-input mr-2" placeholder="강점을 입력하세요">
+                <button type="button" class="remove-strength text-red-500 hover:text-red-700 px-2">
+                    <i class="fas fa-minus"></i>
+                </button>
+            `;
+            strengthsList.appendChild(newStrength);
+            
+            // 삭제 버튼 이벤트
+            newStrength.querySelector('.remove-strength').addEventListener('click', function() {
+                newStrength.remove();
+            });
         });
-    });
+    }
     
     // 제목 선택 기능
     function makeTitleSelectable(titleElement) {
@@ -1399,20 +1401,25 @@ document.addEventListener('DOMContentLoaded', function() {
     }
     
     // 복사 및 다운로드 이벤트 리스너 추가
-    document.getElementById('copyBtn').addEventListener('click', function() {
-        const selectedTitle = window.aiWriter.selectedTitle || '제목 없음';
-        const content = document.getElementById('blogContent').innerHTML;
-        
-        const textContent = selectedTitle + '\n\n' + document.getElementById('blogContent').innerText;
-        
-        navigator.clipboard.writeText(textContent).then(() => {
-            window.aiWriter.showAlert('콘텐츠가 복사되었습니다!', 'success');
-        }).catch(() => {
-            window.aiWriter.showAlert('복사에 실패했습니다.', 'error');
+    const copyBtn = document.getElementById('copyBtn');
+    if (copyBtn) {
+        copyBtn.addEventListener('click', function() {
+            const selectedTitle = window.aiWriter.selectedTitle || '제목 없음';
+            const content = document.getElementById('blogContent').innerHTML;
+            
+            const textContent = selectedTitle + '\n\n' + document.getElementById('blogContent').innerText;
+            
+            navigator.clipboard.writeText(textContent).then(() => {
+                window.aiWriter.showAlert('콘텐츠가 복사되었습니다!', 'success');
+            }).catch(() => {
+                window.aiWriter.showAlert('복사에 실패했습니다.', 'error');
+            });
         });
-    });
+    }
     
-    document.getElementById('downloadBtn').addEventListener('click', function() {
+    const downloadBtn = document.getElementById('downloadBtn');
+    if (downloadBtn) {
+        downloadBtn.addEventListener('click', function() {
         const selectedTitle = window.aiWriter.selectedTitle || '제목없음';
         const rawContent = document.getElementById('blogContent').innerHTML;
         const fileName = `${selectedTitle.replace(/[^\w\s가-힣]/gi, '_')}_${new Date().toISOString().split('T')[0]}`;
@@ -1482,7 +1489,8 @@ document.addEventListener('DOMContentLoaded', function() {
         URL.revokeObjectURL(url);
         
         window.aiWriter.showAlert('콘텐츠가 다운로드되었습니다!', 'success');
-    });
+        });
+    }
     
     // 툴팁 기능 함수
     function initTooltips() {
