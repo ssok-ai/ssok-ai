@@ -511,23 +511,84 @@ class AIContentGenerator:
             # 제목용 시스템 프롬프트 가져오기
             system_prompt = self._get_prompt_template('system_title')
             
-            # Claude API 호출
-            response = call_claude_with_retry(
-                self.claude_client,
-                model="claude-sonnet-4-5",
-                max_tokens=4000,
-                temperature=0.7,
-                system=system_prompt,
-                messages=[
-                    {"role": "user", "content": prompt}
-                ]
-            )
+            # JSON Schema 정의 (structured output)
+            import json
+            response_schema = {
+                "type": "object",
+                "properties": {
+                    "titles": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "description": "생성된 블로그 제목"
+                        },
+                        "description": "생성된 블로그 제목 5개"
+                    }
+                },
+                "required": ["titles"],
+                "additionalProperties": False
+            }
             
-            # 응답에서 제목들 추출
-            content_text = response.content[0].text if hasattr(response, 'content') and response.content else str(response)
-            titles = self._parse_titles_from_response(content_text)
-            
-            return titles
+            # Claude API 호출 (structured output 사용)
+            try:
+                response = call_claude_with_retry(
+                    self.claude_client,
+                    model="claude-sonnet-4-5",
+                    max_tokens=4000,
+                    temperature=0.7,
+                    system=system_prompt,
+                    messages=[
+                        {"role": "user", "content": prompt}
+                    ],
+                    output_config={
+                        "format": {
+                            "type": "json_schema",
+                            "schema": response_schema
+                        }
+                    }
+                )
+                
+                # 구조화된 응답에서 제목들 추출
+                if hasattr(response, 'content') and response.content:
+                    content_text = response.content[0].text
+                    try:
+                        response_data = json.loads(content_text)
+                        titles = response_data.get('titles', [])
+                        print(f"[제목 생성 - Claude] 구조화된 응답에서 추출: {titles}")
+                        if titles and len(titles) >= 3:
+                            return titles[:5]
+                    except json.JSONDecodeError as e:
+                        print(f"[제목 생성 - Claude] JSON 파싱 실패, 텍스트 파싱으로 fallback: {e}")
+                        # JSON 파싱 실패 시 기존 텍스트 파싱으로 fallback
+                        titles = self._parse_titles_from_response(content_text)
+                        return titles
+                else:
+                    raise Exception("Claude API 응답 형식이 올바르지 않습니다.")
+                    
+            except (TypeError, AttributeError, KeyError) as e:
+                error_str = str(e)
+                # output_config 관련 오류인지 확인
+                if 'output_config' in error_str or 'unexpected keyword' in error_str:
+                    # structured output이 지원되지 않는 경우 기존 방식으로 fallback
+                    print(f"[제목 생성 - Claude] Structured output 미지원, 기존 방식 사용: {e}")
+                    response = call_claude_with_retry(
+                        self.claude_client,
+                        model="claude-sonnet-4-5",
+                        max_tokens=4000,
+                        temperature=0.7,
+                        system=system_prompt,
+                        messages=[
+                            {"role": "user", "content": prompt}
+                        ]
+                    )
+                    
+                    # 응답에서 제목들 추출
+                    content_text = response.content[0].text if hasattr(response, 'content') and response.content else str(response)
+                    titles = self._parse_titles_from_response(content_text)
+                    return titles
+                else:
+                    # 다른 오류는 그대로 전파
+                    raise
             
         except Exception as e:
             print(f"Claude API로 제목 생성 실패: {e}")
@@ -564,11 +625,28 @@ class AIContentGenerator:
                 tone=request_data.get('tone', 'friendly')
             )
             
-            # Gemini API 호출 (기존 방식)
+            # Gemini API 호출 (structured output 사용)
             from google.genai import types
+            import json
             
             # 제목용 시스템 프롬프트 가져오기
             system_prompt = self._get_prompt_template('system_title')
+            
+            # JSON Schema 정의
+            response_schema = types.Schema(
+                type=types.Type.OBJECT,
+                properties={
+                    "titles": types.Schema(
+                        type=types.Type.ARRAY,
+                        items=types.Schema(
+                            type=types.Type.STRING,
+                            description="생성된 블로그 제목"
+                        ),
+                        description="생성된 블로그 제목 5개"
+                    )
+                },
+                required=["titles"]
+            )
             
             # 제목 생성 모델
             model = "gemini-3-flash-preview"
@@ -590,7 +668,8 @@ class AIContentGenerator:
                     thinking_level="MEDIUM",
                 ),
                 tools=tools,
-                response_mime_type="text/plain",
+                response_mime_type="application/json",
+                response_schema=response_schema,
                 system_instruction=[
                     types.Part.from_text(text=system_prompt)
                 ],
@@ -603,12 +682,27 @@ class AIContentGenerator:
                 config=generate_content_config
             )
             
-            # 응답에서 제목들 추출
+            # 구조화된 응답에서 제목들 추출
             content_text = response.text if hasattr(response, 'text') else str(response)
-            titles = self._parse_titles_from_response(content_text)
             
-            print("✅ Gemini API fallback으로 제목 생성 성공")
-            return titles
+            try:
+                response_data = json.loads(content_text)
+                titles = response_data.get('titles', [])
+                print(f"[제목 생성 - Gemini] 구조화된 응답에서 추출: {titles}")
+                if titles and len(titles) >= 3:
+                    print("✅ Gemini API fallback으로 제목 생성 성공")
+                    return titles[:5]
+                else:
+                    # 빈 배열인 경우 기존 파싱으로 fallback
+                    print("[제목 생성 - Gemini] 빈 배열, 텍스트 파싱으로 fallback")
+                    titles = self._parse_titles_from_response(content_text)
+                    return titles
+            except json.JSONDecodeError as e:
+                print(f"[제목 생성 - Gemini] JSON 파싱 실패, 텍스트 파싱으로 fallback: {e}")
+                # JSON 파싱 실패 시 기존 텍스트 파싱으로 fallback
+                titles = self._parse_titles_from_response(content_text)
+                print("✅ Gemini API fallback으로 제목 생성 성공")
+                return titles
             
         except Exception as e:
             print(f"Gemini API fallback 실패: {e}")
