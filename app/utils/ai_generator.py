@@ -1269,22 +1269,41 @@ IMPORTANT REQUIREMENTS:
         Returns:
             list: 파싱된 제목 리스트
         """
+        import re
         titles = []
         lines = response_text.strip().split('\n')
         
         for line in lines:
             line = line.strip()
+            if not line:
+                continue
+            
+            # 구분선 패턴 체크 (---, ===, --- 등) - 먼저 제외
+            if re.match(r'^[-=~_]{2,}$', line):
+                # 구분선은 제목이 아님
+                continue
+            
             # 번호가 있는 줄에서 제목 추출
-            if line and (line[0].isdigit() or line.startswith('•') or line.startswith('-')):
-                # 번호와 특수문자 제거
-                title = line
-                for prefix in ['1.', '2.', '3.', '4.', '5.', '•', '-', '*']:
+            if line[0].isdigit() or line.startswith('•') or line.startswith('*'):
+                # 번호 패턴 제거 (1., 2., 3. 등)
+                title = re.sub(r'^\d+[\.\)]\s*', '', line)
+                # 불릿 포인트 제거
+                for prefix in ['•', '*']:
                     if title.startswith(prefix):
                         title = title[len(prefix):].strip()
                         break
                 
-                if title:
+                if title and len(title.strip()) >= 2:
                     titles.append(title)
+            
+            # '-'로 시작하는 경우: 구분선이 아닌 실제 제목인지 확인
+            elif line.startswith('-'):
+                # '-' 다음이 공백이거나 또 '-'가 아니고, 실제 텍스트가 있는 경우만 제목으로 인식
+                # 예: "- 제목" (O), "---" (X), "--" (X)
+                stripped = line[1:].strip()
+                if stripped and not stripped.startswith('-') and len(stripped) >= 2:
+                    # '-' 다음에 실제 제목이 있음
+                    titles.append(stripped)
         
         # 최소 3개는 보장
         while len(titles) < 3:
