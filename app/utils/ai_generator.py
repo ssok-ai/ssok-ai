@@ -865,7 +865,7 @@ class AIContentGenerator:
             director_photo_path = (request_data or {}).get('director_photo_path') or ''
             
             images = []
-            gemini_image_gen_model_name = "gemini-3-pro-image-preview"  # 이미지 생성 모델 (텍스트 입력 또는 텍스트+이미지 합성) 
+            gemini_image_gen_model_name = "gemini-3.1-flash-image-preview"  # 이미지 생성 모델 (텍스트 입력 또는 텍스트+이미지 합성)
 
             # 이미지 프롬프트 리스트를 사용하여 이미지 생성 (동시 최대 10개)
             max_images = min(len(image_prompts_list), 10)
@@ -964,7 +964,7 @@ class AIContentGenerator:
                             # 재시도 래퍼 사용
                             image_generation_response = call_gemini_with_retry(
                                 self.gemini_client,
-                                model="gemini-3-pro-image-preview",
+                                model="gemini-3.1-flash-image-preview",
                                 contents=_contents,
                                 config=_config,
                             )
