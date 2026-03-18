@@ -936,12 +936,19 @@ class AIContentGenerator:
                             # Gemini generate_content (논-스트림) 구성 (이미지+텍스트 → 이미지 응답)
                             from google.genai import types as _types
                             _blob = _types.Blob(mime_type=_mime_type, data=_image_bytes)
+                            _composite_prompt = (
+                                "Generate an image based on the scene described below, "
+                                "featuring the person shown in the attached photo. "
+                                "Preserve this person's face, appearance, and features exactly as they are in the photo. "
+                                "Do NOT alter or distort the person's facial structure, body proportions, or overall look.\n\n"
+                                f"Scene description: {str(prompt_text)}"
+                            )
                             _contents = [
                                 _types.Content(
                                     role="user",
                                     parts=[
                                         _types.Part(inline_data=_blob),
-                                        _types.Part.from_text(text=str(prompt_text)),
+                                        _types.Part.from_text(text=_composite_prompt),
                                     ],
                                 )
                             ]
