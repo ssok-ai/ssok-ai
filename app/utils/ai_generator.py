@@ -940,7 +940,8 @@ class AIContentGenerator:
                                 "Generate an image based on the scene described below, "
                                 "featuring the person shown in the attached photo. "
                                 "Preserve this person's face, appearance, and features exactly as they are in the photo. "
-                                "Do NOT alter or distort the person's facial structure, body proportions, or overall look.\n\n"
+                                "Do NOT alter or distort the person's facial structure, body proportions, or overall look. "
+                                "The person is Korean — maintain their Korean appearance and ethnicity.\n\n"
                                 f"Scene description: {str(prompt_text)}"
                             )
                             _contents = [
@@ -1025,13 +1026,16 @@ class AIContentGenerator:
                     prompt_preview = str(prompt_text)[:100]
                     print(f"프롬프트: {prompt_preview}...")
 
-                    # Gemini 3 Pro Image Preview로 이미지 생성 (텍스트만으로)
+                    # 이미지 생성 프롬프트에 한국인 지시 추가 (프롬프트 생성기가 빠뜨려도 여기서 보장)
+                    _final_prompt = f"{str(prompt_text)}\n\nIMPORTANT: All people in this image must be Korean. Do not generate Western or non-Korean faces."
+
+                    # Gemini 이미지 생성 (텍스트만으로)
                     from google.genai import types as _types
                     _contents = [
                         _types.Content(
                             role="user",
                             parts=[
-                                _types.Part.from_text(text=str(prompt_text)),
+                                _types.Part.from_text(text=_final_prompt),
                             ],
                         )
                     ]
@@ -1204,6 +1208,7 @@ gif 파일은 절대 생성하지 마세요.
 - All image prompts must be written in English
 - Focus on visual elements, objects, scenes, and compositions only
 - Avoid any textual overlays, signs, banners, or readable content in the images
+- EVERY prompt that includes people MUST explicitly specify "Korean" ethnicity (e.g., "a Korean doctor", "Korean patient", "Korean woman"). Never leave ethnicity unspecified.
 {no_face_clause_en}
 
 **Image Placeholders to convert:**{("" if not use_ctx else " (see JSON below)")}
@@ -1603,15 +1608,15 @@ IMPORTANT REQUIREMENTS:
                 # Fallback: 주제 기반 기본 프롬프트
                 topic = request_data.get('topic', 'healthcare')
                 return [
-                    f"Professional medical consultation scene related to {topic}",
-                    f"Modern healthcare facility interior for {topic}",
+                    f"Professional Korean medical consultation scene related to {topic}",
+                    f"Modern Korean healthcare facility interior for {topic}",
                     f"Medical equipment and tools used in {topic}",
-                    f"Clean treatment room setup for {topic} procedures",
-                    f"Close-up of hands demonstrating {topic} tools (no faces)",
-                    f"Reception or waiting area ambiance aligned with {topic}",
+                    f"Clean treatment room setup for {topic} procedures in a Korean clinic",
+                    f"Close-up of Korean hands demonstrating {topic} tools (no faces)",
+                    f"Reception or waiting area ambiance in a Korean clinic aligned with {topic}",
                     f"Sterile instrument tray prepared for {topic}",
                     f"Step-by-step demonstration props for {topic} (no text)",
-                    f"Lifestyle context showing outcome of {topic} (no faces)",
+                    f"Korean lifestyle context showing outcome of {topic} (no faces)",
                     f"Minimalist medical illustration style for {topic} (no text)",
                 ]
             
@@ -1635,7 +1640,7 @@ Based on this blog content about "{request_data.get('topic', '')}", generate 10 
 - All image prompts must be written in English
 - Focus on visual elements, objects, scenes, and compositions only
 - Avoid any textual overlays, signs, banners, or readable content in the images
-- If people appear in the images, they should be Korean/Asian individuals
+- EVERY prompt that includes people MUST explicitly specify "Korean" ethnicity (e.g., "a Korean doctor", "Korean patient", "Korean woman"). Never leave ethnicity unspecified.
 {no_face_clause}
 
 **Blog Topic:** {request_data.get('topic', '')}
@@ -1702,34 +1707,36 @@ IMPORTANT REQUIREMENTS:
             # Fallback
             topic = request_data.get('topic', 'healthcare')
             neckdown_suffix = " (neck-down composition, no faces visible, blank white medical coat with no text)" if not ((request_data or {}).get('director_photo_path')) else ""
+            korean_prefix = "Korean "
             return [
-                f"Professional medical consultation scene related to {topic}{neckdown_suffix}",
-                f"Modern healthcare facility interior for {topic}{neckdown_suffix}",
+                f"Professional {korean_prefix}medical consultation scene related to {topic}{neckdown_suffix}",
+                f"Modern {korean_prefix}healthcare facility interior for {topic}{neckdown_suffix}",
                 f"Medical equipment and tools used in {topic}{neckdown_suffix}",
-                f"Clean treatment room setup for {topic}{neckdown_suffix}",
-                f"Close-up of hands demonstrating {topic} tools{neckdown_suffix}",
-                f"Reception or waiting area ambiance aligned with {topic}{neckdown_suffix}",
+                f"Clean treatment room setup for {topic} in a {korean_prefix}clinic{neckdown_suffix}",
+                f"Close-up of {korean_prefix}hands demonstrating {topic} tools{neckdown_suffix}",
+                f"Reception or waiting area ambiance in a {korean_prefix}clinic aligned with {topic}{neckdown_suffix}",
                 f"Sterile instrument tray prepared for {topic}{neckdown_suffix}",
                 f"Step-by-step demonstration props for {topic} (no text){neckdown_suffix}",
-                f"Outcome-oriented lifestyle context for {topic} (no faces){neckdown_suffix}",
+                f"Outcome-oriented {korean_prefix}lifestyle context for {topic} (no faces){neckdown_suffix}",
                 f"Minimalist medical illustration style for {topic} (no text){neckdown_suffix}",
             ]
-            
+
         except Exception as e:
             print(f"기본 이미지 프롬프트 생성 실패: {e}")
             # 최종 Fallback
             topic = request_data.get('topic', 'healthcare')
             neckdown_suffix = " (neck-down composition, no faces visible, blank white medical coat with no text)" if not ((request_data or {}).get('director_photo_path')) else ""
+            korean_prefix = "Korean "
             return [
-                f"Professional medical consultation scene related to {topic}{neckdown_suffix}",
-                f"Modern healthcare facility interior for {topic}{neckdown_suffix}",
+                f"Professional {korean_prefix}medical consultation scene related to {topic}{neckdown_suffix}",
+                f"Modern {korean_prefix}healthcare facility interior for {topic}{neckdown_suffix}",
                 f"Medical equipment and tools used in {topic}{neckdown_suffix}",
-                f"Clean treatment room setup for {topic}{neckdown_suffix}",
-                f"Close-up of hands demonstrating {topic} tools{neckdown_suffix}",
-                f"Reception or waiting area ambiance aligned with {topic}{neckdown_suffix}",
+                f"Clean treatment room setup for {topic} in a {korean_prefix}clinic{neckdown_suffix}",
+                f"Close-up of {korean_prefix}hands demonstrating {topic} tools{neckdown_suffix}",
+                f"Reception or waiting area ambiance in a {korean_prefix}clinic aligned with {topic}{neckdown_suffix}",
                 f"Sterile instrument tray prepared for {topic}{neckdown_suffix}",
                 f"Step-by-step demonstration props for {topic} (no text){neckdown_suffix}",
-                f"Outcome-oriented lifestyle context for {topic} (no faces){neckdown_suffix}",
+                f"Outcome-oriented {korean_prefix}lifestyle context for {topic} (no faces){neckdown_suffix}",
                 f"Minimalist medical illustration style for {topic} (no text){neckdown_suffix}",
             ]
 
