@@ -10,8 +10,19 @@ from app.models import AIGeneratedContent, AIWriterPrompt, User, CreditTransacti
 from app.utils.credits import deduct_credits, get_available_credits
 from openai import OpenAI, APIError, RateLimitError # OpenAI 추가
 import re
+import random
 import requests
 from io import BytesIO
+
+# 의료 관련 키워드 (의료법 준수 자동 적용 판단용)
+MEDICAL_KEYWORDS = [
+    '병원', '의원', '클리닉', '치과', '피부과', '성형', '임플란트', '시술',
+    '수술', '치료', '진료', '의료', '한의원', '약국', '건강검진', '재활',
+    '교정', '보톡스', '필러', '라식', '라섹', '탈모', '비만', '다이어트',
+    '정형외과', '내과', '외과', '산부인과', '소아과', '안과', '이비인후과',
+    'hospital', 'clinic', 'dental', 'medical', 'surgery', 'treatment',
+]
+
 # ----------------------------
 # Progress tracking (in-memory)
 # ----------------------------
@@ -751,7 +762,20 @@ class AIContentGenerator:
                 length=request_data.get('length', 'medium'),
                 reference_style=request_data.get('reference_style', '')
             ) + image_placeholder_instruction
-            
+
+            # 콘텐츠 구조 다양성 지침 추가 (패턴 반복 방지)
+            structure_variations = [
+                "이번 글은 질문-답변(Q&A) 형식으로 작성해주세요. 독자가 궁금해할 질문들을 소제목으로 활용하세요.",
+                "이번 글은 스토리텔링 형식으로 작성해주세요. 실제 사례나 시나리오를 중심으로 전개하세요.",
+                "이번 글은 문제-해결 형식으로 작성해주세요. 독자의 고민을 먼저 제시하고, 해결 방안을 단계별로 설명하세요.",
+                "이번 글은 비교/분석 형식으로 작성해주세요. 여러 옵션이나 방법을 비교하며 장단점을 설명하세요.",
+                "이번 글은 체크리스트/가이드 형식으로 작성해주세요. 독자가 따라할 수 있는 실용적인 단계를 제시하세요.",
+                "이번 글은 전문가 인사이트 형식으로 작성해주세요. 일반인이 모르는 전문적인 관점을 공유하세요.",
+                "이번 글은 오해와 진실 형식으로 작성해주세요. 흔한 오해를 먼저 제시하고 올바른 정보를 설명하세요.",
+            ]
+            selected_structure = random.choice(structure_variations)
+            prompt += f"\n\n**[글 구조 지침]**\n{selected_structure}\n이전에 작성된 다른 글들과 구조가 겹치지 않도록, 독창적인 흐름과 소제목을 사용해주세요."
+
             if not self.gemini_client:
                 raise Exception("Gemini API 클라이언트가 설정되지 않았습니다. API 키를 확인해주세요.")
             
@@ -767,7 +791,25 @@ class AIContentGenerator:
             except Exception:
                 # 신규 시스템 프롬프트가 없다면 기본 system_content로 폴백
                 system_prompt = self._get_prompt_template('system_content')
-            
+
+            # 의료법 준수 규칙 추가 (의료 관련 주제일 경우)
+            topic_text = request_data.get('topic', '')
+            if any(kw in topic_text for kw in MEDICAL_KEYWORDS):
+                system_prompt += """
+
+[의료법 준수 필수 규칙]
+의료 관련 콘텐츠 작성 시 반드시 아래 규칙을 준수하세요:
+
+1. 환자유도 금지: "지금 바로 예약하세요", "오늘 방문하세요", "전화주세요" 등 직접적인 환자 유도 문구를 사용하지 마세요.
+2. 과장광고 금지: "최고", "최초", "유일", "100% 성공", "부작용 없는" 등 과장된 표현을 사용하지 마세요.
+3. 치료 효과 보장 금지: 특정 시술/치료의 효과를 보장하는 표현을 사용하지 마세요. "개인에 따라 결과가 다를 수 있습니다"와 같은 단서를 포함하세요.
+4. 비교광고 금지: 다른 의료기관이나 의료인을 비방하거나 비교하는 내용을 포함하지 마세요.
+5. 경제적 유인 금지: "할인", "무료 상담", "이벤트 가격" 등 경제적 이익으로 환자를 유인하는 표현을 사용하지 마세요.
+6. 전후 사진 주의: "전후 비교 사진"을 텍스트로 묘사하거나 요구하지 마세요.
+7. 전문의 상담 안내: 글 끝에 "자세한 내용은 전문의와 상담하시기 바랍니다" 형태의 안내를 포함하세요.
+8. CTA 제한: "상담 문의는 아래 연락처로 해주세요" 정도의 중립적 표현만 허용됩니다. 긴급성이나 압박감을 주는 CTA는 금지합니다.
+"""
+
             # 블로그 본문 생성 모델
             model = "gemini-3-pro-preview"
             contents = [
@@ -804,8 +846,10 @@ class AIContentGenerator:
             # 응답에서 본문 추출
             content_text = response.text if hasattr(response, 'text') else str(response)
             
-            # 의료법 준수 문구 추가
-            if request_data.get('include_disclaimer', False):
+            # 의료법 준수 문구 추가 (의료 관련 주제일 경우 자동 포함)
+            topic = request_data.get('topic', '')
+            is_medical = request_data.get('include_disclaimer', False) or any(kw in topic for kw in MEDICAL_KEYWORDS)
+            if is_medical:
                 content_text += self._get_medical_disclaimer()
             
             return content_text
@@ -937,11 +981,16 @@ class AIContentGenerator:
                             from google.genai import types as _types
                             _blob = _types.Blob(mime_type=_mime_type, data=_image_bytes)
                             _composite_prompt = (
-                                "Generate an image based on the scene described below, "
-                                "featuring the person shown in the attached photo. "
-                                "Preserve this person's face, appearance, and features exactly as they are in the photo. "
-                                "Do NOT alter or distort the person's facial structure, body proportions, or overall look. "
-                                "The person is Korean — maintain their Korean appearance and ethnicity.\n\n"
+                                "Generate a photorealistic image based on the scene described below. "
+                                "The person in the attached reference photo must appear in the generated image. "
+                                "CRITICAL REQUIREMENTS for the person:\n"
+                                "- Preserve the EXACT facial features, skin tone, and overall appearance from the reference photo\n"
+                                "- Maintain natural body proportions — do NOT stretch, shrink, or distort any body parts\n"
+                                "- The person is Korean — keep their Korean ethnicity and appearance\n"
+                                "- The face must look natural and human — avoid uncanny valley effects\n"
+                                "- Match the lighting on the face with the scene's lighting\n\n"
+                                "STRICT: The image must contain NO text, letters, words, logos, or written content of any kind "
+                                "on any surface including clothing, walls, equipment, or badges.\n\n"
                                 f"Scene description: {str(prompt_text)}"
                             )
                             _contents = [
@@ -954,8 +1003,7 @@ class AIContentGenerator:
                                 )
                             ]
                             _config = _types.GenerateContentConfig(
-                                temperature=0,
-                                top_p=0,
+                                temperature=0.4,
                                 response_modalities=["IMAGE", "TEXT"],
                                 image_config=_types.ImageConfig(
                                     image_size="1K",
@@ -1026,8 +1074,16 @@ class AIContentGenerator:
                     prompt_preview = str(prompt_text)[:100]
                     print(f"프롬프트: {prompt_preview}...")
 
-                    # 이미지 생성 프롬프트에 한국인 지시 추가 (프롬프트 생성기가 빠뜨려도 여기서 보장)
-                    _final_prompt = f"{str(prompt_text)}\n\nIMPORTANT: All people in this image must be Korean. Do not generate Western or non-Korean faces."
+                    # 이미지 생성 프롬프트에 한국인 지시 + 글자 금지 + 다양성 강화
+                    _final_prompt = (
+                        f"{str(prompt_text)}\n\n"
+                        "STRICT RULES:\n"
+                        "1. All people in this image must be Korean. Do not generate Western or non-Korean faces.\n"
+                        "2. The image must contain ABSOLUTELY NO TEXT, letters, words, logos, watermarks, signs, "
+                        "banners, labels, captions, or any form of written content in ANY language. "
+                        "This includes text on clothing, walls, equipment, screens, or any surface.\n"
+                        "3. Generate a unique, creative composition. Avoid generic stock-photo-style images."
+                    )
 
                     # Gemini 이미지 생성 (텍스트만으로)
                     from google.genai import types as _types
@@ -2726,7 +2782,17 @@ IMPORTANT REQUIREMENTS:
         Returns:
             str: 안내 문구 HTML
         """
-        return """"""
+        return """
+<div style="margin-top:40px; padding:20px; border:1px solid #ddd; border-radius:8px; background:#f9f9f9; font-size:13px; color:#666; line-height:1.8;">
+<p><strong>※ 안내사항</strong></p>
+<ul style="padding-left:20px;">
+<li>본 콘텐츠는 건강 정보 제공을 목적으로 작성되었으며, 의학적 진단이나 치료를 대체하지 않습니다.</li>
+<li>개인의 증상이나 상태에 따라 적합한 치료 방법이 다를 수 있으므로, 반드시 전문의와 상담하시기 바랍니다.</li>
+<li>시술/수술 결과는 개인에 따라 차이가 있을 수 있으며, 부작용이 발생할 수 있습니다.</li>
+<li>본 게시물은 「의료법」 제56조에 의거한 의료광고임을 명시합니다.</li>
+</ul>
+</div>
+"""
 
 # 전역 인스턴스
 ai_generator = AIContentGenerator()
