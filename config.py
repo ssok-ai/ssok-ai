@@ -39,7 +39,8 @@ class Config:
     
     # AI API 설정
     ANTHROPIC_API_KEY = os.environ.get('ANTHROPIC_API_KEY')
-    GEMINI_API_KEY = os.environ.get('GEMINI_API_KEY')
+    OPENROUTER_API_KEY = os.environ.get('OPENROUTER_API_KEY')
+    GEMINI_API_KEY = os.environ.get('GEMINI_API_KEY')  # Veo 비디오 생성에만 사용
     
     # 도메인/리다이렉트 설정
     # 예: BASE_DOMAIN=ssokai.kr, FORCE_WWW_REDIRECT=true

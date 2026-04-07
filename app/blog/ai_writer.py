@@ -8,8 +8,7 @@ from datetime import datetime
 import os
 import re
 import requests
-from google import genai as google_genai
-from google.genai import types as genai_types
+from app.utils import openrouter_client
 import html
 from werkzeug.utils import secure_filename
 from app.utils.ai_generator_video_util import generate_gif_from_image_with_veo
@@ -869,12 +868,9 @@ def autofill_from_youtube():
         if not captions_text:
             return jsonify({'success': False, 'error': '자막을 찾을 수 없습니다. 영상 설정 또는 권한으로 인해 자막 접근이 제한될 수 있습니다.'}), 404
 
-        # 2) 자막 기반 AI 요약 → 1단계 초안 생성 (Gemini)
-        gemini_api_key = os.environ.get('GEMINI_API_KEY')
-        if not gemini_api_key:
-            return jsonify({'success': False, 'error': 'GEMINI_API_KEY가 설정되어 있지 않아 AI 요약을 수행할 수 없습니다.'}), 500
-
-        client = google_genai.Client(api_key=gemini_api_key)
+        # 2) 자막 기반 AI 요약 → 1단계 초안 생성 (OpenRouter)
+        if not openrouter_client.is_ready():
+            return jsonify({'success': False, 'error': 'OPENROUTER_API_KEY가 설정되어 있지 않아 AI 요약을 수행할 수 없습니다.'}), 500
 
         transcript = captions_text.strip()
         if len(transcript) > 8000:
@@ -898,25 +894,11 @@ def autofill_from_youtube():
   \"keywords\": \"#키워드1, #키워드2, #키워드3\"
 }}"""
 
-        contents = [
-            genai_types.Content(
-                role="user",
-                parts=[genai_types.Part.from_text(text=prompt)],
-            )
-        ]
-        config = genai_types.GenerateContentConfig(
+        text = openrouter_client.call_text(
+            model=openrouter_client.MODEL_TEXT_FAST,
+            messages=[{"role": "user", "content": prompt}],
             temperature=0.3,
-            response_mime_type="text/plain",
-            thinking_config=genai_types.ThinkingConfig(thinking_budget=0),
         )
-
-        response = client.models.generate_content(
-            model="gemini-2.5-flash",
-            contents=contents,
-            config=config,
-        )
-
-        text = response.text if hasattr(response, 'text') else str(response)
         data_json = _extract_json(text)
         if not isinstance(data_json, dict):
             return jsonify({'success': False, 'error': 'AI 응답 처리에 실패했습니다.'}), 500
@@ -1055,12 +1037,9 @@ def autofill_from_blog():
 
         page_text = (r.text or '').strip()
 
-        # Gemini 요약으로 1단계 초안 생성
-        gemini_api_key = os.environ.get('GEMINI_API_KEY')
-        if not gemini_api_key:
-            return jsonify({'success': False, 'error': 'GEMINI_API_KEY가 설정되어 있지 않아 AI 요약을 수행할 수 없습니다.'}), 500
-
-        client = google_genai.Client(api_key=gemini_api_key)
+        # OpenRouter 요약으로 1단계 초안 생성
+        if not openrouter_client.is_ready():
+            return jsonify({'success': False, 'error': 'OPENROUTER_API_KEY가 설정되어 있지 않아 AI 요약을 수행할 수 없습니다.'}), 500
 
         transcript = page_text[:8000] if len(page_text) > 8000 else page_text
 
@@ -1082,25 +1061,11 @@ def autofill_from_blog():
   \"keywords\": \"#키워드1, #키워드2, #키워드3\"
 }}"""
 
-        contents = [
-            genai_types.Content(
-                role="user",
-                parts=[genai_types.Part.from_text(text=prompt)],
-            )
-        ]
-        config = genai_types.GenerateContentConfig(
+        text = openrouter_client.call_text(
+            model=openrouter_client.MODEL_TEXT_FAST,
+            messages=[{"role": "user", "content": prompt}],
             temperature=0.3,
-            response_mime_type="text/plain",
-            thinking_config=genai_types.ThinkingConfig(thinking_budget=0),
         )
-
-        response = client.models.generate_content(
-            model="gemini-2.5-flash",
-            contents=contents,
-            config=config,
-        )
-
-        text = response.text if hasattr(response, 'text') else str(response)
         data_json = _extract_json(text)
         if not isinstance(data_json, dict):
             return jsonify({'success': False, 'error': 'AI 응답 처리에 실패했습니다.'}), 500

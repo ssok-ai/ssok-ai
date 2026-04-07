@@ -2116,13 +2116,12 @@ def check_apis():
     """실제 API 호출 테스트 및 상태 반환"""
     import time
     import anthropic
-    from google import genai as google_genai
-    from google.genai import types as genai_types
-    
+    import requests as _requests
+    from app.utils import openrouter_client
+
     results = []
-    
+
     # 1. Anthropic (Claude) API 테스트
-    # 실제 사용 모델: claude-sonnet-4-20250514
     anthropic_key = os.environ.get('ANTHROPIC_API_KEY')
     anthropic_result = {
         'name': 'Anthropic Claude Sonnet 4',
@@ -2132,7 +2131,7 @@ def check_apis():
         'response_time': 0,
         'error': None
     }
-    
+
     if not anthropic_key:
         anthropic_result['status'] = 'no_key'
         anthropic_result['error'] = 'API 키가 설정되지 않았습니다.'
@@ -2140,8 +2139,7 @@ def check_apis():
         try:
             start_time = time.time()
             client = anthropic.Anthropic(api_key=anthropic_key)
-            # 실제 프로젝트에서 사용하는 방식으로 테스트
-            message = client.messages.create(
+            client.messages.create(
                 model="claude-sonnet-4-20250514",
                 max_tokens=10,
                 messages=[{"role": "user", "content": "Hi"}]
@@ -2152,54 +2150,39 @@ def check_apis():
         except Exception as e:
             anthropic_result['status'] = 'error'
             anthropic_result['error'] = str(e)[:200]
-    
+
     results.append(anthropic_result)
-    
-    # 2. Gemini API 테스트
-    # 실제 사용 모델: gemini-2.5-flash (빠른 응답용)
-    # gemini-2.5-pro는 thinking mode 필수라서 테스트용으로는 flash 사용
-    gemini_key = os.environ.get('GEMINI_API_KEY')
-    gemini_result = {
-        'name': 'Google Gemini 2.5 Flash',
-        'key_name': 'GEMINI_API_KEY',
-        'model': 'gemini-2.5-flash',
+
+    # 2. OpenRouter API 테스트 (Gemini 대체)
+    openrouter_key = os.environ.get('OPENROUTER_API_KEY')
+    openrouter_result = {
+        'name': 'OpenRouter (Gemini 2.5 Flash via OpenRouter)',
+        'key_name': 'OPENROUTER_API_KEY',
+        'model': openrouter_client.MODEL_TEXT_FAST,
         'status': 'unknown',
         'response_time': 0,
         'error': None
     }
-    
-    if not gemini_key:
-        gemini_result['status'] = 'no_key'
-        gemini_result['error'] = 'API 키가 설정되지 않았습니다.'
+
+    if not openrouter_key:
+        openrouter_result['status'] = 'no_key'
+        openrouter_result['error'] = 'API 키가 설정되지 않았습니다.'
     else:
         try:
             start_time = time.time()
-            client = google_genai.Client(api_key=gemini_key)
-            # 실제 프로젝트에서 사용하는 방식으로 테스트
-            contents = [
-                genai_types.Content(
-                    role="user",
-                    parts=[genai_types.Part.from_text(text="Hi")],
-                )
-            ]
-            config = genai_types.GenerateContentConfig(
+            openrouter_client.call_text(
+                model=openrouter_client.MODEL_TEXT_FAST,
+                messages=[{"role": "user", "content": "Hi"}],
                 temperature=0.3,
-                response_mime_type="text/plain",
-                thinking_config=genai_types.ThinkingConfig(thinking_budget=0),
-            )
-            response = client.models.generate_content(
-                model="gemini-2.5-flash",
-                contents=contents,
-                config=config,
             )
             response_time = time.time() - start_time
-            gemini_result['status'] = 'connected'
-            gemini_result['response_time'] = round(response_time * 1000, 2)
+            openrouter_result['status'] = 'connected'
+            openrouter_result['response_time'] = round(response_time * 1000, 2)
         except Exception as e:
-            gemini_result['status'] = 'error'
-            gemini_result['error'] = str(e)[:200]
-    
-    results.append(gemini_result)
+            openrouter_result['status'] = 'error'
+            openrouter_result['error'] = str(e)[:200]
+
+    results.append(openrouter_result)
     
     # 3. OpenAI (Sora) API 테스트
     # 실제 사용 모델: sora-2 (영상 생성)
@@ -2339,9 +2322,10 @@ def check_apis():
         veo_result['error'] = 'API 키가 설정되지 않았습니다.'
     else:
         try:
+            from google import genai as _google_genai
             start_time = time.time()
             # Veo는 v1beta API 사용
-            client = google_genai.Client(
+            client = _google_genai.Client(
                 http_options={"api_version": "v1beta"},
                 api_key=veo_key
             )

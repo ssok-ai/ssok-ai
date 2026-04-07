@@ -103,53 +103,7 @@ def call_claude_with_retry(client, max_retries=3, delay=30, **kwargs):
     
     # 여기에 도달하면 안 됨
 
-# Gemini API 재시도 함수
-def call_gemini_with_retry(client, max_retries=3, delay=30, **kwargs):
-    """
-    Gemini API 호출을 재시도하는 함수
-    500 INTERNAL 에러에 대해 최대 max_retries번 재시도
-    """
-    from google.genai import types
-    
-    for attempt in range(max_retries):
-        try:
-            # API 호출 방식에 따라 분기
-            if 'prompt' in kwargs and 'config' in kwargs and hasattr(kwargs['config'], 'number_of_images'):
-                # 이미지 생성 호출
-                response = client.models.generate_images(**kwargs)
-            elif 'contents' in kwargs:
-                # 텍스트 생성 호출 (새로운 방식)
-                response = client.models.generate_content(**kwargs)
-            else:
-                # 기본 호출
-                response = client.models.generate_content(**kwargs)
-            
-            return response
-            
-        except Exception as e:
-            error_str = str(e)
-            
-            # 500 INTERNAL 에러 또는 서버 에러 체크
-            if ('500 INTERNAL' in error_str or 
-                'INTERNAL' in error_str or 
-                'internal error' in error_str.lower() or
-                'server error' in error_str.lower()):
-                
-                if attempt < max_retries - 1:
-                    wait_time = delay * (attempt + 1)  # 지수 백오프: 30초, 60초, 90초
-                    print(f"Gemini API 서버 에러 발생. {attempt + 1}/{max_retries} 재시도 중... {wait_time}초 후 재시도: {error_str}")
-                    time.sleep(wait_time)
-                    continue
-                else:
-                    print(f"Gemini API 최대 재시도 횟수({max_retries})에 도달했습니다: {error_str}")
-                    raise e
-            else:
-                # 500 에러가 아닌 경우 즉시 재발생
-                print(f"Gemini API 재시도 불가 에러: {error_str}")
-                raise e
-    
-    # 여기에 도달하면 안 됨
-    raise Exception("Gemini API 최대 재시도 횟수 초과")
+from app.utils import openrouter_client
 
 class AIContentGenerator:
     """AI 콘텐츠 생성기"""
@@ -158,11 +112,9 @@ class AIContentGenerator:
         """
         초기화
         Args:
-            gemini_client: Gemini API 클라이언트
+            gemini_client: 사용되지 않음 (하위 호환성 유지)
             app: Flask 앱 인스턴스
         """
-        self.gemini_client = gemini_client
-        self.gemini_model_name = "gemini-2.5-pro"
         self.app = app
         
         # Claude 클라이언트 초기화
@@ -603,31 +555,32 @@ class AIContentGenerator:
             
         except Exception as e:
             print(f"Claude API로 제목 생성 실패: {e}")
-            
-            # Gemini API로 fallback 시도
-            if self.gemini_client:
-                print("Gemini API로 fallback 시도 중...")
+
+            # OpenRouter API로 fallback 시도
+            if openrouter_client.is_ready():
+                print("OpenRouter API로 fallback 시도 중...")
                 try:
                     return self._generate_titles_with_gemini(request_data)
-                except Exception as gemini_error:
-                    print(f"Gemini API fallback도 실패: {gemini_error}")
-            
+                except Exception as or_error:
+                    print(f"OpenRouter API fallback도 실패: {or_error}")
+
             traceback.print_exc()
             raise Exception(f"제목 생성에 실패했습니다: {str(e)}")
     
     def _generate_titles_with_gemini(self, request_data):
         """
-        Gemini API를 사용한 제목 생성 (fallback)
+        OpenRouter API를 사용한 제목 생성 (fallback)
         Args:
             request_data: 사용자 입력 데이터
         Returns:
             list: 생성된 제목 리스트
         """
+        import json
+
         try:
-            # 프롬프트 템플릿 가져오기
             prompt_template = self._get_prompt_template('title')
-            
-            # 프롬프트 생성
+            system_prompt = self._get_prompt_template('system_title')
+
             prompt = prompt_template.format(
                 topic=request_data.get('topic', ''),
                 target_audience=request_data.get('target_audience', ''),
@@ -635,88 +588,35 @@ class AIContentGenerator:
                 keywords=request_data.get('keywords', ''),
                 tone=request_data.get('tone', 'friendly')
             )
-            
-            # Gemini API 호출 (structured output 사용)
-            from google.genai import types
-            import json
-            
-            # 제목용 시스템 프롬프트 가져오기
-            system_prompt = self._get_prompt_template('system_title')
-            
-            # JSON Schema 정의
-            response_schema = types.Schema(
-                type=types.Type.OBJECT,
-                properties={
-                    "titles": types.Schema(
-                        type=types.Type.ARRAY,
-                        items=types.Schema(
-                            type=types.Type.STRING,
-                            description="생성된 블로그 제목"
-                        ),
-                        description="생성된 블로그 제목 5개"
-                    )
-                },
-                required=["titles"]
-            )
-            
-            # 제목 생성 모델
-            model = "gemini-3-flash-preview"
-            contents = [
-                types.Content(
-                    role="user",
-                    parts=[
-                        types.Part.from_text(text=prompt),
-                    ],
-                ),
-            ]
-            tools = [
-                types.Tool(googleSearch=types.GoogleSearch(
-                )),
-            ]
-            generate_content_config = types.GenerateContentConfig(
-                temperature=1.3,
-                thinking_config=types.ThinkingConfig(
-                    thinking_level="MEDIUM",
-                ),
-                tools=tools,
-                response_mime_type="application/json",
-                response_schema=response_schema,
-                system_instruction=[
-                    types.Part.from_text(text=system_prompt)
+
+            content_text = openrouter_client.call_text(
+                model=openrouter_client.MODEL_TEXT_FAST,
+                messages=[
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": prompt},
                 ],
+                temperature=1.3,
+                response_format={"type": "json_object"},
             )
-            
-            response = call_gemini_with_retry(
-                self.gemini_client,
-                model=model,
-                contents=contents,
-                config=generate_content_config
-            )
-            
-            # 구조화된 응답에서 제목들 추출
-            content_text = response.text if hasattr(response, 'text') else str(response)
-            
+
             try:
                 response_data = json.loads(content_text)
                 titles = response_data.get('titles', [])
-                print(f"[제목 생성 - Gemini] 구조화된 응답에서 추출: {titles}")
+                print(f"[제목 생성 - OpenRouter] 구조화된 응답에서 추출: {titles}")
                 if titles and len(titles) >= 3:
-                    print("✅ Gemini API fallback으로 제목 생성 성공")
+                    print("✅ OpenRouter fallback으로 제목 생성 성공")
                     return titles[:5]
-                else:
-                    # 빈 배열인 경우 기존 파싱으로 fallback
-                    print("[제목 생성 - Gemini] 빈 배열, 텍스트 파싱으로 fallback")
-                    titles = self._parse_titles_from_response(content_text)
-                    return titles
+                # 빈 배열이면 텍스트 파싱으로 폴백
+                print("[제목 생성 - OpenRouter] 빈 배열, 텍스트 파싱으로 fallback")
+                return self._parse_titles_from_response(content_text)
             except json.JSONDecodeError as e:
-                print(f"[제목 생성 - Gemini] JSON 파싱 실패, 텍스트 파싱으로 fallback: {e}")
-                # JSON 파싱 실패 시 기존 텍스트 파싱으로 fallback
+                print(f"[제목 생성 - OpenRouter] JSON 파싱 실패, 텍스트 파싱으로 fallback: {e}")
                 titles = self._parse_titles_from_response(content_text)
-                print("✅ Gemini API fallback으로 제목 생성 성공")
+                print("✅ OpenRouter fallback으로 제목 생성 성공")
                 return titles
-            
+
         except Exception as e:
-            print(f"Gemini API fallback 실패: {e}")
+            print(f"OpenRouter API fallback 실패: {e}")
             raise e
     
     def _generate_blog_content(self, request_data, selected_title):
@@ -776,12 +676,9 @@ class AIContentGenerator:
             selected_structure = random.choice(structure_variations)
             prompt += f"\n\n**[글 구조 지침]**\n{selected_structure}\n이전에 작성된 다른 글들과 구조가 겹치지 않도록, 독창적인 흐름과 소제목을 사용해주세요."
 
-            if not self.gemini_client:
-                raise Exception("Gemini API 클라이언트가 설정되지 않았습니다. API 키를 확인해주세요.")
-            
-            # Gemini API 호출 (새로운 방식)
-            from google.genai import types
-            
+            if not openrouter_client.is_ready():
+                raise Exception("OPENROUTER_API_KEY가 설정되지 않았습니다. API 키를 확인해주세요.")
+
             # 콘텐츠용 시스템 프롬프트 가져오기 (전환/정보성 분기)
             system_prompt_type = 'system_content'
             if (request_data.get('writing_type') or '').strip().lower() == 'informational':
@@ -789,7 +686,6 @@ class AIContentGenerator:
             try:
                 system_prompt = self._get_prompt_template(system_prompt_type)
             except Exception:
-                # 신규 시스템 프롬프트가 없다면 기본 system_content로 폴백
                 system_prompt = self._get_prompt_template('system_content')
 
             # 의료법 준수 규칙 추가 (의료 관련 주제일 경우)
@@ -810,41 +706,15 @@ class AIContentGenerator:
 8. CTA 제한: "상담 문의는 아래 연락처로 해주세요" 정도의 중립적 표현만 허용됩니다. 긴급성이나 압박감을 주는 CTA는 금지합니다.
 """
 
-            # 블로그 본문 생성 모델
-            model = "gemini-3-pro-preview"
-            contents = [
-                types.Content(
-                    role="user",
-                    parts=[
-                        types.Part.from_text(text=prompt),
-                    ],
-                ),
-            ]
-            tools = [
-                types.Tool(googleSearch=types.GoogleSearch(
-                )),
-            ]
-            generate_content_config = types.GenerateContentConfig(
-                temperature=1.3,
-                thinking_config=types.ThinkingConfig(
-                    thinking_level="HIGH",
-                ),
-                tools=tools,
-                response_mime_type="text/plain",
-                system_instruction=[
-                    types.Part.from_text(text=system_prompt)
+            # OpenRouter로 블로그 본문 생성
+            content_text = openrouter_client.call_text(
+                model=openrouter_client.MODEL_TEXT_PRO,
+                messages=[
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": prompt},
                 ],
+                temperature=1.3,
             )
-            
-            response = call_gemini_with_retry(
-                self.gemini_client,
-                model=model,
-                contents=contents,
-                config=generate_content_config
-            )
-            
-            # 응답에서 본문 추출
-            content_text = response.text if hasattr(response, 'text') else str(response)
             
             # 의료법 준수 문구 추가 (의료 관련 주제일 경우 자동 포함)
             topic = request_data.get('topic', '')
@@ -870,10 +740,9 @@ class AIContentGenerator:
             list: 생성된 이미지 URL 리스트 (파일 경로)
         """
         try:
-            if not self.gemini_client:
-                raise Exception("Gemini API 클라이언트가 설정되지 않았습니다. API 키를 확인해주세요.")
-            
-            from google.genai import types
+            if not openrouter_client.is_ready():
+                raise Exception("OPENROUTER_API_KEY가 설정되지 않았습니다. API 키를 확인해주세요.")
+
             import base64
             import tempfile
             import os
@@ -927,24 +796,20 @@ class AIContentGenerator:
                         try:
                             print(f"🔍 이미지 {idx+1}: 원장님 사진 합성 필요성 판정 시작")
                             print(f"📝 판정 대상 프롬프트: {str(prompt_text)}")
-                            
-                            from google.genai import types as _types
+
                             classify_prompt = (
                                 "아래 프롬프트를 참고하여, 원장님 얼굴이 필요한지 판단해주세요. doctor등과 같은 단어가 있으면 true, 없으면 false를 반환해주세요."
                                 "한국어로 'true' 또는 'false'만 소문자로 반환하고, 다른 설명은 하지 마.\n\n"
                                 f"이미지 프롬프트: {str(prompt_text)}\n"
                             )
-                            
-                            print(f"🤖 Gemini API로 합성 판정 요청 중...")
-                            cls_resp = call_gemini_with_retry(
-                                self.gemini_client,
-                                model="gemini-2.5-flash",
-                                contents=[_types.Content(role="user", parts=[_types.Part.from_text(text=classify_prompt)])],
-                                config=_types.GenerateContentConfig(temperature=0.1, response_mime_type="text/plain"),
-                            )
-                            
-                            cls_text = (getattr(cls_resp, 'text', None) or str(cls_resp) or '').strip().lower()
-                            print(f"📋 Gemini 판정 응답: '{cls_text}'")
+
+                            print(f"🤖 OpenRouter API로 합성 판정 요청 중...")
+                            cls_text = openrouter_client.call_text(
+                                model=openrouter_client.MODEL_TEXT_FAST,
+                                messages=[{"role": "user", "content": classify_prompt}],
+                                temperature=0.1,
+                            ).strip().lower()
+                            print(f"📋 OpenRouter 판정 응답: '{cls_text}'")
                             
                             use_composite_for_prompt = ('true' in cls_text) and ('false' not in cls_text)
                             print(f"✅ 최종 합성 판정 결과: {use_composite_for_prompt}")
@@ -976,10 +841,8 @@ class AIContentGenerator:
                             with open(local_path, 'rb') as _f:
                                 _image_bytes = _f.read()
                             _mime_type = _mimetypes.guess_type(local_path)[0] or 'image/jpeg'
+                            _b64_image = base64.b64encode(_image_bytes).decode('utf-8')
 
-                            # Gemini generate_content (논-스트림) 구성 (이미지+텍스트 → 이미지 응답)
-                            from google.genai import types as _types
-                            _blob = _types.Blob(mime_type=_mime_type, data=_image_bytes)
                             _composite_prompt = (
                                 "Generate a photorealistic image based on the scene described below. "
                                 "The person in the attached reference photo must appear in the generated image. "
@@ -993,50 +856,19 @@ class AIContentGenerator:
                                 "on any surface including clothing, walls, equipment, or badges.\n\n"
                                 f"Scene description: {str(prompt_text)}"
                             )
-                            _contents = [
-                                _types.Content(
-                                    role="user",
-                                    parts=[
-                                        _types.Part(inline_data=_blob),
-                                        _types.Part.from_text(text=_composite_prompt),
+
+                            # OpenRouter 이미지 생성 (이미지+텍스트 입력)
+                            img_part_data, _ = openrouter_client.call_image(
+                                model=openrouter_client.MODEL_IMAGE,
+                                messages=[{
+                                    "role": "user",
+                                    "content": [
+                                        {"type": "image_url", "image_url": {"url": f"data:{_mime_type};base64,{_b64_image}"}},
+                                        {"type": "text", "text": _composite_prompt},
                                     ],
-                                )
-                            ]
-                            _config = _types.GenerateContentConfig(
+                                }],
                                 temperature=0.4,
-                                response_modalities=["IMAGE", "TEXT"],
-                                image_config=_types.ImageConfig(
-                                    image_size="1K",
-                                ),
                             )
-
-                            # 재시도 래퍼 사용
-                            image_generation_response = call_gemini_with_retry(
-                                self.gemini_client,
-                                model="gemini-3.1-flash-image-preview",
-                                contents=_contents,
-                                config=_config,
-                            )
-
-                            # 응답에서 이미지 파트 추출
-                            img_part_data = None
-                            try:
-                                if (
-                                    getattr(image_generation_response, 'candidates', None) and
-                                    image_generation_response.candidates[0].content and
-                                    image_generation_response.candidates[0].content.parts
-                                ):
-                                    for _part in image_generation_response.candidates[0].content.parts:
-                                        _inline = getattr(_part, 'inline_data', None)
-                                        if (
-                                            _inline is not None and
-                                            hasattr(_inline, 'mime_type') and isinstance(_inline.mime_type, str) and _inline.mime_type.startswith('image/') and
-                                            hasattr(_inline, 'data')
-                                        ):
-                                            img_part_data = _inline.data
-                                            break
-                            except Exception as _parse_e:
-                                print(f"Gemini 응답 파싱 실패: {_parse_e}")
 
                         except Exception as e:
                             print(f"Gemini 이미지 생성 실패: {e}")
@@ -1085,52 +917,15 @@ class AIContentGenerator:
                         "3. Generate a unique, creative composition. Avoid generic stock-photo-style images."
                     )
 
-                    # Gemini 이미지 생성 (텍스트만으로)
-                    from google.genai import types as _types
-                    _contents = [
-                        _types.Content(
-                            role="user",
-                            parts=[
-                                _types.Part.from_text(text=_final_prompt),
-                            ],
-                        )
-                    ]
-                    _config = _types.GenerateContentConfig(
+                    # OpenRouter 이미지 생성 (텍스트만으로, Nano Banana)
+                    img_part_data, _ = openrouter_client.call_image(
+                        model=openrouter_client.MODEL_IMAGE,
+                        messages=[{
+                            "role": "user",
+                            "content": [{"type": "text", "text": _final_prompt}],
+                        }],
                         temperature=0.4,
-                        top_p=0.95,
-                        response_modalities=["IMAGE", "TEXT"],
-                        image_config=_types.ImageConfig(
-                            image_size="1K",
-                            aspect_ratio="16:9",
-                        ),
                     )
-
-                    image_response = call_gemini_with_retry(
-                        self.gemini_client,
-                        model=gemini_image_gen_model_name,
-                        contents=_contents,
-                        config=_config,
-                    )
-
-                    # 응답에서 이미지 파트 추출
-                    img_part_data = None
-                    try:
-                        if (
-                            getattr(image_response, 'candidates', None) and
-                            image_response.candidates[0].content and
-                            image_response.candidates[0].content.parts
-                        ):
-                            for _part in image_response.candidates[0].content.parts:
-                                _inline = getattr(_part, 'inline_data', None)
-                                if (
-                                    _inline is not None and
-                                    hasattr(_inline, 'mime_type') and isinstance(_inline.mime_type, str) and _inline.mime_type.startswith('image/') and
-                                    hasattr(_inline, 'data')
-                                ):
-                                    img_part_data = _inline.data
-                                    break
-                    except Exception as _parse_e:
-                        print(f"Gemini 응답 파싱 실패: {_parse_e}")
 
                     if img_part_data:
                         try:
@@ -1196,12 +991,10 @@ class AIContentGenerator:
             list: 생성된 이미지 프롬프트 리스트
         """
         try:
-            if not self.gemini_client:
-                print(f"Warning: Gemini 클라이언트가 설정되지 않았습니다.")
-                # Fallback: 기본 프롬프트 반환
+            if not openrouter_client.is_ready():
+                print("Warning: OPENROUTER_API_KEY가 설정되지 않았습니다.")
                 return [f"Professional blog image related to {request_data.get('topic', 'the topic')}"]
-            
-            from google.genai import types
+
             import json
             import re
             
@@ -1294,38 +1087,12 @@ IMPORTANT REQUIREMENTS:
 - Make each prompt specific to its corresponding placeholder{" using section_title and context_snippet" if use_ctx else ""}
             """
                         
-            # 이미지 프롬프트 생성 모델
-            model = "gemini-3-pro-preview"
-            contents = [
-                types.Content(
-                    role="user",
-                    parts=[
-                        types.Part.from_text(text=prompt_for_image_generation),
-                    ],
-                ),
-            ]
-            tools = [
-                types.Tool(googleSearch=types.GoogleSearch()),
-            ]
-            generate_content_config = types.GenerateContentConfig(
-                temperature=1.1,
-                thinking_config=types.ThinkingConfig(
-                    thinking_level="HIGH",
-                ),
-                tools=tools,
-                response_mime_type="text/plain",
-            )
-            
             print("🎨 플레이스홀더 기반 이미지 프롬프트 생성 중...")
-            response = call_gemini_with_retry(
-                self.gemini_client,
-                model=model,
-                contents=contents,
-                config=generate_content_config
+            content_text = openrouter_client.call_text(
+                model=openrouter_client.MODEL_TEXT_PRO,
+                messages=[{"role": "user", "content": prompt_for_image_generation}],
+                temperature=1.1,
             )
-            
-            # 응답에서 JSON 파싱
-            content_text = response.text if hasattr(response, 'text') else str(response)
             print(f"이미지 프롬프트 생성 응답: {content_text[:200]}...")
             
             try:
@@ -1660,8 +1427,7 @@ IMPORTANT REQUIREMENTS:
             list: 기본 이미지 프롬프트 리스트
         """
         try:
-            if not self.gemini_client:
-                # Fallback: 주제 기반 기본 프롬프트
+            if not openrouter_client.is_ready():
                 topic = request_data.get('topic', 'healthcare')
                 return [
                     f"Professional Korean medical consultation scene related to {topic}",
@@ -1675,8 +1441,7 @@ IMPORTANT REQUIREMENTS:
                     f"Korean lifestyle context showing outcome of {topic} (no faces)",
                     f"Minimalist medical illustration style for {topic} (no text)",
                 ]
-            
-            from google.genai import types
+
             import json
 
             # 원장님 사진이 없는 경우, 얼굴이 보이지 않고 가운에 글자도 없게 하는 강화된 제약
@@ -1720,34 +1485,12 @@ IMPORTANT REQUIREMENTS:
 - Each prompt should be specific to the blog topic and content
             """
             
-            # 기본 이미지 프롬프트 생성 모델
-            model = "gemini-3-pro-preview"
-            contents = [
-                types.Content(
-                    role="user",
-                    parts=[
-                        types.Part.from_text(text=prompt_for_image_generation),
-                    ],
-                ),
-            ]
-            generate_content_config = types.GenerateContentConfig(
-                temperature=1.1,
-                thinking_config=types.ThinkingConfig(
-                    thinking_level="HIGH",
-                ),
-                response_mime_type="text/plain",
-            )
-            
             print("🎨 기본 이미지 프롬프트 생성 중...")
-            response = call_gemini_with_retry(
-                self.gemini_client,
-                model=model,
-                contents=contents,
-                config=generate_content_config
+            content_text = openrouter_client.call_text(
+                model=openrouter_client.MODEL_TEXT_PRO,
+                messages=[{"role": "user", "content": prompt_for_image_generation}],
+                temperature=1.1,
             )
-            
-            # 응답에서 JSON 파싱
-            content_text = response.text if hasattr(response, 'text') else str(response)
             
             try:
                 json_start = content_text.find('{')
@@ -2798,10 +2541,8 @@ IMPORTANT REQUIREMENTS:
 ai_generator = AIContentGenerator()
 
 def set_gemini_client(client):
-    """Gemini 클라이언트 설정"""
-    global ai_generator
-    ai_generator.gemini_client = client
-    print(f"🔧 AI Generator에 Gemini 클라이언트 설정됨: {client is not None}")
+    """하위 호환성 유지용 - 더 이상 사용되지 않습니다. OpenRouter를 사용합니다."""
+    print("ℹ️ set_gemini_client: OpenRouter로 전환되었습니다. 이 호출은 무시됩니다.")
 
 def set_app_instance(app):
     """Flask 앱 인스턴스 설정"""

@@ -10,7 +10,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 from app import create_app
-from app.utils.ai_generator import set_gemini_client, set_app_instance
+from app.utils.ai_generator import set_app_instance
 
 def main():
     """AWS RDS 환경에서 애플리케이션 실행"""
@@ -33,30 +33,13 @@ def main():
     print(f"📊 데이터베이스명: {os.environ['DB_NAME']}")
     print("=" * 50)
     
-    # Gemini API 설정
-    try:
-        from google import genai  # 새로운 Gemini 라이브러리
-        from google.genai import types
-        
-        # Gemini API 키 설정
-        gemini_api_key = os.environ.get("GEMINI_API_KEY")
-        print(f"🔍 환경변수 확인 - GEMINI_API_KEY: {'설정됨' if gemini_api_key else '없음'}")
-        
-        if gemini_api_key:
-            # API 키 마스킹하여 로그에 출력 (보안상 앞 4자리만)
-            masked_key = gemini_api_key[:4] + "*" * (len(gemini_api_key) - 8) + gemini_api_key[-4:] if len(gemini_api_key) > 8 else "****"
-            print(f"🔑 API 키 (마스킹): {masked_key}")
-            
-            gemini_client = genai.Client(api_key=gemini_api_key)
-            set_gemini_client(gemini_client)
-            print("✅ Gemini API 클라이언트가 설정되었습니다.")
-        else:
-            print("⚠️ GEMINI_API_KEY 환경변수가 설정되지 않았습니다.")
-            
-    except ImportError:
-        print("⚠️ google-genai 패키지가 설치되지 않았습니다.")
-    except Exception as e:
-        print(f"⚠️ Gemini API 설정 실패: {e}")
+    # OpenRouter API 설정 확인
+    openrouter_api_key = os.environ.get("OPENROUTER_API_KEY")
+    if openrouter_api_key:
+        masked_key = openrouter_api_key[:8] + "*" * (len(openrouter_api_key) - 12) + openrouter_api_key[-4:] if len(openrouter_api_key) > 12 else "****"
+        print(f"✅ OpenRouter API 키 설정됨: {masked_key}")
+    else:
+        print("⚠️ OPENROUTER_API_KEY 환경변수가 설정되지 않았습니다.")
 
     # Flask 애플리케이션 생성 및 실행 (리로더 비활성화를 위해 운영설정 사용)
     app = create_app('production')
