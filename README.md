@@ -7,6 +7,17 @@ Flask 기반의 AI 블로그 포스팅 자동화 및 구독 결제 시스템
 ```
 alzal_blog/
 ├── .cursorrules                    # Cursor IDE 설정 파일
+├── docs/                          # 코드베이스 정밀 분석 문서 (리팩토링 준비용)
+│   ├── README.md                  # 문서 인덱스 + 30초 요약
+│   ├── 01-service-overview.md     # 서비스 정체성·비즈니스 모델·사용자 여정
+│   ├── 02-features.md             # 전체 기능 인벤토리 (구현 상태 표기)
+│   ├── 03-architecture.md         # 기술 아키텍처 (비동기/인프라/프론트)
+│   ├── 04-data-model.md           # 데이터 모델 ERD, sql.sql 불일치
+│   ├── 05-ai-pipeline.md          # AI 생성 파이프라인·프롬프트 자산
+│   ├── 06-payments-credits.md     # 결제/구독/크레딧/프로모션
+│   ├── 07-gaps-and-issues.md      # 미구현·보안 이슈·설계-구현 격차
+│   └── 08-refactoring-notes.md    # 리팩토링 시 보존 자산·권고
+├── CLAUDE.md                      # Claude Code 가이드 (아키텍처 요약·명령어)
 ├── .env                           # 환경변수 설정 파일
 ├── alzal_blog.ppk                 # SSH 키 파일
 ├── 설치 매뉴얼 OK.md               # 설치 가이드 문서
