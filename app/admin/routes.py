@@ -2126,7 +2126,7 @@ def check_apis():
     anthropic_result = {
         'name': 'Anthropic Claude Sonnet 4',
         'key_name': 'ANTHROPIC_API_KEY',
-        'model': 'claude-sonnet-4-20250514',
+        'model': 'claude-sonnet-4-5',
         'status': 'unknown',
         'response_time': 0,
         'error': None
@@ -2140,7 +2140,7 @@ def check_apis():
             start_time = time.time()
             client = anthropic.Anthropic(api_key=anthropic_key)
             client.messages.create(
-                model="claude-sonnet-4-20250514",
+                model="claude-sonnet-4-5",
                 max_tokens=10,
                 messages=[{"role": "user", "content": "Hi"}]
             )
