@@ -57,7 +57,8 @@ resource "aws_db_instance" "main" {
   publicly_accessible    = false
   multi_az               = false
 
-  username = "alzal"
+  # MariaDB 사용자명에 하이픈 불가라 언더스코어 사용
+  username = "ssok_ai"
   # 비밀번호를 state/git에 남기지 않기 위해 AWS Secrets Manager로 마스터 암호를 관리
   manage_master_user_password = true
   db_name                     = null
