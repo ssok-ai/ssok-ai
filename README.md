@@ -1,5 +1,7 @@
 # 쏙 AI - AI 포스팅 자동화 플랫폼
 
+> ⚠️ **시크릿 보관 위치:** 운영에 사용되는 모든 시크릿(DB 비밀번호·API 키·PortOne·SMTP 등)은 **AWS Secrets Manager**(`ssok-ai/app-env`, 계정 `348962335324` / `ap-northeast-2`)에 보관됩니다. 코드/리포지토리에 하드코딩된 값은 사용하지 마세요. 서버 `.env`가 유실되면 `just env-print`(루트 `justfile`)로 복원할 수 있습니다.
+
 Flask 기반의 AI 블로그 포스팅 자동화 및 구독 결제 시스템
 
 ## 📁 프로젝트 구조
