@@ -5,6 +5,7 @@ from flask_login import LoginManager
 from config import config
 from sqlalchemy import event, text
 import json
+import os
 
 # Flask 확장 인스턴스 생성
 db = SQLAlchemy()
@@ -86,11 +87,15 @@ def create_app(config_name='default'):
         print(f"⚠️ 콘텐츠 정리 스케줄러 시작 실패(무시됨): {_cleanup_err}")
     
     # 구독 자동 갱신 스케줄러 시작 (5분 간격)
-    try:
-        from app.utils.subscription_scheduler import start_subscription_renewal_scheduler
-        start_subscription_renewal_scheduler(app, interval_seconds=300)
-    except Exception as _sub_sched_err:
-        print(f"⚠️ 구독 갱신 스케줄러 시작 실패(무시됨): {_sub_sched_err}")
+    # DISABLE_SUBSCRIPTION_RENEWAL=true 시 미기동 — 이관 검증 등 이중 청구 방지용
+    if str(os.environ.get('DISABLE_SUBSCRIPTION_RENEWAL', 'false')).lower() in ('1', 'true', 'yes'):
+        print("Subscription renewal scheduler disabled by DISABLE_SUBSCRIPTION_RENEWAL")
+    else:
+        try:
+            from app.utils.subscription_scheduler import start_subscription_renewal_scheduler
+            start_subscription_renewal_scheduler(app, interval_seconds=300)
+        except Exception as _sub_sched_err:
+            print(f"⚠️ 구독 갱신 스케줄러 시작 실패(무시됨): {_sub_sched_err}")
     
     # 마크다운 필터 등록
     from app.utils.markdown_helper import render_markdown, safe_markdown
