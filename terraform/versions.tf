@@ -8,6 +8,13 @@ terraform {
     }
   }
 
-  # 단일 운영자의 단기 마이그레이션 작업이라 원격 백엔드 없이 로컬 state를 사용한다.
-  backend "local" {}
+  # 로컬 → S3 원격 백엔드. OpenTofu 네이티브 락(use_lockfile) 사용, DynamoDB 불필요.
+  backend "s3" {
+    bucket       = "ssok-ai-tfstate-348962335324"
+    key          = "ssok-ai/terraform.tfstate"
+    region       = "ap-northeast-2"
+    profile      = "ssokai"
+    encrypt      = true
+    use_lockfile = true
+  }
 }
