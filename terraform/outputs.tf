@@ -25,3 +25,11 @@ output "rds_endpoint" {
 output "rds_master_user_secret_arn" {
   value = aws_db_instance.main.master_user_secret[0].secret_arn
 }
+
+output "ec2_instance_id" {
+  value = aws_instance.app.id
+}
+
+output "ec2_public_ip" {
+  value = aws_eip.app.public_ip
+}
