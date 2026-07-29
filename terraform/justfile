@@ -1,4 +1,15 @@
 #!/usr/bin/env just --justfile
 
+aws_profile := "ssokai"
+env_secret := "ssok-ai/app-env"
+
 default:
     @just --list
+
+# Run tofu with DB master password injected from Secrets Manager (no secret on local disk)
+tofu *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    TF_VAR_db_master_password="$(aws secretsmanager get-secret-value --secret-id {{env_secret}} --profile {{aws_profile}} --query SecretString --output text | grep '^DB_PASSWORD=' | cut -d= -f2-)"
+    export TF_VAR_db_master_password
+    mise exec -- tofu {{args}}

@@ -13,9 +13,10 @@ variable "db_instance_class" {
   default = "db.t4g.small"
 }
 
-# 마이그레이션된 AMI를 대상 계정으로 복사한 뒤 plan 시점에 값 전달 (기본값 없음)
+# 대상 계정으로 마이그레이션된 앱 AMI
 variable "ec2_ami_id" {
-  type = string
+  type    = string
+  default = "ami-072b4e7f71c1043ab"
 }
 
 variable "ec2_instance_type" {
