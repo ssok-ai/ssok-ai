@@ -15,18 +15,13 @@ from app.utils.ai_generator import set_app_instance
 def main():
     """AWS RDS 환경에서 애플리케이션 실행"""
     
-    # AWS RDS 환경변수 설정
-    os.environ.update({
+    # Flask 실행 기본값 (.env 값이 우선 — DB 접속 정보/SECRET_KEY는 .env에서만 관리)
+    for k, v in {
         'FLASK_APP': 'app.py',
         'FLASK_ENV': 'production',
         'FLASK_DEBUG': 'False',
-        'DB_HOST': 'alzalai.ct8eam2egaqr.ap-northeast-2.rds.amazonaws.com',
-        'DB_PORT': '3306',
-        'DB_NAME': 'alzal_blog',
-        'DB_USER': 'alzalai',
-        'DB_PASSWORD': 'Dkfwkf12!',
-        'SECRET_KEY': 'aws-rds-alzal-blog-secret-key-2024'
-    })
+    }.items():
+        os.environ.setdefault(k, v)
     
     print("🚀 AWS RDS 환경에서 Alzal Blog 시작 중...")
     print(f"📍 데이터베이스: {os.environ['DB_HOST']}")
