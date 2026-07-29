@@ -22,3 +22,8 @@ variable "ec2_instance_type" {
   type    = string
   default = "t3a.xlarge" # 소스와 동일 사양
 }
+
+variable "db_master_password" {
+  type      = string
+  sensitive = true
+}

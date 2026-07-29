@@ -59,9 +59,9 @@ resource "aws_db_instance" "main" {
 
   # MariaDB 사용자명에 하이픈 불가라 언더스코어 사용
   username = "ssok_ai"
-  # 비밀번호를 state/git에 남기지 않기 위해 AWS Secrets Manager로 마스터 암호를 관리
-  manage_master_user_password = true
-  db_name                     = null
+  # 자동 로테이션 제거를 위해 자체 관리 비밀번호로 전환
+  password = var.db_master_password
+  db_name  = null
 
   backup_retention_period   = 7
   skip_final_snapshot       = false
