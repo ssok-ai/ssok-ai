@@ -196,5 +196,8 @@ logs/
 # Editor backup files
 *.swp
 *.swo
-*~ 
+*~
 /app/static/generated_images
+
+/tmp
+/.claude

@@ -1,0 +1,6 @@
+[tools]
+opentofu = "1.12.3"
+python = "3.12.11"
+
+[env]
+_.python.venv = { path = ".venv" }
