@@ -1023,7 +1023,6 @@ def autofill_from_blog():
         headers = {
             'Authorization': f'Bearer {jina_api_key}',
             'Content-Type': 'application/json',
-            'X-Engine': 'direct',
             'X-Retain-Images': 'none'
         }
         payload = {
