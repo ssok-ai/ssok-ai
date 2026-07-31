@@ -27,6 +27,15 @@ class AIWriter {
         this._initDirectorPhoto();
         this._resetYoutubeGifSection(); // 초기 상태로 완전 초기화
         this._initWritingTypeToggle();
+        this._loadSessionFromQuery();
+    }
+
+    // history 등에서 ?load_session=<id> 로 진입 시 해당 세션을 폼에 불러온다
+    _loadSessionFromQuery() {
+        const loadId = new URLSearchParams(window.location.search).get('load_session');
+        if (loadId) {
+            this.loadSession(parseInt(loadId));
+        }
     }
 
     // 0단계 전문분야: 카탈로그
