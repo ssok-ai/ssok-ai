@@ -201,3 +201,7 @@ logs/
 
 /tmp
 /.claude
+
+# SSH 키 (커밋 금지)
+*.ppk
+*.pem
