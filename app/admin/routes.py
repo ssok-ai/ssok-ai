@@ -2124,9 +2124,9 @@ def check_apis():
     # 1. Anthropic (Claude) API 테스트
     anthropic_key = os.environ.get('ANTHROPIC_API_KEY')
     anthropic_result = {
-        'name': 'Anthropic Claude Sonnet 4',
+        'name': 'Anthropic Claude Sonnet 5.5',
         'key_name': 'ANTHROPIC_API_KEY',
-        'model': 'claude-sonnet-4-5',
+        'model': 'claude-sonnet-5-5',
         'status': 'unknown',
         'response_time': 0,
         'error': None
@@ -2140,7 +2140,7 @@ def check_apis():
             start_time = time.time()
             client = anthropic.Anthropic(api_key=anthropic_key)
             client.messages.create(
-                model="claude-sonnet-4-5",
+                model="claude-sonnet-5-5",
                 max_tokens=10,
                 messages=[{"role": "user", "content": "Hi"}]
             )
@@ -2156,7 +2156,7 @@ def check_apis():
     # 2. OpenRouter API 테스트 (Gemini 대체)
     openrouter_key = os.environ.get('OPENROUTER_API_KEY')
     openrouter_result = {
-        'name': 'OpenRouter (Gemini 2.5 Flash via OpenRouter)',
+        'name': 'OpenRouter (Gemini 3.8 Flash via OpenRouter)',
         'key_name': 'OPENROUTER_API_KEY',
         'model': openrouter_client.MODEL_TEXT_FAST,
         'status': 'unknown',
