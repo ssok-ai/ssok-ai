@@ -496,9 +496,8 @@ class AIContentGenerator:
             try:
                 response = call_claude_with_retry(
                     self.claude_client,
-                    model="claude-sonnet-4-5",
+                    model="claude-sonnet-5-5",
                     max_tokens=4000,
-                    temperature=0.7,
                     system=system_prompt,
                     messages=[
                         {"role": "user", "content": prompt}
@@ -513,7 +512,7 @@ class AIContentGenerator:
                 
                 # 구조화된 응답에서 제목들 추출
                 if hasattr(response, 'content') and response.content:
-                    content_text = response.content[0].text
+                    content_text = "".join(block.text for block in response.content if block.type == "text")
                     try:
                         response_data = json.loads(content_text)
                         titles = response_data.get('titles', [])
@@ -536,9 +535,8 @@ class AIContentGenerator:
                     print(f"[제목 생성 - Claude] Structured output 미지원, 기존 방식 사용: {e}")
                     response = call_claude_with_retry(
                         self.claude_client,
-                        model="claude-sonnet-4-5",
+                        model="claude-sonnet-5-5",
                         max_tokens=4000,
-                        temperature=0.7,
                         system=system_prompt,
                         messages=[
                             {"role": "user", "content": prompt}
@@ -546,7 +544,7 @@ class AIContentGenerator:
                     )
                     
                     # 응답에서 제목들 추출
-                    content_text = response.content[0].text if hasattr(response, 'content') and response.content else str(response)
+                    content_text = "".join(block.text for block in response.content if block.type == "text") if hasattr(response, 'content') and response.content else str(response)
                     titles = self._parse_titles_from_response(content_text)
                     return titles
                 else:
