@@ -16,8 +16,8 @@ OPENROUTER_SITE_URL = "https://ssokai.kr"
 OPENROUTER_APP_NAME = "Alzal Blog"
 
 # OpenRouter 모델 ID
-MODEL_TEXT_FAST = "google/gemini-2.5-flash"            # 빠른 텍스트 생성
-MODEL_TEXT_PRO = "google/gemini-2.5-pro-preview-05-06" # 고품질 텍스트 생성
+MODEL_TEXT_FAST = "google/gemini-3.8-flash"  # 빠른 텍스트 생성
+MODEL_TEXT_PRO = "google/gemini-3.1-pro-preview"  # 고품질 텍스트 생성
 MODEL_IMAGE = "google/gemini-3.1-flash-image-preview"  # 이미지 생성 (Nano Banana 2)
 
 
@@ -41,7 +41,7 @@ def call_text(model, messages, temperature=1.0, response_format=None, max_retrie
     """OpenRouter 텍스트 생성 (chat completions).
 
     Args:
-        model: OpenRouter 모델 ID (예: "google/gemini-2.5-flash")
+        model: OpenRouter 모델 ID (예: "google/gemini-3.8-flash")
         messages: [{"role": "system"/"user"/"assistant", "content": "..."}] 형식
         temperature: 온도 (0.0~2.0)
         response_format: {"type": "json_object"} 등 OpenAI 호환 형식
